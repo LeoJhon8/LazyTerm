@@ -25,6 +25,7 @@ import { getAllLeaves } from "@/lib/pane-utils";
 import { usePanesStore } from "@/store/panes";
 import { useTabsStore } from "@/store/tabs";
 import { cn } from "@/lib/utils";
+import { useI18n, type AppLocale, type TranslationKey } from "@/i18n";
 
 const typeConfig: Record<NotificationType, { icon: typeof Info; className: string }> = {
   success: {
@@ -45,25 +46,32 @@ const typeConfig: Record<NotificationType, { icon: typeof Info; className: strin
   },
 };
 
-const sourceLabels: Record<NotificationSource, string> = {
+const sourceLabelKeys: Record<NotificationSource, TranslationKey | null> = {
+  sftp: null,
+  terminal: "终端",
+  system: "系统",
+};
+
+const sourceFallbackLabels: Record<NotificationSource, string> = {
   sftp: "SFTP",
   terminal: "Terminal",
   system: "System",
-  ai: "AI CLI",
 };
 
-function formatNotificationTime(timestamp: number) {
+type Translate = (key: TranslationKey, values?: Record<string, string | number>) => string;
+
+function formatNotificationTime(timestamp: number, locale: AppLocale, t: Translate) {
   const deltaSeconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
 
-  if (deltaSeconds < 60) return "刚刚";
+  if (deltaSeconds < 60) return t("刚刚");
 
   const deltaMinutes = Math.floor(deltaSeconds / 60);
-  if (deltaMinutes < 60) return `${deltaMinutes} 分钟前`;
+  if (deltaMinutes < 60) return t("{count} 分钟前", { count: deltaMinutes });
 
   const deltaHours = Math.floor(deltaMinutes / 60);
-  if (deltaHours < 24) return `${deltaHours} 小时前`;
+  if (deltaHours < 24) return t("{count} 小时前", { count: deltaHours });
 
-  return new Intl.DateTimeFormat("zh-CN", {
+  return new Intl.DateTimeFormat(locale, {
     month: "2-digit",
     day: "2-digit",
     hour: "2-digit",
@@ -87,6 +95,7 @@ function NotificationIcon({ item }: { item: NotificationItem }) {
 }
 
 function NotificationRow({ item, onClose }: { item: NotificationItem; onClose: () => void }) {
+  const { locale, t } = useI18n();
   const markAsRead = useNotificationsStore((state) => state.markAsRead);
   const openSettings = useSettingsDialogStore((state) => state.openSettings);
 
@@ -148,8 +157,8 @@ function NotificationRow({ item, onClose }: { item: NotificationItem; onClose: (
           </span>
         )}
         <span className="flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
-          <span>{sourceLabels[item.source]}</span>
-          <span>{formatNotificationTime(item.createdAt)}</span>
+          <span>{sourceLabelKeys[item.source] ? t(sourceLabelKeys[item.source]!) : sourceFallbackLabels[item.source]}</span>
+          <span>{formatNotificationTime(item.createdAt, locale, t)}</span>
         </span>
       </span>
     </button>
@@ -157,6 +166,7 @@ function NotificationRow({ item, onClose }: { item: NotificationItem; onClose: (
 }
 
 export function NotificationCenter() {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const notifications = useNotificationsStore((state) => state.notifications);
   const markAllAsRead = useNotificationsStore((state) => state.markAllAsRead);
@@ -171,7 +181,7 @@ export function NotificationCenter() {
         <button
           type="button"
           className="window-titlebar__control window-titlebar__control--neutral relative"
-          aria-label={unreadCount > 0 ? `通知，${unreadCount} 条未读` : "通知"}
+          aria-label={unreadCount > 0 ? t("通知，{count} 条未读", { count: unreadCount }) : t("通知")}
         >
           <Bell className="h-3.5 w-3.5" />
           {unreadCount > 0 && (
@@ -184,9 +194,9 @@ export function NotificationCenter() {
       <DropdownMenuContent align="end" sideOffset={8} className="w-[360px] max-w-[calc(100vw-1rem)] p-0">
         <div className="flex items-center justify-between border-b border-border/60 bg-muted/20 px-3 py-3">
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-foreground">通知中心</div>
+            <div className="text-sm font-semibold text-foreground">{t("通知中心")}</div>
             {unreadCount > 0 && (
-              <div className="text-xs text-muted-foreground">{`${unreadCount} 条未读通知`}</div>
+              <div className="text-xs text-muted-foreground">{t("{count} 条未读通知", { count: unreadCount })}</div>
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -195,7 +205,7 @@ export function NotificationCenter() {
               className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
               onClick={markAllAsRead}
               disabled={unreadCount === 0}
-              aria-label="全部标记已读"
+              aria-label={t("全部标记已读")}
             >
               <CheckCheck className="h-3.5 w-3.5" />
             </button>
@@ -204,7 +214,7 @@ export function NotificationCenter() {
               className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
               onClick={clearNotifications}
               disabled={notifications.length === 0}
-              aria-label="清空通知"
+              aria-label={t("清空通知")}
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
@@ -219,8 +229,9 @@ export function NotificationCenter() {
               ))}
             </div>
           ) : (
-            <div className="flex min-h-36 flex-col items-center justify-center gap-2 px-6 text-center text-muted-foreground">
-              <Bell className="h-10 w-10 rounded-lg bg-muted/50 p-2.5" />
+            <div className="module-empty-state min-h-36">
+              <Bell className="h-9 w-9 rounded-lg bg-muted/50 p-2" aria-hidden="true" />
+              <p>{t("暂无通知")}</p>
             </div>
           )}
         </div>

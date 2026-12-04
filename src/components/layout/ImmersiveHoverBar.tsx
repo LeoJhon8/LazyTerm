@@ -2,7 +2,6 @@ import { HoverTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@/compone
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MoodButton } from "@/components/layout/MoodButton";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { AnimatePresence, motion } from "framer-motion";
 import { Copy, Maximize2, Minus, Settings, Square, X } from "lucide-react";
 import { useTabsStore, type TerminalSession } from "@/store/tabs";
 import { usePanesStore } from "@/store/panes";
@@ -31,7 +30,7 @@ function ImmersiveTab({ title, active, sessions, onClick }: {
   const button = (
     <button
       className={cn(
-        "max-w-32 truncate rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+        "shrink-0 max-w-32 truncate rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors",
         active ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
       )}
       onClick={onClick}
@@ -213,53 +212,59 @@ export function ImmersiveHoverBar() {
   );
 
   return (
-    <AnimatePresence>
-      {visible && (
-        <motion.div
-          ref={barRef}
+    <div
+      ref={barRef}
+      inert={!visible}
+      className={cn(
+        "fixed inset-x-0 top-0 z-[9999] flex flex-col",
+        "transition-[transform,opacity] duration-180 ease-out motion-reduce:transition-none",
+        visible
+          ? "translate-y-0 opacity-100 pointer-events-auto"
+          : "-translate-y-full opacity-0 pointer-events-none",
+      )}
+      onMouseEnter={() => {
+        isPointerInsideBarRef.current = true;
+        cancelHide();
+      }}
+      onMouseLeave={() => {
+        isPointerInsideBarRef.current = false;
+        scheduleHide();
+      }}
+    >
+      {/* 悬浮标签条 */}
+      {immersiveShowTabStrip && tabs.length > 1 && (
+        <div
           className={cn(
-            "fixed inset-x-0 top-0 z-[9999]",
-            "flex flex-col",
-            "pointer-events-auto",
+            "no-scrollbar flex h-7 items-center gap-0.5 overflow-x-auto px-2 pt-1",
+            "bg-background/75 border-b border-border/30 backdrop-blur-xl",
           )}
-          initial={{ y: -60, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: -60, opacity: 0 }}
-          transition={{ duration: 0.18, ease: "easeOut" }}
-          onMouseEnter={() => {
-            isPointerInsideBarRef.current = true;
-            cancelHide();
-          }}
-          onMouseLeave={() => {
-            isPointerInsideBarRef.current = false;
-            scheduleHide();
+          onWheel={(event) => {
+            const container = event.currentTarget;
+            if (container.scrollWidth <= container.clientWidth) return;
+            const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+            if (delta !== 0) {
+              container.scrollLeft += delta;
+              event.preventDefault();
+            }
           }}
         >
-          {/* 悬浮标签条 */}
-          {immersiveShowTabStrip && tabs.length > 1 && (
-            <div
-              className={cn(
-                "flex h-7 items-center gap-0.5 px-2 pt-1",
-                "bg-background/75 border-b border-border/30 backdrop-blur-xl",
-              )}
-            >
-              {tabs.map((tab) => {
-                const tabSessions = getAllLeaves(workspaces[tab.id]?.rootNode ?? null)
-                  .map((leaf) => sessions.find((session) => session.id === leaf.sessionId))
-                  .filter((session): session is TerminalSession => session !== undefined);
+          {tabs.map((tab) => {
+            const tabSessions = getAllLeaves(workspaces[tab.id]?.rootNode ?? null)
+              .map((leaf) => sessions.find((session) => session.id === leaf.sessionId))
+              .filter((session): session is TerminalSession => session !== undefined);
 
-                return (
-                  <ImmersiveTab
-                    key={tab.id}
-                    title={tab.title}
-                    active={tab.id === activeTabId}
-                    sessions={tabSessions}
-                    onClick={() => handleTabClick(tab.id)}
-                  />
-                );
-              })}
-            </div>
-          )}
+            return (
+              <ImmersiveTab
+                key={tab.id}
+                title={tab.title}
+                active={tab.id === activeTabId}
+                sessions={tabSessions}
+                onClick={() => handleTabClick(tab.id)}
+              />
+            );
+          })}
+        </div>
+      )}
 
           {/* 悬浮标题栏 */}
           <div
@@ -347,8 +352,6 @@ export function ImmersiveHoverBar() {
               </button>
             </div>
           </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    </div>
   );
 }

@@ -20,7 +20,7 @@ function getReplaceableLocalSession(): { tabId: string; paneId: string; oldSessi
   if (!soleLeaf.sessionId) return null;
 
   const session = tabsStore.sessions.find((item) => item.id === soleLeaf.sessionId);
-  if (!session || session.type !== "local") return null;
+  if (!session || session.type !== "local" || session.config?.interactiveStartup) return null;
 
   return { tabId: currentTabId, paneId: soleLeaf.id, oldSessionId: soleLeaf.sessionId };
 }

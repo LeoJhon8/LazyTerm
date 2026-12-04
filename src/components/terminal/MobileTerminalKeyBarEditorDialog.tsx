@@ -69,7 +69,7 @@ function SortableKeyChip({
     <div
       ref={setNodeRef}
       style={style}
-      className="flex h-10 items-center overflow-hidden rounded-xl border border-border/75 bg-background/70 shadow-sm"
+      className="flex h-10 items-center overflow-hidden rounded-lg border border-border/75 bg-background/70 shadow-sm"
     >
       <HoverTooltip content={t("拖动排序")}>
         <button
@@ -186,7 +186,7 @@ export function MobileTerminalKeyBarEditorDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="grid max-h-[calc(100dvh-16px)] w-[min(520px,calc(100vw-16px))] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:rounded-3xl">
+      <DialogContent className="grid max-h-[calc(100dvh-16px)] w-[min(520px,calc(100vw-16px))] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:rounded-xl">
         <DialogHeader className="border-b border-border/65 px-5 py-4 pr-12 text-left">
           <DialogTitle>{t("编辑终端快捷栏")}</DialogTitle>
           <DialogDescription>
@@ -210,7 +210,7 @@ export function MobileTerminalKeyBarEditorDialog({
 
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
               <SortableContext items={itemIds} strategy={rectSortingStrategy}>
-                <div className="flex min-h-14 flex-wrap content-start gap-2 rounded-2xl border border-border/60 bg-muted/18 p-2">
+                <div className="flex min-h-14 flex-wrap content-start gap-2 rounded-lg border border-border/60 bg-muted/18 p-2">
                   {terminalKeys.map((item) => {
                     const id = getMobileTerminalKeyItemId(item);
                     return <SortableKeyChip key={id} item={item} onRemove={() => removeKey(id)} />;

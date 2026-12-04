@@ -12,7 +12,6 @@ export type DialogType =
   | "vnc" 
   | "serial"
   | "telnet"
-  | "ai-cli"
   | "folder" 
   | "delete" 
   | "edit" 

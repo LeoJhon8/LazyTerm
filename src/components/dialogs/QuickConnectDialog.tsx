@@ -3,7 +3,7 @@
  * 本地终端：卡片式展示可用 Shell，支持管理员模式一键启动
  * 远程连接：复用 connection-forms 的表单组件，提交按钮为"连接"
  */
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Dialog,
   DialogContent,
@@ -11,58 +11,43 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
-  Server,
-  AppWindow,
-  ScreenShare,
-  Usb,
   Terminal,
   MonitorCheck,
   ShieldAlert,
   Boxes,
 } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { ConnectionTypeList, type ConnectionTypeOption } from "./ConnectionTypeList";
+import { ConnectionTypeList } from "./ConnectionTypeList";
+import { VISIBLE_CONNECTION_TYPES } from "./connection-type-options";
 import { getAvailableShells } from "@/services/shellService";
 import { logger } from "@/lib/logger";
 import type { NewTerminalSession } from "@/lib/session-launch";
 import type { ShellInfo } from "@/types/shell";
+import type { ConnectionTypeId } from "@/store/connection-type-order";
 import {
   SshForm,
   RdpForm,
   VncForm,
   SerialForm,
   TelnetForm,
-  AiCliForm,
+  LocalForm,
 } from "./connection-forms";
-import { IS_ANDROID, isAndroidConnectionType } from "@/lib/platform";
+import { IS_ANDROID } from "@/lib/platform";
 
 /** 连接类型定义（包含本地终端） */
-type QuickConnectType = "local" | "ssh" | "rdp" | "vnc" | "serial" | "telnet" | "ai-cli";
-
-const CONNECTION_TYPES: Array<ConnectionTypeOption<QuickConnectType>> = [
-  { type: "local", icon: <Terminal className="h-4 w-4 text-blue-600/80" />, labelKey: "本地终端" },
-  { type: "ssh", icon: <Server className="h-4 w-4 text-emerald-600/80" />, labelKey: "SSH" },
-  { type: "ai-cli", icon: <Terminal className="h-4 w-4 text-violet-600/80" />, labelKey: "AI CLI" },
-  { type: "rdp", icon: <AppWindow className="h-4 w-4 text-sky-600/80" />, labelKey: "Windows 远程" },
-  { type: "vnc", icon: <ScreenShare className="h-4 w-4 text-emerald-600/80" />, labelKey: "VNC" },
-  { type: "telnet", icon: <Terminal className="h-4 w-4 text-emerald-500/80" />, labelKey: "Telnet" },
-  { type: "serial", icon: <Usb className="h-4 w-4 text-purple-600/80" />, labelKey: "串口" },
-];
-
-const VISIBLE_CONNECTION_TYPES = IS_ANDROID
-  ? CONNECTION_TYPES.filter((item) => isAndroidConnectionType(item.type))
-  : CONNECTION_TYPES;
+type QuickConnectType = ConnectionTypeId;
 
 /** Shell 图标 */
 function getShellIcon(type: string) {
   switch (type) {
-    case 'powershell': return <MonitorCheck className="h-4 w-4 text-blue-500" />;
-    case 'cmd': return <Terminal className="h-4 w-4 text-muted-foreground" />;
-    case 'bash': return <Terminal className="h-4 w-4 text-orange-500" />;
-    case 'wsl': return <Boxes className="h-4 w-4 text-purple-500" />;
+    case "powershell": return <MonitorCheck className="h-4 w-4 text-blue-500" />;
+    case "cmd": return <Terminal className="h-4 w-4 text-muted-foreground" />;
+    case "bash": return <Terminal className="h-4 w-4 text-orange-500" />;
+    case "wsl": return <Boxes className="h-4 w-4 text-purple-500" />;
     default: return <Terminal className="h-4 w-4" />;
   }
 }
@@ -81,6 +66,8 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
   const [selectedType, setSelectedType] = useState<QuickConnectType>(IS_ANDROID ? "ssh" : (initialType || "local"));
   const [availableShells, setAvailableShells] = useState<ShellInfo[]>([]);
   const [adminMode, setAdminMode] = useState(false);
+  const [customizeLocal, setCustomizeLocal] = useState(false);
+  const localDefaults = useMemo(() => ({ admin: adminMode }), [adminMode]);
 
   // 加载可用 Shell 列表
   useEffect(() => {
@@ -96,6 +83,7 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
     if (open) {
       setSelectedType(IS_ANDROID ? "ssh" : (initialType || "local"));
       setAdminMode(false);
+      setCustomizeLocal(false);
     }
   }, [open, initialType]);
 
@@ -126,7 +114,28 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
           <div className="flex-1 min-h-0 min-w-0 overflow-y-auto">
             <div className="px-6 py-4 sm:min-h-[420px]">
               {/* 本地终端面板 */}
-              {selectedType === "local" && (
+              {selectedType === "local" && customizeLocal && (
+                <div className="space-y-4">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setCustomizeLocal(false)}>
+                    {t("返回 Shell 列表")}
+                  </Button>
+                  <LocalForm
+                    initialConfig={localDefaults}
+                    submitLabel="连接"
+                    onSubmit={(config) => {
+                      const name = config.nickname || t("本地终端");
+                      onConnect({
+                        title: config.admin ? t("{name} (管理员)", { name }) : name,
+                        type: "local",
+                        cwd: config.cwd,
+                        config,
+                      });
+                      onOpenChange(false);
+                    }}
+                  />
+                </div>
+              )}
+              {selectedType === "local" && !customizeLocal && (
                 <div className="space-y-4">
                   {/* 管理员模式开关 */}
                   <div className="flex items-center gap-3 pb-2">
@@ -148,7 +157,7 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
                         key={`${shell.path}-${index}`}
                         onClick={() => handleLaunchShell(shell)}
                         className={cn(
-                          "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium",
+                          "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium",
                           "border border-border/50 bg-background hover:bg-accent/50 hover:border-accent/50",
                           "transition-colors duration-150"
                         )}
@@ -164,6 +173,9 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
                       {t("未检测到可用的终端")}
                     </div>
                   )}
+                  <Button type="button" variant="outline" size="sm" onClick={() => setCustomizeLocal(true)}>
+                    {t("自定义本地终端")}
+                  </Button>
                 </div>
               )}
 
@@ -173,7 +185,6 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
               {selectedType === "vnc" && <VncForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.host, type: "vnc", host: cfg.host, config: { host: cfg.host, port: cfg.port, vncConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
               {selectedType === "serial" && <SerialForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.port, type: "serial", host: cfg.port, config: { serialConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
               {selectedType === "telnet" && <TelnetForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.host, type: "telnet", host: cfg.host, config: { telnetConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
-              {selectedType === "ai-cli" && <AiCliForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.command, type: "ai-cli", config: { aiCliConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
             </div>
           </div>
         </div>

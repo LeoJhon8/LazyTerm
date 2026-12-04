@@ -75,18 +75,26 @@ export class LocalConnector implements ITerminalConnector {
     const dataEventName = `terminal-data-${sessionId}`;
     const closeEventName = `terminal-close-${sessionId}`;
 
-    const dataUnlisten = await listen<string>(dataEventName, (event) => {
-      handler(event.payload);
-    });
+    const dataUnlisten = await listen<string>(dataEventName, (event) => handler(event.payload));
+    try {
+      const closeUnlisten = await listen(closeEventName, () => {
+        if (this.sessionId === sessionId) this.handleDisconnect(true);
+      });
+      if (this.sessionId !== sessionId) {
+        dataUnlisten();
+        closeUnlisten();
+        return;
+      }
 
-    const closeUnlisten = await listen(closeEventName, () => {
-      this.handleDisconnect();
-    });
-
-    this.unlistenFn = () => {
+      this.unlistenFn?.();
+      this.unlistenFn = () => {
+        dataUnlisten();
+        closeUnlisten();
+      };
+    } catch (error) {
       dataUnlisten();
-      closeUnlisten();
-    };
+      throw error;
+    }
 
     this.sendStartupCommandOnce();
   }
@@ -153,13 +161,17 @@ export class LocalConnector implements ITerminalConnector {
     }
   }
 
-  private handleDisconnect(): void {
+  private handleDisconnect(terminalExited = false): void {
     if (!this.sessionId) {
       return;
     }
 
     this.sessionId = null;
-    this.stateEmitter.emit({ phase: "disconnected", reason: "本地终端进程已退出" });
+    this.stateEmitter.emit({
+      phase: "disconnected",
+      reason: "本地终端进程已退出",
+      disconnectCause: terminalExited && this.config.interactiveStartup ? "local-exited" : undefined,
+    });
 
     if (this.unlistenFn) {
       this.unlistenFn();

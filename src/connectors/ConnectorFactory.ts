@@ -5,7 +5,8 @@ import type {
   VNCConfig,
   SerialConfig,
   TelnetConfig,
-  AiCliConfig,
+  LocalConfig,
+  SessionProtocol,
 } from "@/types/terminal";
 import { useSettingsStore } from "@/store/settings";
 import { LocalConnector } from "@/connectors/LocalConnector";
@@ -15,12 +16,11 @@ import { NativeRdpConnector } from "@/connectors/NativeRdpConnector";
 import { VncConnector } from "@/connectors/VncConnector";
 import { SerialConnector } from "@/connectors/SerialConnector";
 import { TelnetConnector } from "@/connectors/TelnetConnector";
-import { AiCliConnector } from "@/connectors/AiCliConnector";
 import { resolveRdpBackend } from "@/lib/rdp-backend";
 import { resolveRdpCredential, resolveSshCredential, resolveVncCredential } from "@/store/credentials";
 
 export interface SessionCreationData {
-  type: "local" | "ssh" | "rdp" | "vnc" | "serial" | "telnet" | "ai-cli";
+  type: SessionProtocol;
   sshBackgroundModeEnabled?: boolean;
   sshTmuxPersistenceEnabled?: boolean;
   sshTmuxSessionName?: string;
@@ -28,9 +28,7 @@ export interface SessionCreationData {
   cwd?: string;
   title?: string;
   host?: string;
-  config?: {
-    cwd?: string;
-    shell?: string;
+  config?: LocalConfig & {
     host?: string;
     port?: number;
     sshConfig?: SSHConfig;
@@ -38,9 +36,6 @@ export interface SessionCreationData {
     vncConfig?: VNCConfig;
     serialConfig?: SerialConfig;
     telnetConfig?: TelnetConfig;
-    aiCliConfig?: AiCliConfig;
-    admin?: boolean;
-    startupCommand?: string;
   };
 }
 
@@ -64,10 +59,8 @@ export function createConnector(
   switch (sessionData.type) {
     case "local":
       return new LocalConnector({
+        ...sessionData.config,
         cwd: sessionData.cwd ?? sessionData.config?.cwd,
-        shell: sessionData.config?.shell,
-        admin: sessionData.config?.admin,
-        startupCommand: sessionData.config?.startupCommand,
       });
     case "ssh":
       if (!sessionData.config?.sshConfig) {
@@ -121,14 +114,6 @@ export function createConnector(
         throw new Error("Telnet 配置不能为空");
       }
       return new TelnetConnector(sessionData.config.telnetConfig);
-    case "ai-cli":
-      if (!sessionData.config?.aiCliConfig) {
-        throw new Error("AI CLI 配置不能为空");
-      }
-      return new AiCliConnector(
-        sessionData.config.aiCliConfig,
-        sessionId
-      );
     default:
       throw new Error(`不支持的连接类型：${sessionData.type}`);
   }

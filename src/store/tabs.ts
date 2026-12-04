@@ -1,5 +1,6 @@
 import { create } from "zustand";
-import type { ConnectionStateEvent, ITerminalConnector, SessionConnectionStatus, SessionConnector } from "@/types/terminal";
+import { tCurrent } from "@/i18n";
+import type { ConnectionStateEvent, ITerminalConnector, SessionConnectionStatus, SessionConnector, SessionProtocol } from "@/types/terminal";
 import { logger } from "@/lib/logger";
 import { createConnector, type SessionCreationData } from "@/connectors/ConnectorFactory";
 import {
@@ -10,6 +11,7 @@ import {
 } from "@/services/connectionErrorService";
 import { ConnectionSupervisor } from "@/services/connection/ConnectionSupervisor";
 import { connectionQualityScheduler } from "@/services/connection/ConnectionQualityScheduler";
+import { useNotificationsStore } from "@/store/notifications";
 
 /**
  * Session 生命周期回调接口
@@ -59,7 +61,7 @@ export type SessionConfig = NonNullable<SessionCreationData["config"]>;
 export interface TerminalSession {
   id: string;
   title: string;
-  type: "local" | "ssh" | "rdp" | "vnc" | "serial" | "telnet" | "ai-cli";
+  type: SessionProtocol;
   /** 连接器实例（仅存在于内存中，不持久化） */
   connector?: SessionConnector;
   cwd?: string;
@@ -158,7 +160,8 @@ export const useTabsStore = create<TabsState>()(
         set((state) => ({
           sessions: state.sessions.map((session) => {
             if (session.id !== sessionId) return session;
-            const isRecoveringLocal = session.type === "local" && event.phase === "disconnected";
+            const isRecoveringLocal = session.type === "local" && !session.config?.interactiveStartup
+              && event.phase === "disconnected";
             shouldReconnectLocal = isRecoveringLocal;
             const visibleEvent: ConnectionStateEvent = isRecoveringLocal
               ? {
@@ -208,6 +211,18 @@ export const useTabsStore = create<TabsState>()(
 
         if (event.phase === "connected") {
           connectionQualityScheduler.refreshSession(sessionId);
+        }
+
+        if (event.disconnectCause === "local-exited" && !document.querySelector(`[data-session-id="${sessionId}"]`)) {
+          const session = get().sessions.find((entry) => entry.id === sessionId);
+          if (session) {
+            useNotificationsStore.getState().addNotification({
+              type: "info",
+              source: "terminal",
+              title: tCurrent("本地终端已退出"),
+              message: session.title,
+            });
+          }
         }
 
         if (shouldReconnectLocal) {
@@ -265,7 +280,8 @@ export const useTabsStore = create<TabsState>()(
               return;
             }
             const session = get().sessions.find((candidate) => candidate.id === sessionId);
-            const isRecoveringLocal = session?.type === "local" && event.phase === "disconnected";
+            const isRecoveringLocal = session?.type === "local" && !session.config?.interactiveStartup
+              && event.phase === "disconnected";
             if (session && !isRecoveringLocal) {
               publishConnectionError(session, sessionId, event.failure);
             }

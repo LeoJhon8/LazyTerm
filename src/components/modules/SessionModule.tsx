@@ -29,7 +29,6 @@ import { SerialConnectDialog } from "@/components/dialogs/SerialConnectDialog";
 import { TelnetConnectDialog } from "@/components/dialogs/TelnetConnectDialog";
 import { SftpUploadDialog } from "@/components/dialogs/SftpUploadDialog";
 import { SftpDownloadDialog } from "@/components/dialogs/SftpDownloadDialog";
-import { AiCliDialog } from "@/components/dialogs/AiCliDialog";
 import { NewConnectionDialog } from "@/components/dialogs/NewConnectionDialog";
 import { QuickConnectDialog } from "@/components/dialogs/QuickConnectDialog";
 import { LocalForm } from "@/components/dialogs/connection-forms";
@@ -40,7 +39,7 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
-import type { RDPConfig, SSHConfig, VNCConfig, SerialConfig, TelnetConfig, AiCliConfig, LocalConfig } from "@/types/terminal";
+import type { RDPConfig, SSHConfig, VNCConfig, SerialConfig, TelnetConfig, LocalConfig } from "@/types/terminal";
 
 import { useDialogState } from "@/hooks/useDialogState";
 import { resolveRdpBackend } from "@/lib/rdp-backend";
@@ -54,6 +53,7 @@ import { isConnectionFailure } from "@/services/connection/connectionErrors";
 import { findOpenSshTmuxSession, manageSshTmuxSessions, type SshTmuxSessionAction } from "@/services/connection/sshTmuxSessions";
 import type { WorkspaceTemplateDefinition } from "@/types/workspace-template";
 import { toast } from "@/components/ui/toast";
+import { ModuleSearchHeader } from "./ModuleSearchHeader";
 
 type DropPosition = 'before' | 'after' | 'inside';
 
@@ -101,17 +101,70 @@ const pointerFirstCollisionDetection: CollisionDetection = (args) => {
   return source || pointerCollisions.length > 0 ? pointerCollisions : closestCenter(scopedArgs);
 };
 
-function getSortedFlattenedNodes(nodes: SessionNode[], parentId: string | null = null, depth = 0): (SessionNode & { depth: number })[] {
+function getSortedFlattenedNodes(
+  nodes: SessionNode[],
+  parentId: string | null = null,
+  depth = 0,
+  visitedIds = new Set<string>(),
+): (SessionNode & { depth: number })[] {
   return nodes
     .filter(n => n.parentId === parentId)
     .sort((a, b) => a.order - b.order)
     .reduce((acc, node) => {
+      if (visitedIds.has(node.id)) return acc;
+      visitedIds.add(node.id);
       acc.push({ ...node, depth });
       if (node.type === 'folder' && node.isExpanded) {
-        acc.push(...getSortedFlattenedNodes(nodes, node.id, depth + 1));
+        acc.push(...getSortedFlattenedNodes(nodes, node.id, depth + 1, visitedIds));
       }
       return acc;
     }, [] as (SessionNode & { depth: number })[]);
+}
+
+function matchesSessionQuery(node: SessionNode, normalizedQuery: string): boolean {
+  if (node.name.toLowerCase().includes(normalizedQuery)) {
+    return true;
+  }
+  const config = node.config as Record<string, unknown> | undefined;
+  if (!config) return false;
+  for (const field of ["host", "username", "port", "command"] as const) {
+    const value = config[field];
+    const text = field === "port" && typeof value === "number" ? String(value) : value;
+    if (typeof text === "string" && text.toLowerCase().includes(normalizedQuery)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function getFilteredFlattenedNodes(
+  nodes: SessionNode[],
+  normalizedQuery: string,
+  collapsedFolderIds: ReadonlySet<string>,
+): (SessionNode & { depth: number })[] {
+  if (!normalizedQuery) {
+    return getSortedFlattenedNodes(nodes);
+  }
+
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const includedIds = new Set<string>();
+
+  for (const node of nodes) {
+    if (node.isRoot || !matchesSessionQuery(node, normalizedQuery)) continue;
+
+    let current: SessionNode | undefined = node;
+    while (current && !includedIds.has(current.id)) {
+      includedIds.add(current.id);
+      current = current.parentId ? byId.get(current.parentId) : undefined;
+    }
+  }
+
+  const filteredNodes = nodes
+    .filter((node) => includedIds.has(node.id))
+    .map((node) => node.type === "folder"
+      ? { ...node, isExpanded: !collapsedFolderIds.has(node.id) }
+      : node);
+  return getSortedFlattenedNodes(filteredNodes);
 }
 
 function getDropPosition(
@@ -192,8 +245,6 @@ function NodeRowContent({
               ? <Usb className="h-4 w-4 connection-icon connection-icon-device" />
               : node.type === "telnet"
               ? <Terminal className="h-4 w-4 connection-icon connection-icon-shell" />
-              : node.type === "ai-cli"
-              ? <Terminal className="h-4 w-4 connection-icon connection-icon-ai" />
               : <Server className={cn("h-4 w-4 connection-icon connection-icon-remote", isUploading && "text-amber-700 dark:text-cyan-300 animate-pulse")} />
             }
           </div>
@@ -295,6 +346,7 @@ function DraggableDroppableRow({
   tmuxBusy,
   tmuxLoading,
   onSelect,
+  onToggleFolder,
   overId,
   dropPos,
   isSelected,
@@ -308,13 +360,13 @@ function DraggableDroppableRow({
   tmuxBusy: boolean;
   tmuxLoading: boolean;
   onSelect: (node: SessionNode, event: MouseEvent<HTMLDivElement>) => void;
+  onToggleFolder: (id: string) => void;
   overId: string | null;
   dropPos: DropPosition | null;
   isSelected: boolean;
   isBulkSelected: boolean;
 }) {
   const { t } = useI18n();
-  const { toggleFolder } = useSshProfilesStore();
   const sshConfig = IS_SSH_BACKGROUND_MODE_SUPPORTED && import.meta.env.MODE !== "demo" && node.type === "ssh" && isSshConfig(node.config)
     ? node.config
     : undefined;
@@ -350,7 +402,7 @@ function DraggableDroppableRow({
           onClick={(event) => {
             onSelect(node, event);
             if (node.type === 'folder' && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-              toggleFolder(node.id);
+              onToggleFolder(node.id);
             } else if (IS_ANDROID && node.type !== 'folder') {
               onAction('connect', node);
             }
@@ -446,10 +498,6 @@ function DraggableDroppableRow({
           <>
             <ContextMenuItem className="py-1 text-xs" onClick={() => onAction('connect', node)}><Terminal className="mr-2 h-4 w-4" /> {t("连接")}</ContextMenuItem>
           </>
-        ) : node.type === 'ai-cli' ? (
-          <>
-            <ContextMenuItem className="py-1 text-xs" onClick={() => onAction('connect', node)}><Terminal className="mr-2 h-4 w-4" /> {t("连接")}</ContextMenuItem>
-          </>
         ) : (
           <>
             <ContextMenuItem className="py-1 text-xs" onClick={() => onAction('connect', node)}><ScreenShare className="mr-2 h-4 w-4" /> {t("连接")}</ContextMenuItem>
@@ -488,8 +536,11 @@ function DraggableDroppableRow({
 
 export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () => void }) {
   const [scrollViewport, setScrollViewport] = useState<HTMLDivElement | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [collapsedSearchFolderIds, setCollapsedSearchFolderIds] = useState(() => new Set<string>());
+  const normalizedSearchQuery = searchQuery.trim().toLowerCase();
   const { locale, t } = useI18n();
-  const { nodes, addFolder, addProfile, duplicateProfile, removeNodes, updateNode, moveNode, ensureRoot, syncRootFolderName } = useSshProfilesStore();
+  const { nodes, addFolder, addProfile, duplicateProfile, removeNodes, updateNode, toggleFolder, moveNode, ensureRoot, syncRootFolderName } = useSshProfilesStore();
   const [tmuxDialog, setTmuxDialog] = useState<{
     nodeId: string;
     config: SSHConfig;
@@ -551,11 +602,32 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const sortedNodes = useMemo(() => {
-    const flattened = getSortedFlattenedNodes(nodes);
+    const flattened = getFilteredFlattenedNodes(nodes, normalizedSearchQuery, collapsedSearchFolderIds);
     return IS_ANDROID
       ? flattened.filter((node) => node.type === "folder" || isAndroidConnectionType(node.type))
       : flattened;
-  }, [nodes]);
+  }, [nodes, normalizedSearchQuery, collapsedSearchFolderIds]);
+
+  const handleSearchChange = (query: string) => {
+    setSearchQuery(query);
+    if (query.trim().toLowerCase() !== normalizedSearchQuery) {
+      setCollapsedSearchFolderIds(new Set());
+    }
+  };
+
+  const handleFolderToggle = (id: string) => {
+    if (!normalizedSearchQuery) {
+      toggleFolder(id);
+      return;
+    }
+
+    setCollapsedSearchFolderIds((previous) => {
+      const next = new Set(previous);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  };
+
   const selectedNodeIdSet = useMemo(() => new Set(selectedNodeIds), [selectedNodeIds]);
   const deleteTargetNodes = useMemo(() => {
     const targetIdSet = new Set(pendingDeleteNodeIds);
@@ -718,18 +790,13 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
       return { title: node.name, type: "ssh", host: node.config.host, config: { host: node.config.host, port: node.config.port, sshConfig: node.config } };
     }
 
-    if (node.type === "local") {
+    if (node.type === "local" && node.config) {
       const localConfig = node.config as LocalConfig;
       return {
         title: node.name,
         type: "local",
         cwd: localConfig.cwd,
-        config: {
-          cwd: localConfig.cwd,
-          shell: localConfig.shell,
-          admin: localConfig.admin,
-          startupCommand: localConfig.startupCommand,
-        },
+        config: localConfig,
       };
     }
 
@@ -749,10 +816,6 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
 
     if (node.type === "telnet" && isTelnetConfig(node.config)) {
       return { title: node.name, type: "telnet", host: node.config.host, config: { telnetConfig: node.config } };
-    }
-
-    if (node.type === "ai-cli" && node.config) {
-      return { title: node.name, type: "ai-cli", config: { aiCliConfig: node.config as AiCliConfig } };
     }
 
     return null;
@@ -912,7 +975,6 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
       else if (node.type === 'rdp') openDialog('rdp', node);
       else if (node.type === 'serial') openDialog('serial', node);
       else if (node.type === 'telnet') openDialog('telnet', node);
-      else if (node.type === 'ai-cli') openDialog('ai-cli', node);
       else openDialog('vnc', node);
     } else if (type === 'delete') {
       const targetIds = selectedNodeIdSet.has(node.id) ? selectedNodeIds : [node.id];
@@ -930,19 +992,25 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
 
   return (
     <div className="module-shell">
-      <div className="module-header group shrink-0 border-b-0">
-        <div className="module-title min-w-0">
-          <span className="module-heading truncate text-[15px]">{t("会话")}</span>
-        </div>
-        <Button 
-          variant="ghost" 
-          size="icon-sm"
-          aria-label={t("快速连接")}
-          onClick={() => { setInitialQuickConnectType(null); dialog.open('quickConnect'); }}
-        >
-          <Zap className="h-4 w-4" />
-        </Button>
-      </div>
+      <ModuleSearchHeader
+        title={t("会话")}
+        icon={Folder}
+        searchLabel={t("搜索会话")}
+        query={searchQuery}
+        onQueryChange={handleSearchChange}
+        className="group"
+      >
+        <HoverTooltip content={t("快速连接")}>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("快速连接")}
+            onClick={() => { setInitialQuickConnectType(null); dialog.open("quickConnect"); }}
+          >
+            <Zap className="h-4 w-4" />
+          </Button>
+        </HoverTooltip>
+      </ModuleSearchHeader>
       
       <div className="relative min-h-0 flex-1">
         <div ref={setScrollViewport} className="h-full overflow-y-auto px-3 pt-1.5 pb-3">
@@ -984,6 +1052,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
                   tmuxBusy={tmuxBusyNodeId !== null}
                   tmuxLoading={tmuxBusyNodeId === fn.id}
                   onSelect={handleSelectNode}
+                  onToggleFolder={handleFolderToggle}
                   overId={dragState.overId}
                   dropPos={dragState.dropPos}
                   isSelected={selectedNodeIdSet.has(fn.id)}
@@ -1137,18 +1206,6 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
         onSave={(cfg) => {
           if (editNode) updateNode(editNode.id, { config: cfg, name: cfg.nickname || cfg.host });
           else if (targetNode) addProfile("telnet", cfg, targetNode.id);
-          dialog.close();
-        }} 
-      />
-
-      {/* AI CLI 弹窗 */}
-      <AiCliDialog 
-        open={dialog.isOpen('ai-cli')} 
-        onOpenChange={() => dialog.close()} 
-        initialConfig={editNode?.type === "ai-cli" ? editNode.config as AiCliConfig : undefined} 
-        onSave={(cfg) => {
-          if (editNode) updateNode(editNode.id, { config: cfg, name: cfg.nickname || cfg.command });
-          else if (targetNode) addProfile("ai-cli" as any, cfg, targetNode.id);
           dialog.close();
         }} 
       />

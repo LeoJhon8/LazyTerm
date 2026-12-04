@@ -1,0 +1,175 @@
+/* Android 专用壳层：桌面布局保持原样。 */
+.mobile-app-shell {
+  display: grid;
+  height: var(--mobile-app-viewport-height, 100dvh);
+  min-height: 0;
+  grid-template-rows: auto 44px minmax(0, 1fr) 44px auto;
+  padding-top: 16px;
+  padding-top: max(16px, env(safe-area-inset-top, 0px));
+  overflow: hidden;
+  background: color-mix(in srgb, var(--background) 92%, transparent);
+}
+
+.mobile-app-shell.mobile-terminal-keys-hidden {
+  grid-template-rows: auto 44px minmax(0, 1fr) auto;
+}
+
+.mobile-app-header {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  padding: 4px 8px 4px 14px;
+  background: color-mix(in srgb, var(--panel-strong) 92%, transparent);
+  backdrop-filter: var(--panel-strong-backdrop-filter);
+}
+
+.mobile-tabbar {
+  min-width: 0;
+  overflow: hidden;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+}
+
+.mobile-tabbar .tabbar-surface {
+  height: 44px;
+}
+
+.mobile-terminal-stage {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.mobile-workspace-panel {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  min-height: 0;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--background) 96%, transparent);
+  backdrop-filter: var(--panel-strong-backdrop-filter);
+}
+
+.mobile-terminal-keys {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  height: 44px;
+  min-width: 0;
+  border-top: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
+  background: color-mix(in srgb, var(--muted) 78%, transparent);
+}
+
+.mobile-terminal-keys-scroll {
+  display: flex;
+  min-width: 0;
+  align-items: stretch;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mobile-terminal-keys-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-terminal-key-button,
+.mobile-terminal-keys-edit {
+  border: 0;
+  border-right: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  background: transparent;
+  color: var(--foreground);
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+
+.mobile-terminal-key-button {
+  min-width: 42px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+}
+
+.mobile-terminal-key-button[data-width="wide"] {
+  min-width: 58px;
+}
+
+.mobile-terminal-key-button[data-active="true"],
+.mobile-terminal-key-button:active:not(:disabled),
+.mobile-terminal-keys-edit:active {
+  background: color-mix(in srgb, var(--accent) 65%, transparent);
+}
+
+.mobile-terminal-key-button[data-repeating="true"] {
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--primary) 78%, transparent);
+  color: var(--primary);
+}
+
+.mobile-terminal-key-button:disabled {
+  opacity: 0.4;
+}
+
+.mobile-terminal-keys-edit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 0;
+  border-left: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
+  background: color-mix(in srgb, var(--panel-strong) 88%, transparent);
+  color: var(--muted-foreground);
+}
+
+.mobile-terminal-keys-empty {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+.mobile-bottom-nav {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  background: color-mix(in srgb, var(--panel-strong) 94%, transparent);
+  backdrop-filter: var(--panel-strong-backdrop-filter);
+}
+
+.mobile-bottom-nav-item {
+  display: flex;
+  min-width: 0;
+  min-height: 56px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 10px;
+  touch-action: manipulation;
+}
+
+.mobile-bottom-nav-item span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-bottom-nav-item.is-active {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.android-app button,
+.android-app [role="button"] {
+  touch-action: manipulation;
+}

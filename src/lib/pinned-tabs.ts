@@ -2,19 +2,20 @@ import { toast } from "@/components/ui/toast";
 import { SshConnector } from "@/connectors/SshConnector";
 import { tCurrent } from "@/i18n";
 import { logger } from "@/lib/logger";
+import type { StoredWorkspaceTemplate } from "@/lib/local-terminal-migration";
 import { captureWorkspaceLayout, launchWorkspaceTemplate, secureRemoteSessionConfig } from "@/lib/workspace-template";
 import { appStorage } from "@/services/appStorage";
 import { useCredentialsStore } from "@/store/credentials";
 import { usePanesStore } from "@/store/panes";
 import { useTabsStore, type SessionConfig, type TabWorkspace, type TerminalSession } from "@/store/tabs";
-import type { WorkspaceTemplateDefinition, WorkspaceTemplateSession } from "@/types/workspace-template";
+import type { WorkspaceTemplateSession } from "@/types/workspace-template";
 
 const STORAGE_KEY = "lazy-term-pinned-tabs";
 
 interface SavedPinnedTab {
   id: string;
   title: string;
-  workspace: WorkspaceTemplateDefinition;
+  workspace: StoredWorkspaceTemplate;
 }
 
 const pendingCredentialSaves = new WeakMap<SessionConfig, Promise<void>>();

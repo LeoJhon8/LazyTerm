@@ -27,6 +27,19 @@ export function ConnectionStatusOverlay({
   zIndexClass = "z-30",
 }: ConnectionStatusOverlayProps) {
   const { t } = useI18n();
+  if (status.phase === "disconnected" && status.disconnectCause === "local-exited") {
+    return (
+      <div className={`absolute inset-x-0 bottom-0 flex h-12 items-center justify-between gap-3 border-t border-border bg-background px-4 ${zIndexClass}`}>
+        <div role="status" className="min-w-0 text-sm font-medium">{t("本地终端已退出")}</div>
+        {onReconnect && (
+          <Button size="sm" variant="outline" onClick={onReconnect}>
+            <RefreshCcw className="h-4 w-4" />
+            {t("重新启动终端")}
+          </Button>
+        )}
+      </div>
+    );
+  }
   if (status.phase === "disconnected" && status.disconnectCause) {
     const tmuxEnded = status.disconnectCause === "tmux-ended";
     return (
@@ -70,7 +83,7 @@ export function ConnectionStatusOverlay({
   if (isRecovering) {
     return (
       <div className={`pointer-events-none absolute inset-0 flex items-center justify-center bg-background/50 backdrop-blur-sm ${zIndexClass}`}>
-        <div className="floating-surface flex max-w-[calc(100%-2rem)] items-center gap-3 rounded-xl border border-border/60 px-5 py-3">
+        <div className="floating-surface flex max-w-[calc(100%-2rem)] items-center gap-3 rounded-lg border border-border/60 px-5 py-3">
           <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-primary" />
           <div className="min-w-0">
             <div className="text-sm font-medium">{phaseText}</div>
@@ -114,7 +127,7 @@ export function ConnectionStatusOverlay({
       onKeyDown={(event) => event.stopPropagation()}
       onKeyUp={(event) => event.stopPropagation()}
     >
-      <div className="floating-surface flex max-h-[calc(100%-2rem)] w-[460px] max-w-[calc(100%_-_2rem)] flex-col overflow-y-auto rounded-xl border border-border/60">
+      <div className="floating-surface flex max-h-[calc(100%-2rem)] w-[460px] max-w-[calc(100%_-_2rem)] flex-col overflow-y-auto rounded-lg border border-border/60">
         <div className="flex items-center justify-between border-b border-border/50 bg-muted/40 px-6 py-4">
           <div className="flex items-center gap-3">
             <CircleAlert className="h-5 w-5 shrink-0 text-destructive" />
@@ -130,7 +143,7 @@ export function ConnectionStatusOverlay({
             {status.reason || description || fallbackDescription}
           </p>
 
-          <div className="mb-5 grid grid-cols-2 gap-y-4 rounded-xl border border-border/40 bg-muted/20 p-4">
+          <div className="mb-5 grid grid-cols-2 gap-y-4 rounded-lg border border-border/40 bg-muted/20 p-4">
             {diagnosticDetails.map((detail) => (
               <div key={detail.label} className="flex flex-col gap-1.5 overflow-hidden pr-2">
                 <span className="text-xs font-medium text-muted-foreground">
@@ -159,7 +172,7 @@ export function ConnectionStatusOverlay({
               <Button
                 onClick={onReconnect}
                 size="sm"
-                className="h-9 min-w-40 rounded-xl text-sm font-medium"
+                className="h-9 min-w-40 rounded-md text-sm font-medium"
               >
                 <RefreshCcw className="h-4 w-4" />
                 {reconnectLabel ?? t("重新连接")}

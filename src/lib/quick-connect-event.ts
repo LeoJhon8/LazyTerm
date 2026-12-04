@@ -2,7 +2,9 @@
  * Cross-component events for connection entry actions.
  */
 
-export type QuickConnectType = "local" | "ssh" | "rdp" | "vnc" | "serial" | "telnet" | "ai-cli";
+import type { SessionProtocol } from "@/types/terminal";
+
+export type QuickConnectType = SessionProtocol;
 
 export const QUICK_CONNECT_EVENT = "lazy-term-quick-connect";
 export const NEW_CONNECTION_EVENT = "lazy-term-new-connection";

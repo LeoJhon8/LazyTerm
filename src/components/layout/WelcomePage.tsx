@@ -34,21 +34,23 @@ export function WelcomePage() {
         </div>
 
         <div className="welcome-actions">
-          <button className="welcome-action-card" onClick={() => emitQuickConnect()}>
-            <div className="welcome-action-icon welcome-action-icon--terminal">
-              <Zap className="h-5 w-5" />
-            </div>
-            <div className="welcome-action-text">
-              <span className="welcome-action-label">{t("快速连接")}</span>
-            </div>
-          </button>
-
-          <button className="welcome-action-card" onClick={emitNewConnection}>
+          <button type="button" className="welcome-action-card" onClick={emitNewConnection}>
             <div className="welcome-action-icon welcome-action-icon--ssh">
               <Plus className="h-5 w-5" />
             </div>
             <div className="welcome-action-text">
               <span className="welcome-action-label">{t("新建连接")}</span>
+              <span className="welcome-action-desc">{t("保存连接配置")}</span>
+            </div>
+          </button>
+
+          <button type="button" className="welcome-action-card" onClick={() => emitQuickConnect()}>
+            <div className="welcome-action-icon welcome-action-icon--terminal">
+              <Zap className="h-5 w-5" />
+            </div>
+            <div className="welcome-action-text">
+              <span className="welcome-action-label">{t("临时连接")}</span>
+              <span className="welcome-action-desc">{t("临时连接会话")}</span>
             </div>
           </button>
         </div>

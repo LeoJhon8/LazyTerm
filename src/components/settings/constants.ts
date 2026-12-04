@@ -1,6 +1,10 @@
 import type { TerminalBackgroundMode, TerminalColorScheme } from "@/config/themes";
 import type { TranslationKey } from "@/i18n";
-import type { AppBackgroundColor, TerminalCursorStyle } from "@/store/settings";
+import { DEFAULT_APP_COLOR_PALETTE, type AppBackgroundColor, type AppColorPalette, type TerminalCursorStyle } from "@/store/settings";
+
+export function getAppCustomColor(palette: AppColorPalette): string {
+  return palette.color ?? palette.background ?? palette.primary ?? DEFAULT_APP_COLOR_PALETTE.color;
+}
 
 // 可选字体列表
 export const FONT_OPTIONS = [

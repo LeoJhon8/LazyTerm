@@ -1,0 +1,206 @@
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../../node_modules/geist/dist/fonts/geist-mono/GeistMono-Italic[wght].woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: italic;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: "Inter", "Noto Sans SC", "Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  --font-mono: "Geist Mono", "Cascadia Code", "JetBrains Mono", "Fira Code", "Consolas", monospace;
+
+  --font-weight-normal: var(--app-font-weight-normal);
+  --font-weight-medium: var(--app-font-weight-medium);
+  --font-weight-semibold: var(--app-font-weight-bold);
+  --font-weight-bold: var(--app-font-weight-bold);
+
+  /* 圆角层级：微件 sm → 控件 md → 卡片/浮层 lg → 弹窗 xl；更大档位统一收敛到 xl。 */
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --radius-3xl: 8px;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  :root {
+    --app-font-weight-normal: 400;
+    --app-font-weight-medium: 475;
+    --app-font-weight-bold: 550;
+    --radius: 4px;
+    --titlebar-height: 42px;
+    --background: oklch(0.978 0.002 255);
+    --foreground: oklch(0.24 0.012 255);
+    --card: oklch(0.997 0.001 255);
+    --card-foreground: oklch(0.236 0.02 245);
+    --popover: oklch(0.997 0.001 255 / 0.96);
+    --popover-foreground: oklch(0.236 0.02 245);
+    --primary: oklch(0.58 0.115 205);
+    --primary-foreground: oklch(0.99 0.001 255);
+    --secondary: oklch(0.948 0.003 255);
+    --secondary-foreground: oklch(0.285 0.012 255);
+    --muted: oklch(0.94 0.003 255);
+    --muted-foreground: oklch(0.51 0.012 255);
+    --accent: oklch(0.932 0.012 205);
+    --accent-foreground: oklch(0.29 0.018 235);
+    --destructive: oklch(0.62 0.225 25);
+    --destructive-foreground: oklch(0.985 0.002 255);
+    --border: oklch(0.865 0.006 255 / 0.72);
+    --input: oklch(0.84 0.006 255 / 0.85);
+    --ring: oklch(0.62 0.09 205 / 0.36);
+
+    --panel: color-mix(in srgb, white 82%, transparent);
+    --panel-strong: color-mix(in srgb, white 90%, transparent);
+    --panel-border: color-mix(in srgb, oklch(0.72 0.006 255) 24%, transparent);
+    --panel-shadow: 0 14px 40px rgba(15, 23, 42, 0.055);
+    --panel-glow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+    --app-gradient-a: rgba(148, 163, 184, 0.08);
+    --app-gradient-b: rgba(148, 163, 184, 0.055);
+    --app-gradient-c: rgba(14, 165, 233, 0.045);
+    --titlebar-surface: var(--card);
+    --titlebar-surface-hover: color-mix(in srgb, var(--accent) 42%, var(--card) 58%);
+    --terminal-shell: color-mix(in srgb, white 70%, transparent);
+    --terminal-border: color-mix(in srgb, oklch(0.68 0.006 255) 22%, transparent);
+  }
+
+  .dark {
+    --background: oklch(0.178 0.016 255);
+    --foreground: oklch(0.952 0.01 95);
+    --card: oklch(0.23 0.014 250 / 0.9);
+    --card-foreground: oklch(0.97 0.008 95);
+    --popover: oklch(0.235 0.014 250 / 0.95);
+    --popover-foreground: oklch(0.97 0.008 95);
+    --primary: oklch(0.74 0.112 198);
+    --primary-foreground: oklch(0.18 0.014 252);
+    --secondary: oklch(0.285 0.014 252 / 0.85);
+    --secondary-foreground: oklch(0.95 0.01 95);
+    --muted: oklch(0.29 0.012 252 / 0.82);
+    --muted-foreground: oklch(0.74 0.012 248);
+    --accent: oklch(0.315 0.024 200 / 0.95);
+    --accent-foreground: oklch(0.97 0.008 95);
+    --destructive: oklch(0.68 0.185 25);
+    --destructive-foreground: oklch(0.985 0.004 95);
+    --border: oklch(0.44 0.018 248 / 0.5);
+    --input: oklch(0.47 0.018 248 / 0.75);
+    --ring: oklch(0.74 0.11 198 / 0.35);
+
+    --panel: color-mix(in srgb, oklch(0.22 0.015 252) 88%, transparent);
+    --panel-strong: color-mix(in srgb, oklch(0.25 0.015 252) 94%, transparent);
+    --panel-border: color-mix(in srgb, oklch(0.7 0.03 200) 18%, transparent);
+    --panel-shadow: 0 24px 60px rgba(2, 6, 23, 0.34);
+    --panel-glow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    --app-gradient-a: rgba(36, 178, 160, 0.16);
+    --app-gradient-b: rgba(251, 191, 36, 0.1);
+    --app-gradient-c: rgba(59, 130, 246, 0.14);
+    --titlebar-surface: var(--card);
+    --titlebar-surface-hover: color-mix(in srgb, var(--accent) 48%, var(--card) 52%);
+    --terminal-shell: color-mix(in srgb, oklch(0.21 0.013 252) 88%, transparent);
+    --terminal-border: color-mix(in srgb, oklch(0.72 0.03 198) 16%, transparent);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+    font-family: var(--font-sans);
+    font-weight: var(--app-font-weight-normal);
+    background-image:
+      radial-gradient(circle at top left, var(--app-gradient-a), transparent 34%),
+      radial-gradient(circle at 88% 16%, var(--app-gradient-b), transparent 24%),
+      radial-gradient(circle at 50% 100%, var(--app-gradient-c), transparent 28%),
+      linear-gradient(180deg, color-mix(in srgb, var(--background) 82%, white 18%) 0%, var(--background) 100%);
+    background-attachment: fixed;
+  }
+
+  /* 当启用背景图片时，禁用 body 的默认背景渐变 */
+  body.has-background-image {
+    background-image: none;
+    background-color: var(--background);
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  .password-input-native-reveal-hidden::-ms-reveal,
+  .password-input-native-reveal-hidden::-ms-clear {
+    display: none;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 28%, transparent);
+    color: var(--foreground);
+  }
+
+  /* 修复 xterm.js 终端中输入长中文时，隐藏的输入框不断向右延伸，导致输入法候选框飘到屏幕最右侧的问题 */
+  .xterm-helper-textarea {
+    max-width: 20px !important;
+    overflow: hidden !important;
+  }
+
+  /* 某些 TUI 会自行绘制光标，将输入法候选框定位在终端左侧。 */
+  .is-interactive-startup .xterm-helper-textarea {
+    left: 12px !important;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background-color: color-mix(in srgb, var(--muted) 72%, transparent);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--muted-foreground) 42%, transparent);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--muted-foreground) 60%, transparent);
+}

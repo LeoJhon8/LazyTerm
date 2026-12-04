@@ -10,6 +10,7 @@ import type { ITerminalConnector, SessionConnector } from "@/types/terminal";
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -336,6 +337,7 @@ export function QuickCmdBar() {
               </DialogHeader>
 
               <QuickCommandForm
+                key={editingCmd?.id ?? "new"}
                 onAdd={handleAddCommand}
                 onUpdate={updateCommand}
                 onClose={() => handleConfigOpenChange(false)}
@@ -369,7 +371,7 @@ function QuickCommandForm({
   onAdd,
   onUpdate,
   onClose,
-  editingCmd
+  editingCmd,
 }: {
   onAdd: (cmd: Omit<QuickCommand, "id" | "order" | "createdAt">) => void;
   onUpdate: (id: string, updates: Partial<QuickCommand>) => void;
@@ -379,89 +381,62 @@ function QuickCommandForm({
   const { t } = useI18n();
   const [label, setLabel] = useState(editingCmd?.label || "");
   const [command, setCommand] = useState(editingCmd?.command || "");
-  const [editingId, setEditingId] = useState<string | null>(editingCmd?.id || null);
+  const labelInputRef = useRef<HTMLInputElement>(null);
+  const isEditing = Boolean(editingCmd?.id);
+  const canSubmit = Boolean(label.trim() && command);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!label.trim() || !command) return;
-    
-    if (editingId) {
-      onUpdate(editingId, { 
-        label: label.trim(), 
-        command: command
+    if (!canSubmit) return;
+
+    if (editingCmd?.id) {
+      onUpdate(editingCmd.id, {
+        label: label.trim(),
+        command,
       });
-      setEditingId(null);
-      setLabel("");
-      setCommand("");
-    } else {
-      onAdd({ 
-        label: label.trim(), 
-        command: command,
-      });
-      setLabel("");
-      setCommand("");
+      onClose();
+      return;
     }
-  };
 
-
-
-  const handleCancel = () => {
-    setEditingId(null);
+    onAdd({ label: label.trim(), command });
     setLabel("");
     setCommand("");
+    labelInputRef.current?.focus();
   };
 
   return (
-    <div className="space-y-4">
-      {/* 添加/编辑命令表单 */}
-      <form onSubmit={handleSubmit} className="space-y-3">
-        <div className="space-y-2">
-          <Label htmlFor="label">{t("名称")}</Label>
-          <Input
-            id="label"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            placeholder={t("请输入名称")}
-          />
-        </div>
-        
-        <div className="space-y-2">
-          <Label htmlFor="command">{t("命令")}</Label>
-          <Textarea
-            id="command"
-            value={command}
-            onChange={(e) => setCommand(e.target.value)}
-            placeholder={t("输入命令，支持换行")}
-            rows={6}
-          />
-        </div>
-        
-        <div className="flex gap-2">
-          <Button type="submit" size="sm" className="flex-1">
-            <Plus className="h-4 w-4 mr-1" />
-            {editingId ? t("更新命令") : t("添加命令")}
-          </Button>
-          {editingId && (
-            <Button 
-              type="button" 
-              variant="outline" 
-              size="sm"
-              onClick={() => {
-                handleCancel();
-                onClose();
-              }}
-            >
-              {t("取消")}
-            </Button>
-          )}
-        </div>
-      </form>
-
-      <div className="flex justify-end gap-2">
-        <Button variant="outline" onClick={onClose}>
-          {t("关闭")}
-        </Button>
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="quick-cmd-label">{t("名称")}</Label>
+        <Input
+          ref={labelInputRef}
+          id="quick-cmd-label"
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          placeholder={t("请输入名称")}
+          autoFocus
+        />
       </div>
-    </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="quick-cmd-command">{t("命令")}</Label>
+        <Textarea
+          id="quick-cmd-command"
+          value={command}
+          onChange={(e) => setCommand(e.target.value)}
+          placeholder={t("输入命令，支持换行")}
+          rows={6}
+        />
+      </div>
+
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          {isEditing ? t("取消") : t("关闭")}
+        </Button>
+        <Button type="submit" disabled={!canSubmit}>
+          {isEditing ? t("保存") : t("添加命令")}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }

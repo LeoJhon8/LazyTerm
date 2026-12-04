@@ -1,9 +1,10 @@
 //! 本地终端命令模块（从 commands/terminal.rs 迁移）
 
-use crate::{AppState, LocalTerminalSession, ShellInfo};
+use crate::{utils::create_hidden_command, AppState, LocalTerminalSession, ShellInfo};
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
+use serde::Serialize;
 use std::io::{Read as _, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use tauri::{AppHandle, Emitter, Runtime, State};
 use uuid::Uuid;
 
@@ -57,8 +58,85 @@ fn is_git_bash_shell(shell: &str) -> bool {
     }
 
     let normalized = shell.replace('/', "\\").to_ascii_lowercase();
-    matches!(normalized.as_str(), "bash" | "bash.exe" | "git-bash")
-        || (normalized.ends_with("\\bash.exe") && normalized.contains("\\git\\"))
+    is_git_bash_alias(shell)
+        || (normalized.ends_with("\\bash.exe")
+            && (normalized.contains("\\git\\")
+                || Path::new(shell)
+                    .ancestors()
+                    .skip(2)
+                    .take(2)
+                    .any(|root| root.join("git-bash.exe").is_file())))
+}
+
+fn is_git_bash_alias(shell: &str) -> bool {
+    matches!(shell.to_ascii_lowercase().as_str(), "bash" | "bash.exe" | "git-bash")
+}
+
+#[cfg(target_os = "windows")]
+fn git_bash_in(root: &Path) -> Option<PathBuf> {
+    if !root.is_absolute() {
+        return None;
+    }
+
+    [r"bin\bash.exe", r"usr\bin\bash.exe"]
+        .into_iter()
+        .map(|path| root.join(path))
+        .find(|path| path.is_file())
+}
+
+#[cfg(target_os = "windows")]
+fn find_git_bash() -> Option<PathBuf> {
+    use std::{env, ffi::OsString};
+    use winreg::{
+        enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY},
+        RegKey,
+    };
+
+    for hive in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+        let hive = RegKey::predef(hive);
+        for view in [KEY_WOW64_64KEY, KEY_WOW64_32KEY, 0] {
+            let bash = hive
+                .open_subkey_with_flags(r"SOFTWARE\GitForWindows", KEY_READ | view)
+                .and_then(|key| key.get_value::<OsString, _>("InstallPath"))
+                .ok()
+                .and_then(|root| git_bash_in(Path::new(&root)));
+            if bash.is_some() {
+                return bash;
+            }
+        }
+    }
+
+    if let Some(bash) = env::var_os("GIT_INSTALL_ROOT").and_then(|root| git_bash_in(Path::new(&root))) {
+        return Some(bash);
+    }
+
+    let common_locations = [
+        ("ProgramW6432", "Git"),
+        ("ProgramFiles", "Git"),
+        ("ProgramFiles(x86)", "Git"),
+        ("LOCALAPPDATA", r"Programs\Git"),
+        ("USERPROFILE", r"AppData\Local\Programs\Git"),
+    ];
+    let bash = common_locations
+        .into_iter()
+        .filter_map(|(base, relative)| env::var_os(base).map(|base| PathBuf::from(base).join(relative)))
+        .chain(std::iter::once(PathBuf::from(r"C:\Program Files\Git")))
+        .find_map(|root| git_bash_in(&root));
+    if bash.is_some() {
+        return bash;
+    }
+
+    env::var_os("PATH").and_then(|path| {
+        env::split_paths(&path)
+            .filter(|directory| directory.is_absolute())
+            .find_map(|directory| {
+                directory
+                    .ancestors()
+                    .take(3)
+                    .filter(|root| root.join("git-bash.exe").is_file())
+                    .find_map(git_bash_in)
+            })
+    })
 }
 
 fn create_git_bash_integration_script(session_id: &str) -> Result<PathBuf, String> {
@@ -76,6 +154,95 @@ fn bash_path(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
+fn is_wsl_shell(shell: &str) -> bool {
+    cfg!(target_os = "windows")
+        && shell
+            .split_ascii_whitespace()
+            .next()
+            .is_some_and(|program| program.eq_ignore_ascii_case("wsl.exe"))
+}
+
+fn wsl_distribution(shell: &str) -> Option<&str> {
+    let (_, args) = shell.split_once(' ')?;
+    let args = args.trim_start();
+    args.strip_prefix("-d ")
+        .or_else(|| args.strip_prefix("--distribution "))
+        .map(str::trim)
+        .filter(|distribution| !distribution.is_empty())
+}
+
+fn wsl_working_directory(path: &str, distribution: Option<&str>) -> Result<String, String> {
+    let mut components = Path::new(path).components();
+    if let Some(Component::Prefix(prefix)) = components.next() {
+        if let Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share) = prefix.kind() {
+            if server.eq_ignore_ascii_case("wsl.localhost") || server.eq_ignore_ascii_case("wsl$") {
+                if let Some(distribution) = distribution {
+                    if !share.eq_ignore_ascii_case(distribution) {
+                        return Err(format!("工作目录不属于 WSL 发行版 {distribution}"));
+                    }
+                    let path = components.as_path().to_string_lossy().replace('\\', "/");
+                    return Ok(format!("/{}", path.trim_start_matches('/')));
+                }
+            }
+        }
+    }
+
+    Ok(path.to_string())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalTerminalDirectory {
+    path: String,
+    wsl_distribution: Option<String>,
+}
+
+#[tauri::command]
+pub async fn get_local_terminal_directory(shell: String) -> Result<LocalTerminalDirectory, String> {
+    if !is_wsl_shell(&shell) {
+        let path = std::env::current_dir().map_err(|error| error.to_string())?;
+        return Ok(LocalTerminalDirectory {
+            path: path.to_string_lossy().into_owned(),
+            wsl_distribution: None,
+        });
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut command = create_hidden_command("wsl.exe");
+        if let Some(distribution) = wsl_distribution(&shell) {
+            command.args(["-d", distribution]);
+        }
+        let output = command
+            .args([
+                "--cd",
+                "~",
+                "--exec",
+                "/bin/sh",
+                "-c",
+                "printenv WSL_DISTRO_NAME; pwd -P",
+            ])
+            .output()
+            .map_err(|error| error.to_string())?;
+        if !output.status.success() {
+            return Err(format!("无法获取 WSL 工作目录，wsl.exe {}", output.status));
+        }
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let mut lines = stdout.lines();
+        let path = lines
+            .next_back()
+            .filter(|path| path.starts_with('/'))
+            .ok_or_else(|| "wsl.exe 未返回 Linux 工作目录".to_string())?;
+        let distribution = wsl_distribution(&shell).or_else(|| lines.next());
+        Ok(LocalTerminalDirectory {
+            path: path.to_string(),
+            wsl_distribution: distribution.map(str::to_string),
+        })
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
 /// 创建本地终端会话
 #[tauri::command]
 pub async fn create_terminal<R: Runtime>(
@@ -85,7 +252,6 @@ pub async fn create_terminal<R: Runtime>(
     shell: Option<String>,
     shell_args: Option<Vec<String>>,
     admin: Option<bool>,
-    init_command: Option<String>,
 ) -> Result<String, String> {
     let session_id = Uuid::new_v4().to_string();
     let pty_system = native_pty_system();
@@ -99,7 +265,7 @@ pub async fn create_terminal<R: Runtime>(
         })
         .map_err(|e| e.to_string())?;
 
-    let mut shell_cmd = shell.unwrap_or_else(|| {
+    let shell_cmd = shell.unwrap_or_else(|| {
         if cfg!(target_os = "windows") {
             "powershell.exe".to_string()
         } else {
@@ -107,32 +273,15 @@ pub async fn create_terminal<R: Runtime>(
         }
     });
 
-    // 检测是否为 WSL shell（格式：wsl.exe -d <发行版名> 或 wsl.exe）
-    let is_wsl_shell = cfg!(target_os = "windows") && shell_cmd.starts_with("wsl.exe");
-
-    if cfg!(target_os = "windows")
-        && (shell_cmd == "bash.exe" || shell_cmd == "git-bash" || shell_cmd == "bash")
-    {
-        let user_profile = std::env::var("USERPROFILE").unwrap_or_default();
-        let common_paths = [
-            "C:\\Program Files\\Git\\bin\\bash.exe".to_string(),
-            "C:\\Program Files\\Git\\usr\\bin\\bash.exe".to_string(),
-            format!(
-                "{}\\AppData\\Local\\Programs\\Git\\bin\\bash.exe",
-                user_profile
-            ),
-            format!(
-                "{}\\AppData\\Local\\Programs\\Git\\usr\\bin\\bash.exe",
-                user_profile
-            ),
-        ];
-        for path in common_paths {
-            if std::path::Path::new(&path).exists() {
-                shell_cmd = path;
-                break;
-            }
-        }
-    }
+    #[cfg(target_os = "windows")]
+    let shell_cmd = if is_git_bash_alias(&shell_cmd) {
+        find_git_bash()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or(shell_cmd)
+    } else {
+        shell_cmd
+    };
+    let is_wsl = is_wsl_shell(&shell_cmd);
 
     let git_bash_integration_path = if is_git_bash_shell(&shell_cmd) {
         Some(create_git_bash_integration_script(&session_id)?)
@@ -140,13 +289,18 @@ pub async fn create_terminal<R: Runtime>(
         None
     };
 
-    let mut cmd = if is_wsl_shell {
-        // WSL shell：解析 "wsl.exe -d <发行版>" 格式
-        let parts: Vec<&str> = shell_cmd.splitn(4, ' ').collect();
+    let mut cmd = if is_wsl {
+        let distribution = wsl_distribution(&shell_cmd);
         let mut c = CommandBuilder::new("wsl.exe");
-        // 跳过 "wsl.exe"，将后续参数依次添加
-        for arg in parts.iter().skip(1) {
-            c.arg(*arg);
+        c.arg("--cd");
+        c.arg(wsl_working_directory(
+            cwd.as_deref().unwrap_or("~"),
+            distribution,
+        )?);
+        if let Some(distribution) = distribution {
+            c.args(["-d", distribution]);
+        } else {
+            c.args(shell_cmd.splitn(4, ' ').skip(1));
         }
         // 添加额外的 shell_args
         if let Some(args) = &shell_args {
@@ -189,8 +343,10 @@ pub async fn create_terminal<R: Runtime>(
         c
     };
 
-    if let Some(path) = cwd {
-        cmd.cwd(path);
+    if !is_wsl {
+        if let Some(path) = cwd {
+            cmd.cwd(path);
+        }
     }
 
     let _child = match pair.slave.spawn_command(cmd) {
@@ -205,31 +361,17 @@ pub async fn create_terminal<R: Runtime>(
     drop(pair.slave);
 
     let master = pair.master;
-    let mut writer = master.take_writer().map_err(|e| e.to_string())?;
+    let writer = master.take_writer().map_err(|e| e.to_string())?;
     let mut reader = master.try_clone_reader().map_err(|e| e.to_string())?;
 
-    // 如果提供了 init_command，在 PTY 启动后立即写入命令
-    // PTY 缓冲区会保存数据，shell 初始化完成后会自动读取执行
-    // 同时设置输出抑制期，跳过 cmd.exe 横幅和命令回显
-    let suppress_until = if let Some(cmd) = &init_command {
-        log::info!(
-            "create_terminal: 写入 init_command 到 PTY, session_id={}, command={}",
-            session_id,
-            cmd
-        );
-        // 写入命令 + 回车换行符触发执行
-        let cmd_with_newline = format!("{}\r\n", cmd);
-        if let Err(e) = writer.write_all(cmd_with_newline.as_bytes()) {
-            log::warn!("create_terminal: 写入 init_command 失败: {}", e);
-        }
-        if let Err(e) = writer.flush() {
-            log::warn!("create_terminal: flush init_command 失败: {}", e);
-        }
-        // 抑制前 500ms 的输出（cmd.exe 横幅 + 命令回显）
-        Some(std::time::Instant::now() + std::time::Duration::from_millis(500))
-    } else {
-        None
-    };
+    state.local_sessions.lock().unwrap().insert(
+        session_id.clone(),
+        LocalTerminalSession {
+            master,
+            writer,
+            integration_script_path: git_bash_integration_path,
+        },
+    );
 
     let session_id_clone = session_id.clone();
     let local_sessions = state.local_sessions.clone();
@@ -240,12 +382,6 @@ pub async fn create_terminal<R: Runtime>(
         while let Ok(n) = reader.read(&mut buffer) {
             if n == 0 {
                 break;
-            }
-            // 抑制期内：读取但丢弃数据，跳过 shell 启动横幅和命令回显
-            if let Some(until) = &suppress_until {
-                if std::time::Instant::now() < *until {
-                    continue;
-                }
             }
             let data = String::from_utf8_lossy(&buffer[..n]).to_string();
             let _ = app.emit(&event_name, data);
@@ -260,15 +396,6 @@ pub async fn create_terminal<R: Runtime>(
             let _ = app.emit(&close_event_name, ());
         }
     });
-
-    state.local_sessions.lock().unwrap().insert(
-        session_id.clone(),
-        LocalTerminalSession {
-            master,
-            writer,
-            integration_script_path: git_bash_integration_path,
-        },
-    );
 
     Ok(session_id)
 }
@@ -298,24 +425,13 @@ pub async fn get_available_shells() -> Result<Vec<ShellInfo>, String> {
             });
         }
 
-        let user_profile = std::env::var("USERPROFILE").unwrap_or_default();
-        let git_bash_paths = [
-            "C:\\Program Files\\Git\\bin\\bash.exe".to_string(),
-            format!(
-                "{}\\AppData\\Local\\Programs\\Git\\bin\\bash.exe",
-                user_profile
-            ),
-        ];
-
-        for path in git_bash_paths {
-            if std::path::Path::new(&path).exists() {
-                shells.push(ShellInfo {
-                    name: "Git Bash".into(),
-                    path: path.into(),
-                    icon_type: "bash".into(),
-                });
-                break;
-            }
+        #[cfg(target_os = "windows")]
+        if let Some(path) = find_git_bash() {
+            shells.push(ShellInfo {
+                name: "Git Bash".into(),
+                path: path.to_string_lossy().into_owned(),
+                icon_type: "bash".into(),
+            });
         }
 
         // 检测 WSL 发行版
@@ -349,8 +465,6 @@ pub async fn get_available_shells() -> Result<Vec<ShellInfo>, String> {
 /// 检测已安装的 WSL 发行版
 /// 通过运行 `wsl.exe --list --quiet` 获取发行版列表
 fn detect_wsl_distributions() -> Result<Vec<ShellInfo>, String> {
-    use crate::utils::create_hidden_command;
-
     let output = create_hidden_command("wsl.exe")
         .args(["--list", "--quiet"])
         .output()

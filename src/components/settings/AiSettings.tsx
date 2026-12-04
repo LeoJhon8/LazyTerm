@@ -112,7 +112,7 @@ export function AiSettings() {
       const savedId = saveConfiguration({ id: configuration?.id, name, baseUrl, model, credentialId });
       setEditingId(savedId);
       setApiKey("");
-      setMessage({ type: "success", text: t("AI 配置已保存，现在可以在布局管理中设置位置。") });
+      setMessage({ type: "success", text: t("AI 配置已保存。可在「布局」中调整助手位置。") });
     } catch (error) {
       setMessage({
         type: "error",
@@ -157,12 +157,9 @@ export function AiSettings() {
 
   return (
     <div className="flex flex-col gap-6 pb-10">
-      <div className="space-y-2 px-1">
-        <h3 className="text-base font-semibold">{t("AI 助手")}</h3>
-        <p className="text-sm text-muted-foreground">
-          {t("保存多个 OpenAI 兼容接口，全局启用一个，也可在 AI 助手中快速切换。")}
-        </p>
-      </div>
+      <p className="px-1 text-sm text-muted-foreground">
+        {t("可保存多个 OpenAI 兼容接口，并在 AI 助手中切换当前接口。")}
+      </p>
 
       <div className="flex flex-col gap-1">
         <Label className="px-3 text-xs font-medium tracking-wide text-muted-foreground">
@@ -193,7 +190,7 @@ export function AiSettings() {
           </SettingField>
           <SettingField
             label={t("API 服务地址")}
-            description={t("填写服务根地址、/v1 地址，或完整的 /chat/completions 地址。")}
+            description={t("支持服务根地址、/v1 或完整的 /chat/completions 地址。")}
           >
             <Input
               value={baseUrl}
@@ -214,7 +211,7 @@ export function AiSettings() {
           </SettingField>
           <SettingField
             label="API Key"
-            description={configured ? t("留空将继续使用已保存的 API Key。") : t("API Key 会加密保存在凭据保险库中。")}
+            description={configured ? t("留空以保留已保存的 API Key。") : undefined}
           >
             <Input
               type="password"
@@ -231,14 +228,14 @@ export function AiSettings() {
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
         <div className="text-xs leading-5 text-muted-foreground">
           {vaultStatus === "unlocked"
-            ? t("API Key 由凭据保险库加密保存，不会写入 AI 配置或对话记录。")
+            ? t("API Key 仅在凭据保险库中加密保存。")
             : t("请先解锁凭据保险库，再保存 AI 配置。")}
         </div>
       </div>
 
       {message && (
         <div className={cn(
-          "rounded-xl border px-4 py-3 text-sm",
+          "rounded-lg border px-4 py-3 text-sm",
           message.type === "error"
             ? "border-destructive/20 bg-destructive/8 text-destructive"
             : "border-border/40 bg-muted/20 text-foreground",

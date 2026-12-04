@@ -8,7 +8,7 @@
 
 1. `PaneContainer` 在没有面板树时显示品牌欢迎页。
 2. `PaneView` 校验面板与会话，并按会话类型选择具体视图。
-3. `TerminalViewClass` 渲染 SSH、本地终端、串口、Telnet 和 AI CLI。
+3. `TerminalViewClass` 渲染 SSH、本地终端、串口和 Telnet。
 4. `RemoteDesktopViewClass` 与 `VncViewClass` 渲染图形会话。
 5. 会话视图遇到瞬时失效状态时返回 `null`，不再渲染重复的空状态页面。
 

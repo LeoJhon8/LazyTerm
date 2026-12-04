@@ -3,7 +3,7 @@ import type { SettingsTab } from "@/store/settings-dialog";
 import { sendSystemNotification } from "@/services/systemNotificationService";
 
 export type NotificationType = "info" | "success" | "warning" | "error";
-export type NotificationSource = "sftp" | "terminal" | "system" | "ai";
+export type NotificationSource = "sftp" | "terminal" | "system";
 export type NotificationTarget =
   | {
       type: "settings";

@@ -627,6 +627,8 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
     if (!sessionId || !activeConnector) return;
 
     const connector = activeConnector;
+    const isInteractiveStartup = connector.protocol === "local"
+      && useTabsStore.getState().sessions.find((session) => session.id === sessionId)?.config?.interactiveStartup;
     const containerEl = containerMap.current.get(sessionId);
     if (!containerEl) return;
 
@@ -660,12 +662,18 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
 
     const unsubPromise = setupEarlyListener();
 
+    const canInitializeTerminal = () => connector.isConnected || (
+      isInteractiveStartup && useTabsStore.getState().sessions.some((session) => (
+        session.id === sessionId && session.connector === connector
+        && session.connectionStatus.disconnectCause === "local-exited"
+      ))
+    );
     const initTerminal = async () => {
-      while (!connector.isConnected && isMounted) {
+      while (!canInitializeTerminal() && isMounted) {
         await new Promise((r) => setTimeout(r, 100));
       }
 
-      if (!isMounted || !connector.isConnected) return;
+      if (!isMounted || !canInitializeTerminal()) return;
 
       if (existingInstance?.connector === connector) {
         currentTermInstance = existingInstance;
@@ -711,13 +719,14 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
 
         const isTmuxConnection = connector.protocol === "ssh"
           && connector.isTmuxPersistenceActive?.() === true;
+        const filterTransition = !isTmuxConnection && !isInteractiveStartup;
         // tmux 附着后会立即重绘整个界面，不能拦截清屏、光标定位或备用屏幕切换。
-        existingInstance.termState.isTransitioning = !isTmuxConnection;
+        existingInstance.termState.isTransitioning = filterTransition;
         if (existingInstance.termState.timeoutId) {
           clearTimeout(existingInstance.termState.timeoutId);
           existingInstance.termState.timeoutId = undefined;
         }
-        if (!isTmuxConnection) {
+        if (filterTransition) {
           existingInstance.termState.timeoutId = window.setTimeout(() => {
             existingInstance.termState.isTransitioning = false;
           }, 2000);
@@ -1778,9 +1787,11 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
     return null;
   }
 
-  const connectionProtocol = activeSession.type === "ai-cli"
-    ? "AI CLI"
+  const connectionProtocol = activeSession.type === "local"
+    ? t("本地终端")
     : activeSession.type.toUpperCase();
+  const isInteractiveStartup = activeSession.type === "local" && activeSession.config?.interactiveStartup;
+  const localTerminalExited = activeSession.connectionStatus.disconnectCause === "local-exited";
   const connectionTarget = activeSession.type === "ssh" && activeSession.config?.sshConfig
     ? `${activeSession.config.sshConfig.host}:${activeSession.config.sshConfig.port || 22}`
     : activeSession.type === "telnet" && activeSession.config?.telnetConfig
@@ -1795,7 +1806,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
       className={cn(
         VIEW_CONTAINER_CLASSNAME,
         "bg-transparent",
-        activeSession?.type === "ai-cli" && "is-ai-cli-mode"
+        isInteractiveStartup && "is-interactive-startup"
       )}
       onClick={() => activateTerminal(sessionId)}
       onWheelCapture={handleTerminalWheel}
@@ -1841,7 +1852,10 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
         />
       )}
       <div
-        className="terminal-host absolute inset-0 h-full w-full overflow-hidden pt-2 pb-2 pr-0"
+        className={cn(
+          "terminal-host absolute inset-0 h-full w-full overflow-hidden pt-2 pr-0",
+          localTerminalExited ? "pb-14" : "pb-2",
+        )}
         style={{
           paddingLeft: terminalTimelineEnabled ? terminalTimelineWidth + 8 : 8,
         }}
@@ -1892,7 +1906,8 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
         details={activeSession.type === "ssh" && activeSession.config?.sshConfig
           ? [{ label: t("用户名"), value: activeSession.config.sshConfig.username }]
           : undefined}
-        onReconnect={activeSession.type === "local" ? undefined : () => reconnectSession(sessionId)}
+        onReconnect={activeSession.type !== "local" || isInteractiveStartup ? () => reconnectSession(sessionId) : undefined}
+        reconnectLabel={isInteractiveStartup ? t("重新启动终端") : undefined}
       />
     </main>
   );

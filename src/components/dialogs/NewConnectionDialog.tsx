@@ -5,22 +5,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Server,
-  AppWindow,
-  ScreenShare,
-  Usb,
-  Terminal,
-} from "lucide-react";
 import { useI18n } from "@/i18n";
-import { ConnectionTypeList, type ConnectionTypeOption } from "./ConnectionTypeList";
+import { ConnectionTypeList } from "./ConnectionTypeList";
+import { VISIBLE_CONNECTION_TYPES } from "./connection-type-options";
+import type { ConnectionTypeId } from "@/store/connection-type-order";
 import type {
   SSHConfig,
   RDPConfig,
   VNCConfig,
   SerialConfig,
   TelnetConfig,
-  AiCliConfig,
   LocalConfig,
 } from "@/types/terminal";
 import {
@@ -30,26 +24,11 @@ import {
   VncForm,
   SerialForm,
   TelnetForm,
-  AiCliForm,
 } from "./connection-forms";
-import { IS_ANDROID, isAndroidConnectionType } from "@/lib/platform";
+import { IS_ANDROID } from "@/lib/platform";
 
 /** 连接类型定义 */
-type ConnectionType = "local" | "ssh" | "rdp" | "vnc" | "serial" | "telnet" | "ai-cli";
-
-const CONNECTION_TYPES: Array<ConnectionTypeOption<ConnectionType>> = [
-  { type: "local", icon: <Terminal className="h-4 w-4 text-blue-600/80" />, labelKey: "本地终端" },
-  { type: "ssh", icon: <Server className="h-4 w-4 text-emerald-600/80" />, labelKey: "SSH" },
-  { type: "ai-cli", icon: <Terminal className="h-4 w-4 text-violet-600/80" />, labelKey: "AI CLI" },
-  { type: "rdp", icon: <AppWindow className="h-4 w-4 text-sky-600/80" />, labelKey: "Windows 远程" },
-  { type: "vnc", icon: <ScreenShare className="h-4 w-4 text-emerald-600/80" />, labelKey: "VNC" },
-  { type: "telnet", icon: <Terminal className="h-4 w-4 text-emerald-500/80" />, labelKey: "Telnet" },
-  { type: "serial", icon: <Usb className="h-4 w-4 text-purple-600/80" />, labelKey: "串口" },
-];
-
-const VISIBLE_CONNECTION_TYPES = IS_ANDROID
-  ? CONNECTION_TYPES.filter((item) => isAndroidConnectionType(item.type))
-  : CONNECTION_TYPES;
+type ConnectionType = ConnectionTypeId;
 
 interface NewConnectionDialogProps {
   open: boolean;
@@ -57,7 +36,7 @@ interface NewConnectionDialogProps {
   /** 初始连接类型（可选，默认 ssh） */
   initialType?: ConnectionType;
   /** 保存回调，返回类型和配置 */
-  onSave: (type: ConnectionType, config: LocalConfig | SSHConfig | RDPConfig | VNCConfig | SerialConfig | TelnetConfig | AiCliConfig) => void;
+  onSave: (type: ConnectionType, config: LocalConfig | SSHConfig | RDPConfig | VNCConfig | SerialConfig | TelnetConfig) => void;
 }
 
 export function NewConnectionDialog({ open, onOpenChange, initialType, onSave }: NewConnectionDialogProps) {
@@ -71,7 +50,7 @@ export function NewConnectionDialog({ open, onOpenChange, initialType, onSave }:
     }
   }, [open, initialType]);
 
-  const handleSave = (config: LocalConfig | SSHConfig | RDPConfig | VNCConfig | SerialConfig | TelnetConfig | AiCliConfig) => {
+  const handleSave = (config: LocalConfig | SSHConfig | RDPConfig | VNCConfig | SerialConfig | TelnetConfig) => {
     onSave(selectedType, config);
     onOpenChange(false);
   };
@@ -99,7 +78,6 @@ export function NewConnectionDialog({ open, onOpenChange, initialType, onSave }:
               {selectedType === "vnc" && <VncForm onSubmit={handleSave} submitLabel="立即创建" />}
               {selectedType === "serial" && <SerialForm onSubmit={handleSave} submitLabel="立即创建" />}
               {selectedType === "telnet" && <TelnetForm onSubmit={handleSave} submitLabel="立即创建" />}
-              {selectedType === "ai-cli" && <AiCliForm onSubmit={handleSave} submitLabel="立即创建" />}
             </div>
           </div>
         </div>

@@ -136,6 +136,7 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         protocol::create_terminal,
         protocol::get_available_shells,
+        protocol::get_local_terminal_directory,
         protocol::list_serial_ports,
         protocol::open_serial_session,
         protocol::write_serial,

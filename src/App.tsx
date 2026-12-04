@@ -1,6 +1,7 @@
 import { appStorage } from '@/services/appStorage';
 import { useEffect, useLayoutEffect, useState } from "react";
 import { DEFAULT_APP_COLOR_PALETTE, useSettingsStore } from "@/store/settings";
+import { getColorLuminance } from "@/config/themes";
 import { useSlotConfigStore } from "@/store/slot-config";
 import { useTabsStore } from "@/store/tabs";
 import { getConnectionErrorPresentation } from "@/services/connectionErrorService";
@@ -8,7 +9,7 @@ import { useI18n } from "@/i18n";
 import { useUpdateNotification } from "@/hooks/useUpdateNotification";
 import { useAndroidSshBackground } from "@/hooks/useAndroidSshBackground";
 import { useViewMode } from "@/hooks/useViewMode";
-import { countValidModules, getValidActivityModules } from "@/components/layout/activity-registry";
+import { computeWorkspaceLayout } from "@/components/layout/workspace-layout";
 import { AI_MODULE_ID, isAiConfigured, useAiConfigStore } from "@/store/ai";
 
 import { PaneContainer } from "@/components/layout/PaneContainer";
@@ -71,24 +72,8 @@ const CUSTOM_PALETTE_VARIABLES = [
   "--app-shell-frame-opacity",
 ] as const;
 
-function getHexLuminance(color: string): number {
-  const normalized = color.replace("#", "").trim();
-  if (!/^[\da-f]{6}$/i.test(normalized)) {
-    return 1;
-  }
-
-  const channels = [0, 2, 4].map((start) => {
-    const value = parseInt(normalized.slice(start, start + 2), 16) / 255;
-    return value <= 0.03928
-      ? value / 12.92
-      : Math.pow((value + 0.055) / 1.055, 2.4);
-  });
-
-  return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
-}
-
 function getReadableForeground(background: string): string {
-  return getHexLuminance(background) > 0.42 ? "#111827" : "#ffffff";
+  return getColorLuminance(background) > 0.42 ? "#111827" : "#ffffff";
 }
 
 function getAppCustomColor(palette: AppColorPalette): string {
@@ -97,57 +82,57 @@ function getAppCustomColor(palette: AppColorPalette): string {
 
 function applyCustomPalette(root: HTMLElement, palette: AppColorPalette) {
   const color = getAppCustomColor(palette);
-  const isDark = getHexLuminance(color) <= 0.42;
+  const isDark = getColorLuminance(color) <= 0.42;
   const contrastColor = isDark ? "white" : "black";
   const softContrastColor = isDark ? "white" : color;
   const primary = isDark
-    ? `color-mix(in srgb, ${color} 50%, white 50%)`
-    : `color-mix(in srgb, ${color} 68%, black 32%)`;
+    ? `color-mix(in oklch, ${color} 42%, oklch(0.76 0.125 202) 58%)`
+    : `color-mix(in oklch, ${color} 42%, oklch(0.50 0.13 210) 58%)`;
   const accent = isDark
-    ? `color-mix(in srgb, ${color} 76%, white 24%)`
-    : `color-mix(in srgb, ${color} 88%, black 12%)`;
+    ? `color-mix(in oklch, ${color} 78%, white 22%)`
+    : `color-mix(in oklch, ${color} 86%, black 14%)`;
   const panel = isDark
-    ? `color-mix(in srgb, ${color} 88%, white 12%)`
-    : `color-mix(in srgb, ${color} 94%, white 6%)`;
+    ? `color-mix(in oklch, ${color} 86%, white 14%)`
+    : `color-mix(in oklch, ${color} 92%, white 8%)`;
   const border = isDark
-    ? `color-mix(in srgb, ${color} 82%, white 18%)`
-    : `color-mix(in srgb, ${color} 88%, black 12%)`;
+    ? `color-mix(in oklch, ${color} 74%, white 26%)`
+    : `color-mix(in oklch, ${color} 82%, black 18%)`;
   const foreground = getReadableForeground(color);
   const primaryForeground = isDark ? "#111827" : "#ffffff";
   const accentForeground = isDark ? "#ffffff" : "#111827";
 
   root.style.setProperty("--background", color);
   root.style.setProperty("--foreground", foreground);
-  root.style.setProperty("--card", `color-mix(in srgb, ${panel} 92%, ${color} 8%)`);
+  root.style.setProperty("--card", `color-mix(in oklch, ${panel} 92%, ${color} 8%)`);
   root.style.setProperty("--card-foreground", foreground);
-  root.style.setProperty("--popover", `color-mix(in srgb, ${panel} 96%, transparent)`);
+  root.style.setProperty("--popover", `color-mix(in oklch, ${panel} 96%, transparent)`);
   root.style.setProperty("--popover-foreground", foreground);
   root.style.setProperty("--primary", primary);
   root.style.setProperty("--primary-foreground", primaryForeground);
-  root.style.setProperty("--secondary", `color-mix(in srgb, ${panel} 72%, ${color} 28%)`);
+  root.style.setProperty("--secondary", `color-mix(in oklch, ${panel} 72%, ${color} 28%)`);
   root.style.setProperty("--secondary-foreground", foreground);
-  root.style.setProperty("--muted", `color-mix(in srgb, ${panel} 70%, ${color} 30%)`);
-  root.style.setProperty("--muted-foreground", `color-mix(in srgb, ${foreground} 68%, ${color} 32%)`);
+  root.style.setProperty("--muted", `color-mix(in oklch, ${panel} 70%, ${color} 30%)`);
+  root.style.setProperty("--muted-foreground", `color-mix(in oklch, ${foreground} 70%, ${color} 30%)`);
   root.style.setProperty("--accent", accent);
   root.style.setProperty("--accent-foreground", accentForeground);
-  root.style.setProperty("--border", `color-mix(in srgb, ${border} 42%, transparent)`);
+  root.style.setProperty("--border", `color-mix(in srgb, ${border} 44%, transparent)`);
   root.style.setProperty("--input", `color-mix(in srgb, ${border} 68%, transparent)`);
-  root.style.setProperty("--ring", `color-mix(in srgb, ${primary} 42%, transparent)`);
-  root.style.setProperty("--panel", `color-mix(in srgb, ${panel} 84%, transparent)`);
+  root.style.setProperty("--ring", `color-mix(in srgb, ${primary} 46%, transparent)`);
+  root.style.setProperty("--panel", `color-mix(in srgb, ${panel} 86%, transparent)`);
   root.style.setProperty("--panel-strong", `color-mix(in srgb, ${panel} 94%, transparent)`);
-  root.style.setProperty("--panel-border", `color-mix(in srgb, ${border} 38%, transparent)`);
+  root.style.setProperty("--panel-border", `color-mix(in srgb, ${border} 40%, transparent)`);
   root.style.setProperty("--panel-glow", "none");
   root.style.setProperty(
     "--panel-shadow",
     isDark
-      ? "0 20px 48px rgba(0, 0, 0, 0.22)"
-      : "0 14px 36px rgba(0, 0, 0, 0.045)"
+      ? "0 20px 48px rgba(0, 0, 0, 0.24)"
+      : "0 14px 36px rgba(0, 0, 0, 0.05)"
   );
   root.style.setProperty("--app-gradient-a", `color-mix(in srgb, ${softContrastColor} 14%, transparent)`);
   root.style.setProperty("--app-gradient-b", `color-mix(in srgb, ${contrastColor} 10%, transparent)`);
   root.style.setProperty("--app-gradient-c", `color-mix(in srgb, ${softContrastColor} 8%, transparent)`);
-  root.style.setProperty("--titlebar-surface", `color-mix(in srgb, ${panel} 92%, ${color} 8%)`);
-  root.style.setProperty("--titlebar-surface-hover", `color-mix(in srgb, ${accent} 52%, ${panel} 48%)`);
+  root.style.setProperty("--titlebar-surface", `color-mix(in oklch, ${panel} 92%, ${color} 8%)`);
+  root.style.setProperty("--titlebar-surface-hover", `color-mix(in oklch, ${accent} 52%, ${panel} 48%)`);
   root.style.setProperty("--terminal-shell", `color-mix(in srgb, ${color} 70%, transparent)`);
   root.style.setProperty("--terminal-border", `color-mix(in srgb, ${border} 52%, transparent)`);
   root.style.setProperty("--app-shell-frame-opacity", "0.28");
@@ -193,34 +178,27 @@ function App() {
   const { currentConfig: slotConfig } = useSlotConfigStore();
   const aiConfigured = useAiConfigStore(isAiConfigured);
   const { getAllConnectors, connectionError, clearConnectionError, focusSessionId, sessions } = useTabsStore();
-  const effectiveBottomPanelHeight = quickCommandDisplayMode === "panel"
-    ? Math.max(112, bottomPanelHeight * 3)
-    : Math.round(bottomPanelHeight * 0.7);
-  const hasBackgroundImage = backgroundImageEnabled && !!backgroundImage;
-  const shouldDisableUiBlur = hasBackgroundImage && backgroundImageUiMode === "clear";
-
   const focusSession = focusSessionId
     ? sessions.find(s => s.id === focusSessionId)
     : null;
-  const shouldHideQuickCmdBar = !slotConfig.quickCmdBarEnabled || focusSession?.type === "rdp" || focusSession?.type === "vnc";
-  const effectiveBottomRowHeight = shouldHideQuickCmdBar || bottomPanelCollapsed ? 0 : effectiveBottomPanelHeight;
-  const leftValidCount = countValidModules(slotConfig.left.modules, aiConfigured);
-  const rightValidCount = countValidModules(slotConfig.right.modules, aiConfigured);
-  const hideLeft = isImmersive || isFocus || leftValidCount === 0;
-  const hideRight = isImmersive || isFocus || rightValidCount === 0;
-  const getActivityPanelWidth = (side: "left" | "right") => {
-    const slot = slotConfig[side];
-    const hidden = side === "left" ? hideLeft : hideRight;
-    const activeDefinition = getValidActivityModules([slot.activeModule], aiConfigured)[0];
-
-    if (hidden || slot.collapsed || !activeDefinition) {
-      return 0;
-    }
-
-    return side === "left" ? leftPanelWidth : rightPanelWidth;
-  };
-  const openLeftPanelWidth = getActivityPanelWidth("left");
-  const openRightPanelWidth = getActivityPanelWidth("right");
+  const hasBackgroundImage = backgroundImageEnabled && !!backgroundImage;
+  const shouldDisableUiBlur = hasBackgroundImage && backgroundImageUiMode === "clear";
+  const {
+    effectiveBottomRowHeight,
+    openLeftPanelWidth,
+    openRightPanelWidth,
+  } = computeWorkspaceLayout({
+    slotConfig,
+    aiConfigured,
+    focusSession,
+    isImmersive,
+    isFocus,
+    leftPanelWidth,
+    rightPanelWidth,
+    bottomPanelHeight,
+    bottomPanelCollapsed,
+    quickCommandDisplayMode,
+  });
   const localizedConnectionError = connectionError
     ? getConnectionErrorPresentation(connectionError.sessionType, connectionError.failure)
     : null;
@@ -302,7 +280,7 @@ function App() {
 
     const isCustom = appBackgroundColor === "custom";
     const isDark = isCustom
-      ? getHexLuminance(getAppCustomColor(resolvedAppColorPalette)) <= 0.42
+      ? getColorLuminance(getAppCustomColor(resolvedAppColorPalette)) <= 0.42
       : appBackgroundColor === "dark" || (appBackgroundColor === "system" && systemPrefersDark);
 
     if (isDark) {
@@ -338,10 +316,6 @@ function App() {
     root.style.setProperty(
       "--panel-strong-backdrop-filter",
       shouldDisableUiBlur ? "none" : "blur(24px) saturate(150%)"
-    );
-    root.style.setProperty(
-      "--panel-rail-backdrop-filter",
-      shouldDisableUiBlur ? "none" : "blur(18px) saturate(150%)"
     );
     root.style.setProperty(
       "--terminal-backdrop-filter",
@@ -478,7 +452,7 @@ function App() {
             </AlertDialogHeader>
             {connectionError ? (
               <div className="space-y-3 text-sm">
-                <div className="rounded-2xl border border-border/60 bg-background/45 px-4 py-3 text-muted-foreground">
+                <div className="rounded-lg border border-border/60 bg-background/45 px-4 py-3 text-muted-foreground">
                   <div className="font-medium text-foreground">{t("建议排查")}</div>
                   <ul className="mt-2 space-y-1.5 pl-5">
                     {(localizedConnectionError?.guidance ?? connectionError.guidance).map((item) => (
@@ -487,7 +461,7 @@ function App() {
                   </ul>
                 </div>
 
-                <div className="rounded-2xl border border-border/60 bg-black/25 px-4 py-3 text-xs leading-6 text-muted-foreground">
+                <div className="rounded-lg border border-border/60 bg-black/25 px-4 py-3 text-xs leading-6 text-muted-foreground">
                   <div className="font-medium text-foreground">{t("技术详情")}</div>
                   <div className="mt-1 flex flex-wrap gap-x-4">
                     <span>{t("错误代码")}: {connectionError.failure.code}</span>

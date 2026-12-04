@@ -592,7 +592,7 @@ export function toXtermTheme(scheme: TerminalColorScheme) {
 
   return {
     // 保留实际底色的 RGB，仅将 alpha 设为 0，让背景层继续透出。
-    // OSC 11 查询忽略 alpha；固定透明黑会让 AI CLI 误判底色，绘制黑色背景块。
+    // OSC 11 查询忽略 alpha；固定透明黑会让部分交互式工具误判底色，绘制黑色背景块。
     background: `${background}00`,
     foreground: scheme.foreground,
     cursor: scheme.cursor,

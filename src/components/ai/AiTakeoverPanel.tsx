@@ -67,7 +67,9 @@ export function AiTakeoverPanel() {
   useLayoutEffect(() => {
     if (contentRef.current) contentRef.current.scrollTop = 0;
   }, [busy, hasPendingCommand]);
-  const available = sessions.filter((session) => (session.type === "ssh" || session.type === "local") && session.connector?.isConnected);
+  const available = sessions.filter((session) => (
+    session.type === "ssh" || (session.type === "local" && !session.config?.interactiveStartup)
+  ) && session.connector?.isConnected);
   const target = available.find((session) => session.id === sessionId);
   const activeName = useAiConfigStore((state) => state.profiles.find((profile) => profile.id === state.activeProfileId)?.name ?? state.model);
   const permissionLabels = {

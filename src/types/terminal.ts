@@ -1,4 +1,4 @@
-export type SessionProtocol = 'ssh' | 'local' | 'rdp' | 'vnc' | 'serial' | 'telnet' | 'ai-cli';
+export type SessionProtocol = 'ssh' | 'local' | 'rdp' | 'vnc' | 'serial' | 'telnet';
 export type RdpBackend = 'freerdp' | 'msrdpax';
 
 export type SessionConnectionPhase =
@@ -85,7 +85,7 @@ export interface ConnectionStateEvent {
   retryPending?: boolean;
   retryAt?: number;
   reason?: string;
-  disconnectCause?: 'tmux-ended' | 'authentication-cancelled';
+  disconnectCause?: 'tmux-ended' | 'authentication-cancelled' | 'local-exited';
   technicalDetails?: string;
 }
 
@@ -129,7 +129,7 @@ export interface SshTmuxSessionInfo {
 
 // 终端连接器接口定义
 export interface ITerminalConnector extends ISessionConnector {
-  readonly protocol: 'ssh' | 'local' | 'serial' | 'telnet' | 'ai-cli';
+  readonly protocol: 'ssh' | 'local' | 'serial' | 'telnet';
 
   onData(handler: (data: string) => void): Promise<void | (() => void)>;
   write(data: string | Uint8Array, source?: "ai"): void;
@@ -336,6 +336,7 @@ export interface LocalConfig {
   nickname?: string;
   admin?: boolean;
   startupCommand?: string;
+  interactiveStartup?: boolean;
 }
 
 export interface TelnetConfig {
@@ -387,12 +388,4 @@ export function isGraphicalProtocol(protocol: SessionProtocol): protocol is 'rdp
 
 export function isTerminalProtocol(protocol: SessionProtocol): protocol is 'ssh' | 'local' | 'serial' | 'telnet' {
   return protocol === 'ssh' || protocol === 'local' || protocol === 'serial' || protocol === 'telnet';
-}
-
-// AI CLI 连接配置（极简版 - 只负责启动 CLI）
-export interface AiCliConfig {
-  command: string;           // CLI 命令，如 "claude", "openai", "gemini"
-  args?: string[];           // 启动参数（可选）
-  cwd?: string;              // 工作目录（可选）
-  nickname?: string;          // 显示名称（可选）
 }

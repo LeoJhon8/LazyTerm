@@ -8,28 +8,20 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { getValidActivityModules } from "@/components/layout/activity-registry";
+import { getTitleBarActivities, type TitleBarActivity } from "@/components/layout/activity-registry";
 import { useSlotConfigStore } from "@/store/slot-config";
 import { useTabsStore } from "@/store/tabs";
 import { useSettingsStore } from "@/store/settings";
 import { cn } from "@/lib/utils";
 import { isAiConfigured, useAiConfigStore } from "@/store/ai";
 
-const VISIBLE_ACTIVITY_LIMIT = 4;
-
-type ActivitySide = "left" | "right";
-
-interface ActivityEntry {
-  id: string;
-  side: ActivitySide;
-  icon: React.ReactNode;
+interface ActivityEntry extends TitleBarActivity {
   label: string;
-  disabled: boolean;
   active: boolean;
 }
 
 export function TitleBarActivityNav() {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   const {
     currentConfig,
     setActiveModule,
@@ -42,21 +34,20 @@ export function TitleBarActivityNav() {
   const focusSession = sessions.find((session) => session.id === focusSessionId);
   const isRdpActive = focusSession?.type === "rdp" || focusSession?.type === "vnc";
 
-  const entries: ActivityEntry[] = (["left", "right"] as const).flatMap((side) => {
-    const slot = currentConfig[side];
-    return getValidActivityModules(slot.modules, aiConfigured).map((module) => ({
-      id: module.id,
-      side,
-      icon: module.icon,
-      label: getModuleDisplayName(module.id, locale),
-      disabled: isRdpActive && module.id === "HistoryModule",
-      active: viewMode === "normal" && slot.activeModule === module.id && !slot.collapsed,
-    }));
-  });
+  const { visibleActivities, overflowActivities } = getTitleBarActivities(currentConfig, aiConfigured, isRdpActive);
 
-  if (entries.length === 0) {
+  if (visibleActivities.length === 0) {
     return null;
   }
+
+  const describeActivity = (activity: TitleBarActivity): ActivityEntry => {
+    const slot = currentConfig[activity.side];
+    return {
+      ...activity,
+      label: getModuleDisplayName(activity.id, locale),
+      active: viewMode === "normal" && slot.activeModule === activity.id && !slot.collapsed,
+    };
+  };
 
   const handleEntryClick = (entry: ActivityEntry) => {
     if (entry.disabled) return;
@@ -77,13 +68,16 @@ export function TitleBarActivityNav() {
     }
   };
 
-  const visibleEntries = entries.slice(0, VISIBLE_ACTIVITY_LIMIT);
-  const overflowEntries = entries.slice(VISIBLE_ACTIVITY_LIMIT);
+  const visibleEntries = visibleActivities.map(describeActivity);
+  const overflowEntries = overflowActivities.map(describeActivity);
 
   return (
-    <nav className="window-titlebar__activity" aria-label="活动入口">
+    <nav className="window-titlebar__activity" aria-label={t("活动入口")}>
       {visibleEntries.map((entry) => (
-        <HoverTooltip key={`${entry.side}-${entry.id}`} content={entry.label}>
+        <HoverTooltip
+          key={`${entry.side}-${entry.id}`}
+          content={entry.active && !entry.disabled ? t(entry.collapseLabel) : entry.label}
+        >
           <Button
             type="button"
             variant="ghost"
@@ -105,13 +99,13 @@ export function TitleBarActivityNav() {
       {overflowEntries.length > 0 && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <HoverTooltip content="更多">
+            <HoverTooltip content={t("更多")}>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 className="window-titlebar__activity-button"
-                aria-label="更多活动入口"
+                aria-label={t("更多活动入口")}
               >
                 <MoreHorizontal className="h-5 w-5" />
               </Button>

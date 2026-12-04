@@ -116,7 +116,6 @@ open() / close() / onConnectionState() / applyQualityPolicy?()
 | --- | --- | --- | --- |
 | 本地终端 | `LocalConnector` | `TerminalViewClass` | portable-pty |
 | SSH | `SshConnector` | `TerminalViewClass` | russh |
-| AI CLI | `AiCliConnector` | `TerminalViewClass` | portable-pty 启动外部 CLI |
 | Telnet | `TelnetConnector` | `TerminalViewClass` | Tokio TCP |
 | 串口 | `SerialConnector` | `TerminalViewClass` | serialport |
 | RDP / FreeRDP | `RdpConnector` | `RemoteDesktopViewClass` | FreeRDP FFI + Canvas |
@@ -178,7 +177,7 @@ SFTP、应用更新、Git 同步和 AI 对话不是持续渲染的 `SessionConne
 - 需要网络的协议在浏览器离线时排队，收到 `online` 事件后继续。
 - 连续稳定 30 秒后清零重试计数。
 - 不可重试错误或耗尽次数后设置 `terminal: true`，再由错误展示层给出用户提示。
-- 本地终端异常退出后由 `tabs.ts` 立即替换 Connector；AI CLI 退出后保留输出，不自动重新启动。
+- 普通本地终端异常退出后由 `tabs.ts` 立即替换 Connector。启用了交互式启动命令的本地终端退出后保留输出，用户可以手动重新启动。
 - 自动或手动重连会替换 Connector。旧 Connector 先失效，再关闭其后端资源和监听器。
 
 错误由 `connectionErrors.ts` 归一为稳定的错误码、分类、阶段和 `retryable` 标记；`connectionErrorService.ts` 再把它转换为用户可见的摘要、建议和技术细节。

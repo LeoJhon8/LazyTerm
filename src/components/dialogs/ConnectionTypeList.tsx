@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import {
   DndContext,
   PointerSensor,
@@ -18,12 +17,7 @@ import { GripVertical } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useConnectionTypeOrderStore, type ConnectionTypeId } from "@/store/connection-type-order";
-
-export interface ConnectionTypeOption<T extends ConnectionTypeId> {
-  type: T;
-  icon: ReactNode;
-  labelKey: string;
-}
+import type { ConnectionTypeOption } from "./connection-type-options";
 
 function SortableConnectionTypeButton<T extends ConnectionTypeId>({
   option,
@@ -50,7 +44,7 @@ function SortableConnectionTypeButton<T extends ConnectionTypeId>({
       type="button"
       onClick={() => onSelect(option.type)}
       className={cn(
-        "flex items-center gap-2.5 w-full rounded-xl px-2 py-2 text-[13px] font-medium transition-colors",
+        "flex items-center gap-2.5 w-full rounded-md px-2 py-2 text-[13px] font-medium transition-colors",
         selected
           ? "bg-accent/80 text-accent-foreground"
           : "text-muted-foreground hover:bg-accent/30 hover:text-foreground",
@@ -69,7 +63,7 @@ function SortableConnectionTypeButton<T extends ConnectionTypeId>({
         <GripVertical className="h-3.5 w-3.5" />
       </span>
       {option.icon}
-      <span className="truncate">{t(option.labelKey as any)}</span>
+      <span className="truncate">{t(option.labelKey)}</span>
     </button>
   );
 }

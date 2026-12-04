@@ -4,7 +4,6 @@ import { useHistoryStore } from "@/store/history";
 import { useTabsStore } from "@/store/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,6 +18,7 @@ import { Trash2, Search, X, Send, History } from "lucide-react";
 import type { ITerminalConnector, SessionConnector } from "@/types/terminal";
 import { useI18n } from "@/i18n";
 import { emitTerminalCommandSubmitted } from "@/lib/terminal-command-events";
+import { ModuleSearchHeader } from "./ModuleSearchHeader";
 
 function isTerminalConnector(connector: SessionConnector | undefined): connector is ITerminalConnector {
   return connector !== undefined && connector.protocol !== "rdp" && connector.protocol !== "vnc";
@@ -56,12 +56,14 @@ export function HistoryModule() {
   return (
     <div className="module-shell">
       {/* 头部区域 */}
-      <div className="module-header history-module-header shrink-0 border-b-0">
-        <div className="module-title overflow-hidden">
-          <div className="module-title-text overflow-hidden">
-            <span className="module-heading truncate text-[15px]">{t("历史命令")}</span>
-          </div>
-        </div>
+      <ModuleSearchHeader
+        title={t("历史命令")}
+        icon={History}
+        searchLabel={t("搜索历史命令")}
+        query={searchQuery}
+        onQueryChange={setSearchQuery}
+        className="history-module-header"
+      >
         {commands.length > 0 && (
           <HoverTooltip content={t("清空所有历史")}>
             <Button
@@ -75,22 +77,7 @@ export function HistoryModule() {
             </Button>
           </HoverTooltip>
         )}
-      </div>
-
-      {/* 搜索框区域 */}
-      <div className="history-search-bar shrink-0">
-        <Search className="history-search-icon" />
-        <Input
-          type="text"
-          placeholder={t("搜索历史记录...")}
-          aria-label={t("搜索历史记录...")}
-          autoComplete="off"
-          spellCheck={false}
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="history-search-input"
-        />
-      </div>
+      </ModuleSearchHeader>
 
       {/* 列表区域 */}
       <div className="relative flex-1 min-h-0 w-full overflow-hidden">
@@ -105,52 +92,49 @@ export function HistoryModule() {
               </div>
             )}
             {filteredCommands.length > 0 && filteredCommands.map((cmd) => (
-                <HoverTooltip key={cmd.id} content={t("点击执行: {command}", { command: cmd.command })}>
-                  <div
-                    className="group relative flex h-8 w-full items-center gap-1 overflow-hidden rounded-md border-y border-transparent bg-transparent px-2 py-0.5 transition-colors hover:bg-accent/50 focus-within:bg-accent/50"
+              <div
+                key={cmd.id}
+                className="group relative flex h-8 w-full items-center overflow-hidden rounded-md transition-colors hover:bg-accent/50 focus-within:bg-accent/50"
+              >
+                <HoverTooltip content={t("点击执行: {command}", { command: cmd.command })}>
+                  <button
+                    type="button"
+                    className="flex h-full w-full min-w-0 cursor-pointer items-center rounded-md px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/60 group-hover:pr-14 group-focus-within:pr-14"
                     onClick={() => sendCommand(cmd.command)}
                   >
-                    {/* 命令文本：w-0 flex-1 配合 truncate 确保不撑开容器 */}
-                    <div className="w-0 flex-1 group-hover:pr-14 group-focus-within:pr-14">
-                      <code className="block truncate font-mono text-xs leading-5 text-foreground/85 group-hover:text-foreground">
-                        {cmd.command}
-                      </code>
-                    </div>
-
-                    {/* 操作按钮：hover时显示 */}
-                    <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
-                      <HoverTooltip content={t("发送到全部")}>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          className="hover:bg-accent/80 hover:text-foreground"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSendToAllState({ open: true, command: cmd.command });
-                          }}
-                          aria-label={t("发送到全部")}
-                        >
-                          <Send className="h-3 w-3" />
-                        </Button>
-                      </HoverTooltip>
-                      <HoverTooltip content={t("删除此条")}>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          className="hover:bg-destructive/20 hover:text-destructive"
-                          onClick={(e) => {
-                            e.stopPropagation(); // 阻止触发整行的 sendCommand
-                            removeCommand(cmd.id);
-                          }}
-                          aria-label={t("删除此条")}
-                        >
-                          <X className="h-3 w-3" />
-                        </Button>
-                      </HoverTooltip>
-                    </div>
-                  </div>
+                    <code className="block w-full truncate font-mono text-xs leading-5 text-foreground/85 group-hover:text-foreground">
+                      {cmd.command}
+                    </code>
+                  </button>
                 </HoverTooltip>
-              ))}
+
+                {/* 操作按钮：hover 或键盘聚焦时显示 */}
+                <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                  <HoverTooltip content={t("发送到全部")}>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="hover:bg-accent/80 hover:text-foreground"
+                      onClick={() => setSendToAllState({ open: true, command: cmd.command })}
+                      aria-label={t("发送到全部")}
+                    >
+                      <Send className="h-3 w-3" />
+                    </Button>
+                  </HoverTooltip>
+                  <HoverTooltip content={t("删除此条")}>
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="hover:bg-destructive/20 hover:text-destructive"
+                      onClick={() => removeCommand(cmd.id)}
+                      aria-label={t("删除此条")}
+                    >
+                      <X className="h-3 w-3" />
+                    </Button>
+                  </HoverTooltip>
+                </div>
+              </div>
+            ))}
           </div>
         </ScrollArea>
       </div>

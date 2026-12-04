@@ -90,46 +90,51 @@ export function CustomTitleBar() {
         <TitleBarActivityNav />
       </div>
 
-      <div className="window-titlebar__controls" aria-label={t("窗口控制")}>
-        <button
-          type="button"
-          className="window-titlebar__control window-titlebar__control--neutral"
-          onClick={() => openSettings()}
-          aria-label={t("设置")}
-        >
-          <Settings className="h-3.5 w-3.5" />
-        </button>
-        <NotificationCenter />
-        <button
-          type="button"
-          className="window-titlebar__control window-titlebar__control--neutral"
-          onClick={() => {
-            void appWindow.minimize();
-          }}
-          aria-label={t("最小化")}
-        >
-          <Minus className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          className="window-titlebar__control window-titlebar__control--neutral"
-          onClick={() => {
-            void handleToggleMaximize();
-          }}
-          aria-label={isMaximized ? t("还原") : t("最大化")}
-        >
-          {isMaximized ? <Copy className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
-        </button>
-        <button
-          type="button"
-          className="window-titlebar__control window-titlebar__control--danger"
-          onClick={() => {
-            void appWindow.close();
-          }}
-          aria-label={t("关闭")}
-        >
-          <X className="h-4 w-4" />
-        </button>
+      <div className="window-titlebar__controls">
+        <div className="window-titlebar__utility-group" role="group" aria-label={t("应用控制")}>
+          <button
+            type="button"
+            className="window-titlebar__control window-titlebar__control--neutral"
+            onClick={() => openSettings()}
+            aria-label={t("设置")}
+          >
+            <Settings className="h-3.5 w-3.5" />
+          </button>
+          <NotificationCenter />
+        </div>
+        <span className="window-titlebar__divider" aria-hidden="true" />
+        <div className="window-titlebar__window-group" role="group" aria-label={t("窗口控制")}>
+          <button
+            type="button"
+            className="window-titlebar__control window-titlebar__control--neutral"
+            onClick={() => {
+              void appWindow.minimize();
+            }}
+            aria-label={t("最小化")}
+          >
+            <Minus className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            className="window-titlebar__control window-titlebar__control--neutral"
+            onClick={() => {
+              void handleToggleMaximize();
+            }}
+            aria-label={isMaximized ? t("还原") : t("最大化")}
+          >
+            {isMaximized ? <Copy className="h-3.5 w-3.5" /> : <Square className="h-3.5 w-3.5" />}
+          </button>
+          <button
+            type="button"
+            className="window-titlebar__control window-titlebar__control--danger"
+            onClick={() => {
+              void appWindow.close();
+            }}
+            aria-label={t("关闭")}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
     </header>
   );

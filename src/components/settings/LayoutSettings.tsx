@@ -189,14 +189,14 @@ export function LayoutSettings() {
         {/* 快捷命令栏 */}
         <div className="flex flex-col gap-1">
           <Label className="text-xs font-medium text-muted-foreground tracking-wide px-3 mb-1">
-            {t("工具栏")}
+            {t("快捷命令")}
           </Label>
           <div className="settings-section overflow-hidden divide-y divide-border/30">
             <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="flex-1 min-w-0 mr-4">
                 <Label className="text-sm font-medium">{t("快捷命令栏")}</Label>
                 <p className="text-xs text-muted-foreground mt-0.5">
-                  {t("在终端底部显示常用命令")}
+                  {t("在终端底部显示快捷命令。")}
                 </p>
               </div>
               <Switch

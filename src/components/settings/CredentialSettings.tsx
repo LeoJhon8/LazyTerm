@@ -9,6 +9,7 @@ import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { cn } from "@/lib/utils";
 import { isReusableCredential } from "@/lib/credential-vault";
 import { logger } from "@/lib/logger";
+import { useI18n } from "@/i18n";
 import { useCredentialsStore } from "@/store/credentials";
 import type { Credential, CredentialInput, CredentialType } from "@/types/credential";
 
@@ -74,6 +75,7 @@ function CredentialFormField({
 }
 
 export function CredentialSettings() {
+  const { t } = useI18n();
   const {
     credentials,
     vault,
@@ -308,7 +310,7 @@ export function CredentialSettings() {
 
         <div className="flex flex-col gap-1">
           <Label className="text-xs font-medium text-muted-foreground tracking-wide px-3 mb-1">
-            凭据保护
+            {t("凭据保险库")}
           </Label>
           <div className="settings-section overflow-hidden divide-y divide-border/30">
             <div className="flex items-start gap-3 px-4 py-3">
@@ -319,8 +321,8 @@ export function CredentialSettings() {
                 </div>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {vault?.mode === "master"
-                    ? "凭据可随 Git 和备份迁移；新设备或重启后输入主密码解锁。"
-                    : "凭据以密文随 Git 和备份迁移，无需额外输入；该模式用于避免配置被直接查看。"}
+                    ? t("凭据可随 Git 和备份迁移。重启或换设备后用主密码解锁。")
+                    : t("凭据加密后随 Git 和备份迁移，无需输入密码。可启用主密码加强保护。")}
                 </p>
               </div>
             </div>
@@ -355,7 +357,7 @@ export function CredentialSettings() {
 
         {message && (
           <div className={cn(
-            "rounded-xl border px-4 py-3 text-sm",
+            "rounded-lg border px-4 py-3 text-sm",
             message.type === "error"
               ? "border-destructive/20 bg-destructive/8 text-destructive"
               : "border-border/40 bg-muted/20 text-foreground",
@@ -363,10 +365,6 @@ export function CredentialSettings() {
             {message.text}
           </div>
         )}
-
-        <div className="rounded-xl border border-amber-500/20 bg-amber-500/8 px-4 py-3 text-xs text-muted-foreground">
-          默认模式参考 Xshell 的无感加密思路，重点是避免配置文件直接暴露明文；需要更强保护时请启用主密码。
-        </div>
       </div>
     </div>
   );

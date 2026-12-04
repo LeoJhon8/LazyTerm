@@ -1,24 +1,31 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import type { RDPConfig, SSHConfig, VNCConfig, SerialConfig, TelnetConfig, AiCliConfig, LocalConfig } from "@/types/terminal";
+import type { RDPConfig, SSHConfig, VNCConfig, SerialConfig, TelnetConfig, LocalConfig, SessionProtocol } from "@/types/terminal";
 import { getSystemLanguage, resolveAppLocale, type AppLocale } from "@/i18n/config";
 import { useSettingsStore } from "@/store/settings";
 import { gitAwareStorage } from "@/store/git-aware-storage";
 import { getClosestRdpResolutionPreset } from "@/lib/rdp-resolution";
+import { migrateAiCliConfig, migrateWorkspaceSession, type LegacyAiCliConfig, type StoredWorkspaceTemplate } from "@/lib/local-terminal-migration";
 import type { WorkspaceTemplateDefinition } from "@/types/workspace-template";
 
-export type NodeType = "folder" | "local" | "ssh" | "rdp" | "vnc" | "serial" | "telnet" | "ai-cli" | "workspace-template";
+export type NodeType = "folder" | SessionProtocol | "workspace-template";
+type ProfileConfig = LocalConfig | SSHConfig | RDPConfig | VNCConfig | SerialConfig | TelnetConfig;
 
 export interface SessionNode {
   id: string;
   type: NodeType;
   name: string;
   parentId: string | null;
-  config?: LocalConfig | SSHConfig | RDPConfig | VNCConfig | SerialConfig | TelnetConfig | AiCliConfig | WorkspaceTemplateDefinition;
+  config?: ProfileConfig | WorkspaceTemplateDefinition;
   isExpanded?: boolean;
   isRoot?: boolean;
   order: number;
 }
+
+type StoredSessionNode = SessionNode | (Omit<SessionNode, "type" | "config"> & (
+  | { type: "ai-cli"; config?: LegacyAiCliConfig }
+  | { type: "workspace-template"; config?: StoredWorkspaceTemplate }
+));
 
 function normalizeRdpConfig(config: RDPConfig): RDPConfig {
   const normalizedConfig = { ...config } as RDPConfig & { autoResize?: boolean };
@@ -33,12 +40,13 @@ function normalizeRdpConfig(config: RDPConfig): RDPConfig {
 }
 
 function sanitizeWorkspaceTemplate(
-  template: WorkspaceTemplateDefinition,
+  template: StoredWorkspaceTemplate,
 ): WorkspaceTemplateDefinition {
   const sessions = Array.isArray(template.sessions) ? template.sessions : [];
   return {
     ...template,
-    sessions: sessions.map((session) => {
+    sessions: sessions.map((storedSession) => {
+      const session = migrateWorkspaceSession(storedSession);
       if (session.type === "ssh" && session.config?.sshConfig) {
         return {
           ...session,
@@ -85,11 +93,15 @@ function sanitizeWorkspaceTemplate(
   };
 }
 
-function normalizeNode(node: SessionNode): SessionNode {
-  if (node.type === "workspace-template" && node.config) {
+function normalizeNode(node: StoredSessionNode): SessionNode {
+  if (node.type === "ai-cli") {
+    return { ...node, type: "local", config: node.config && migrateAiCliConfig(node.config, node.name) };
+  }
+
+  if (node.type === "workspace-template") {
     return {
       ...node,
-      config: sanitizeWorkspaceTemplate(node.config as WorkspaceTemplateDefinition),
+      config: node.config && sanitizeWorkspaceTemplate(node.config as StoredWorkspaceTemplate),
     };
   }
 
@@ -103,7 +115,7 @@ function normalizeNode(node: SessionNode): SessionNode {
   };
 }
 
-function normalizeNodes(nodes: SessionNode[]): SessionNode[] {
+function normalizeNodes(nodes: StoredSessionNode[]): SessionNode[] {
   return nodes.map(normalizeNode);
 }
 
@@ -112,7 +124,7 @@ interface SSHProfilesState {
   ensureRoot: () => void;
   syncRootFolderName: () => void;
   addFolder: (name: string, parentId: string) => void;
-  addProfile: (type: "local" | "ssh" | "rdp" | "vnc" | "serial" | "telnet" | "ai-cli", cfg: LocalConfig | SSHConfig | RDPConfig | VNCConfig | SerialConfig | TelnetConfig | AiCliConfig, parentId: string) => void;
+  addProfile: (type: SessionProtocol, cfg: ProfileConfig, parentId: string) => void;
   addWorkspaceTemplate: (name: string, template: WorkspaceTemplateDefinition, parentId: string) => void;
   duplicateProfile: (id: string, name: string) => void;
   updateNode: (id: string, updates: Partial<SessionNode>) => void;
@@ -120,7 +132,7 @@ interface SSHProfilesState {
   removeNodes: (ids: string[]) => void;
   toggleFolder: (id: string) => void;
   moveNode: (activeId: string, overId: string, position: 'before' | 'after' | 'inside') => void;
-  importProfiles: (profiles: SessionNode[]) => void;
+  importProfiles: (profiles: StoredSessionNode[]) => void;
   exportProfiles: () => SessionNode[];
 }
 
@@ -190,7 +202,7 @@ export const useSshProfilesStore = create<SSHProfilesState>()(
         };
       }),
 
-      addProfile: (type: "local" | "ssh" | "rdp" | "vnc" | "serial" | "telnet" | "ai-cli", cfg, parentId) => set((state) => {
+      addProfile: (type, cfg, parentId) => set((state) => {
         const siblings = state.nodes.filter(n => n.parentId === parentId);
         const maxOrder = siblings.length > 0 ? Math.max(...siblings.map(s => s.order)) : 0;
         const normalizedConfig = type === "rdp"
@@ -198,7 +210,7 @@ export const useSshProfilesStore = create<SSHProfilesState>()(
           : cfg;
         
         // 根据类型确定默认名称
-        let defaultName = "AI CLI";
+        let defaultName = "";
         if (type === "local") {
           const localConfig = normalizedConfig as LocalConfig;
           const shellName = localConfig.shell?.split(/[/\\]/).pop()?.replace(/\.exe$/i, "");
@@ -209,8 +221,6 @@ export const useSshProfilesStore = create<SSHProfilesState>()(
           defaultName = (normalizedConfig as any).nickname || (normalizedConfig as any).port || "Serial";
         } else if (type === "telnet") {
           defaultName = (normalizedConfig as any).nickname || (normalizedConfig as any).host || "Telnet";
-        } else if (type === "ai-cli") {
-          defaultName = (normalizedConfig as AiCliConfig).nickname || (normalizedConfig as AiCliConfig).command || "AI CLI";
         }
         
         return {
@@ -410,14 +420,11 @@ export const useSshProfilesStore = create<SSHProfilesState>()(
       name: "terminal-sessions-v10",
       storage: createJSONStorage(() => gitAwareStorage),
       merge: (persistedState, currentState) => {
-        const merged = {
-          ...currentState,
-          ...(persistedState as Partial<SSHProfilesState>),
-        };
+        const persisted = persistedState as { nodes?: StoredSessionNode[] } | undefined;
 
         return {
-          ...merged,
-          nodes: normalizeNodes(merged.nodes ?? []),
+          ...currentState,
+          nodes: normalizeNodes(persisted?.nodes ?? currentState.nodes),
         };
       },
     }

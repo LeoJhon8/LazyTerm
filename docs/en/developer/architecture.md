@@ -116,7 +116,6 @@ Terminal protocols extend this as `ITerminalConnector` with `onData`, `write`, a
 | --- | --- | --- | --- |
 | Local terminal | `LocalConnector` | `TerminalViewClass` | portable-pty |
 | SSH | `SshConnector` | `TerminalViewClass` | russh |
-| AI CLI | `AiCliConnector` | `TerminalViewClass` | External CLI through portable-pty |
 | Telnet | `TelnetConnector` | `TerminalViewClass` | Tokio TCP |
 | Serial | `SerialConnector` | `TerminalViewClass` | serialport |
 | RDP / FreeRDP | `RdpConnector` | `RemoteDesktopViewClass` | FreeRDP FFI plus canvas |
@@ -178,7 +177,7 @@ Each connection has an independent `cycle` / `generation`. Late callbacks from a
 - Network-dependent protocols queue while the browser is offline and resume on `online`.
 - Thirty seconds of stable connection resets the retry counter.
 - A non-retryable failure or exhausted retry limit sets `terminal: true`; the presentation layer then shows user guidance.
-- An unexpected local-terminal exit causes `tabs.ts` to replace the Connector immediately. AI CLI output is retained and the CLI is not restarted automatically.
+- An unexpected exit normally causes `tabs.ts` to replace the local Connector immediately. A local terminal configured for interactive startup keeps its output on exit and can be restarted manually.
 - Automatic and manual reconnects replace the Connector. The old Connector becomes stale before its backend resources and listeners are closed.
 
 `connectionErrors.ts` converts failures into stable codes, categories, stages, and retryability. `connectionErrorService.ts` maps them into a user-facing summary, guidance, and technical details.

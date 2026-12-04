@@ -5,6 +5,7 @@ import {
   type PaneNode,
 } from "@/lib/pane-utils";
 import type { NewTerminalSession } from "@/lib/session-launch";
+import { migrateWorkspaceSession, type StoredWorkspaceTemplate } from "@/lib/local-terminal-migration";
 import {
   secureConnectionConfig,
   useCredentialsStore,
@@ -153,6 +154,7 @@ async function captureSession(
         startupCommand: includeStartupCommands
           ? session.config?.startupCommand
           : undefined,
+        interactiveStartup: includeStartupCommands ? session.config?.interactiveStartup : undefined,
       },
     };
   }
@@ -169,11 +171,7 @@ async function captureSession(
     };
   }
 
-  const requiredConfigKey = session.type === "serial"
-    ? "serialConfig"
-    : session.type === "telnet"
-      ? "telnetConfig"
-      : "aiCliConfig";
+  const requiredConfigKey = session.type === "serial" ? "serialConfig" : "telnetConfig";
   assertSessionConfig(session, requiredConfigKey);
   return {
     key,
@@ -291,16 +289,17 @@ export function getSessionCredentialId(session: Pick<WorkspaceTemplateSession, "
 
 export function launchWorkspaceTemplate(
   name: string,
-  template: WorkspaceTemplateDefinition,
+  template: StoredWorkspaceTemplate,
   tab?: Pick<TabWorkspace, "id" | "pinned">,
 ): LaunchWorkspaceTemplateResult {
   const tabsStore = useTabsStore.getState();
   const panesStore = usePanesStore.getState();
-  const sessionByKey = new Map(template.sessions.map((session) => [session.key, session]));
+  const sessions = template.sessions.map(migrateWorkspaceSession);
+  const sessionByKey = new Map(sessions.map((session) => [session.key, session]));
   const sessionIdByKey = new Map<string, string>();
   const createdSessionIds: string[] = [];
   const credentialsState = useCredentialsStore.getState();
-  const missingCredentialSessionTitles = template.sessions
+  const missingCredentialSessionTitles = sessions
     .filter((session) => {
       const credentialId = getSessionCredentialId(session);
       return Boolean(credentialId)
@@ -315,7 +314,7 @@ export function launchWorkspaceTemplate(
   tabsStore.setActiveTabId(tabId);
 
   try {
-    for (const session of template.sessions) {
+    for (const session of sessions) {
       const sessionId = tabsStore.addSession(
         toSessionData(session),
         { notifyLifecycle: false },

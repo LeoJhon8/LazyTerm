@@ -4,7 +4,7 @@
 
 ## Platform Scope
 
-The desktop application provides the complete multi-protocol workspace described below. The Android ARM64 application supports Android 7.0 or later and currently focuses on SSH: profile management, multiple terminal tabs, command history, quick commands, themes, a mobile key bar, background continuity, automatic reconnect, and in-app updates. Android does not include local shells, AI CLI, Telnet, serial, RDP, VNC, SFTP, desktop split panes/workspace templates, the AI assistant, or Git configuration sync.
+The desktop application provides the complete multi-protocol workspace described below. The Android ARM64 application supports Android 7.0 or later and currently focuses on SSH: profile management, multiple terminal tabs, command history, quick commands, themes, a mobile key bar, background continuity, automatic reconnect, and in-app updates. Android does not include local shells, Telnet, serial, RDP, VNC, SFTP, desktop split panes/workspace templates, the AI assistant, or Git configuration sync.
 
 ## Multi-Protocol Connections
 
@@ -14,7 +14,6 @@ LazyTerm places text terminals and graphical remote desktops in the same tabbed,
 | --- | --- |
 | Local terminal | Creates a PTY through a local shell, with working directory, shell, elevation, and startup-command options |
 | SSH | Password, private-key, and interactive authentication paths with credential-vault references |
-| AI CLI | Runs a user-configured AI command-line tool as a normal terminal session |
 | Telnet | Connects to compatible Telnet devices and services |
 | Serial | Configurable port, baud rate, data bits, parity, stop bits, and flow control |
 | RDP | Embedded FreeRDP canvas; optional native MsTscAx host on Windows |

@@ -11,6 +11,7 @@ export interface AutocompleteSuggestEvent {
   buffer: string;
   x: number;
   y: number;
+  parentWidth?: number;
   parentHeight?: number;
   cellHeight?: number;
 }
@@ -282,6 +283,7 @@ export class AutocompleteTerminalAddon implements ITerminalAddon {
     return {
       x,
       y,
+      parentWidth: this._cachedParentRect.width,
       parentHeight: this._cachedParentRect.height,
       cellHeight: this._cachedCellHeight,
     };
@@ -297,7 +299,7 @@ export class AutocompleteTerminalAddon implements ITerminalAddon {
     this._suggestTimeout = window.setTimeout(() => {
       const rect = active
         ? this._getCursorPixelRect()
-        : { x: 0, y: 0, parentHeight: 0, cellHeight: 0 };
+        : { x: 0, y: 0, parentWidth: 0, parentHeight: 0, cellHeight: 0 };
 
       window.dispatchEvent(
         new CustomEvent<AutocompleteSuggestEvent>(`autocomplete-suggest-${this.sessionId}`, {
@@ -306,6 +308,7 @@ export class AutocompleteTerminalAddon implements ITerminalAddon {
             buffer: this.inputBuffer,
             x: rect.x,
             y: rect.y,
+            parentWidth: rect.parentWidth,
             parentHeight: rect.parentHeight,
             cellHeight: rect.cellHeight,
           },

@@ -156,10 +156,10 @@ function SplitResizeHandle({ splitId, direction }: SplitResizeHandleProps) {
       ref={handleRef}
       className={cn(
         "group relative z-10 flex shrink-0 items-center justify-center",
-        "transition-colors duration-150",
+        "transition-colors duration-150 before:absolute before:content-['']",
         isHorizontal
-          ? "w-[3px] cursor-col-resize"
-          : "h-[3px] cursor-row-resize",
+          ? "w-[3px] cursor-col-resize before:inset-y-0 before:-left-1 before:-right-1"
+          : "h-[3px] cursor-row-resize before:inset-x-0 before:-top-1 before:-bottom-1",
         isDragging
           ? "bg-primary/50"
           : "bg-transparent hover:bg-primary/30"

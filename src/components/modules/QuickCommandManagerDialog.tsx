@@ -409,7 +409,7 @@ export function QuickCommandManagerDialog({
         )}>
           <DialogHeader className={cn("border-b border-border/65 px-6 py-5 pr-14", IS_ANDROID && "px-4 py-4 pr-12")}>
             <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-primary/20 bg-primary/10 text-primary">
                 <ListChecks className="h-4 w-4" />
               </div>
               <div className="min-w-0">

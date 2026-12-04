@@ -10,13 +10,13 @@
   <a href="./README.md">简体中文</a> · <strong>English</strong>
 </p>
 
-LazyTerm is built with Tauri 2, React 19, TypeScript, and Rust. The desktop application brings local shells, SSH, AI CLI tools, RDP, VNC, serial, Telnet, and SFTP file transfers into one customizable, split-pane workspace. The Android application provides a focused, touch-friendly SSH experience for operations on the go.
+LazyTerm is built with Tauri 2, React 19, TypeScript, and Rust. The desktop application brings local shells, SSH, RDP, VNC, serial, Telnet, and SFTP file transfers into one customizable, split-pane workspace. The Android application provides a focused, touch-friendly SSH experience for operations on the go.
 
 It is designed for managing multiple hosts, mixing text terminals with remote desktops, and saving reusable connection and layout templates for different projects.
 
 ## Highlights
 
-- **One workspace for multiple protocols**: local terminals, SSH, AI CLI, Telnet, serial, RDP, and VNC share the same tab and pane model.
+- **One workspace for multiple protocols**: local terminals, SSH, Telnet, serial, RDP, and VNC share the same tab and pane model.
 - **Android SSH for physical devices**: supports ARM64 Android devices with SSH profiles, multiple terminal tabs, command history, quick commands, themes, mobile keys, background continuity, and in-app updates.
 - **Recursive split panes and workspace templates**: create arbitrary horizontal or vertical layouts and save their sessions, ratios, focus, and font overrides.
 - **Two RDP paths**: FreeRDP renders into a WebView canvas, while Windows can optionally use the native MsTscAx host.
@@ -26,7 +26,7 @@ It is designed for managing multiple hosts, mixing text terminals with remote de
 - **Connection resilience**: consistent stages and errors, plus backoff reconnects for recoverable SSH, Telnet, serial, RDP, and VNC failures.
 - **Adaptive graphics quality**: RDP/VNC frame rate and image quality respond to focus, pane visibility, and application visibility.
 - **Credential vault**: sensitive fields are encrypted with AES-GCM, with optional master-password protection; profiles store credential references.
-- **AI assistant and AI CLI sessions**: configure an OpenAI-compatible endpoint for streamed conversations or run AI command-line tools as terminal sessions.
+- **AI assistant**: configure an OpenAI-compatible endpoint for streamed conversations.
 - **Customizable application layout**: place sessions, history, quick commands, and the AI assistant in resizable side or bottom slots.
 - **Configuration sync and updates**: explicitly sync primary configuration to a Git repository and use built-in update checks, downloads, and installation.
 
@@ -36,7 +36,6 @@ It is designed for managing multiple hosts, mixing text terminals with remote de
 | --- | --- | --- | --- |
 | Local shell | xterm.js terminal | portable-pty | Working directory, shell, elevated mode, and startup command |
 | SSH | xterm.js terminal | russh | Password, private-key, and interactive authentication paths |
-| AI CLI | xterm.js terminal | portable-pty | Starts a user-configured CLI command |
 | Telnet | xterm.js terminal | Tokio TCP | Intended for compatible legacy devices and services |
 | Serial | xterm.js terminal | serialport | Common baud rate, data bits, parity, stop bits, and flow control |
 | RDP | Canvas / native child window | FreeRDP / MsTscAx | MsTscAx is available only on Windows |
@@ -52,7 +51,7 @@ The stable Android application supports ARM64 devices running Android 7.0 (API 2
 - Optional history/quick-command entries and a mobile terminal key bar for `Esc`, `Tab`, arrows, `Ctrl`, and related keys.
 - SSH background continuity, status notifications, automatic reconnect, and in-app APK update download followed by the Android system installer.
 
-Android does not currently include local shells, AI CLI, Telnet, serial, RDP, VNC, SFTP, desktop split panes/workspace templates, the AI assistant, or Git configuration sync. x86_64 APKs are used only for emulator debugging and are not published as release artifacts.
+Android does not currently include local shells, Telnet, serial, RDP, VNC, SFTP, desktop split panes/workspace templates, the AI assistant, or Git configuration sync. x86_64 APKs are used only for emulator debugging and are not published as release artifacts.
 
 ## Current Build Targets
 
@@ -211,7 +210,7 @@ Common application data directories:
 ```text
 src/
   components/             # Layout, session views, dialogs, modules, and base UI
-  connectors/             # Local, SSH, RDP, VNC, serial, Telnet, and AI CLI connectors
+  connectors/             # Local, SSH, RDP, VNC, serial, and Telnet connectors
   services/connection/    # Reconnects, readiness, quality policies, and error classification
   services/               # Tauri IPC and application services
   store/                  # Zustand runtime state and persistent configuration

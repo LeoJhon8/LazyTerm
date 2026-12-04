@@ -34,7 +34,6 @@ body:
         - VNC
         - 串口
         - Telnet
-        - AI CLI
         - 界面或其他功能
     validations:
       required: true

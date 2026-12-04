@@ -351,7 +351,7 @@ export async function startAiTakeover(sessionId: string, goal: string, shell: Ai
   });
   try {
     const connector = session?.connector;
-    if (!connector || (connector.protocol !== "ssh" && connector.protocol !== "local")) {
+    if (!connector || (connector.protocol !== "ssh" && connector.protocol !== "local") || session?.config?.interactiveStartup) {
       throw new Error(tCurrent("请选择已连接的 SSH 或本地终端会话。"));
     }
     assertSession(sessionId, connector);

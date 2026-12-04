@@ -106,7 +106,7 @@ export function TerminalSearchBar({
 
   return (
     <div
-      className="absolute right-2 top-2 z-110 flex h-9 w-[420px] max-w-[calc(100%_-_1rem)] items-center gap-1 overflow-hidden rounded-xl border border-border/70 floating-surface px-1.5 focus-within:border-primary/60"
+      className="absolute right-2 top-2 z-110 flex h-9 w-[420px] max-w-[calc(100%_-_1rem)] items-center gap-1 overflow-hidden rounded-lg border border-border/70 floating-surface px-1.5 focus-within:border-primary/60"
       role="search"
       aria-label={t("查找终端内容")}
       onPointerDown={(event) => event.stopPropagation()}

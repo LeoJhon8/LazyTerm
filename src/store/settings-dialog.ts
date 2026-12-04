@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 /** 设置弹窗可打开的 Tab 页 */
-export type SettingsTab = "general" | "appearance" | "layout" | "ai" | "credentials" | "data" | "about";
+export type SettingsTab = "interface" | "terminal" | "connection" | "layout" | "ai" | "credentials" | "data" | "about";
 
 interface SettingsDialogData {
   /** 弹窗是否打开 */
@@ -25,11 +25,11 @@ export type SettingsDialogState = SettingsDialogData & SettingsDialogActions;
 
 export const useSettingsDialogStore = create<SettingsDialogState>()((set) => ({
   open: false,
-  activeTab: "general",
+  activeTab: "interface",
   requestedTab: null,
 
   openSettings: (tab) =>
-    set({ open: true, activeTab: tab ?? "general", requestedTab: tab ?? null }),
+    set({ open: true, activeTab: tab ?? "interface", requestedTab: tab ?? null }),
 
   closeSettings: () =>
     set({ open: false, requestedTab: null }),

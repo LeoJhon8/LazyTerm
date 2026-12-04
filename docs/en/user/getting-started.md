@@ -64,11 +64,13 @@ When running only the frontend, terminal, protocol, and system functionality tha
 ## First Use
 
 1. Open Quick Connect or New Connection from the welcome page.
-2. Select local terminal, SSH, RDP, VNC, serial, Telnet, or AI CLI.
+2. Select local terminal, SSH, RDP, VNC, serial, or Telnet.
 3. Before saving reusable remote connections, create credentials in Settings; profiles reference credential IDs.
 4. Use tabs and split panes to manage multiple sessions.
 5. To reuse a pane group across restarts, save the current multi-pane tab as a workspace template.
 6. Configure terminal behavior, appearance, layout, AI, credentials, and data sync in Settings.
+
+To launch a command-line tool such as Claude Code, choose New Connection → Local terminal, set the working directory and startup command, and open the saved connection from the session tree. For a one-off launch, choose Quick Connect → Local terminal → Customize local terminal. The interactive-tool option keeps output visible after the terminal exits and lets you restart it manually.
 
 ### First Use on Android
 
@@ -78,7 +80,7 @@ When running only the frontend, terminal, protocol, and system functionality tha
 4. Use the mobile terminal key bar for `Esc`, `Tab`, arrow, and `Ctrl` key sequences.
 5. Open Settings > About & Updates to check for updates. LazyTerm downloads and validates the APK before handing it to the Android system installer for confirmation.
 
-Android currently supports SSH, profiles, history, quick commands, themes, multiple terminal tabs, background continuity, and automatic reconnect. It does not include local shells, AI CLI, Telnet, serial, RDP, VNC, SFTP, desktop split panes/workspace templates, the AI assistant, or Git configuration sync.
+Android currently supports SSH, profiles, history, quick commands, themes, multiple terminal tabs, background continuity, and automatic reconnect. It does not include local shells, Telnet, serial, RDP, VNC, SFTP, desktop split panes/workspace templates, the AI assistant, or Git configuration sync.
 
 ## Configuring the AI Assistant
 

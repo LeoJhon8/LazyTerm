@@ -1,9 +1,9 @@
 import { HoverTooltip } from "@/components/ui/tooltip";
 /**
  * 连接配置表单组件 — 供 NewConnectionDialog 和 QuickConnectDialog 共享
- * 包含本地终端、SSH、RDP、VNC、Serial、Telnet、AI CLI 七种类型的表单
+ * 包含本地终端、SSH、RDP、VNC、串口和 Telnet 表单
  */
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -37,7 +37,14 @@ import { useCredentialsStore } from "@/store/credentials";
 import { useSettingsStore } from "@/store/settings";
 import { useSettingsDialogStore } from "@/store/settings-dialog";
 import { resolveRdpBackend } from "@/lib/rdp-backend";
-import { getAvailableShells } from "@/services/shellService";
+import {
+  getAvailableShells,
+  getLocalTerminalDirectory,
+  getWslShellDistribution,
+  isWslShell,
+  parseWslNetworkPath,
+  type LocalTerminalDirectory,
+} from "@/services/shellService";
 import type { Credential, CredentialType } from "@/types/credential";
 import type {
   SSHConfig,
@@ -45,7 +52,6 @@ import type {
   VNCConfig,
   SerialConfig,
   TelnetConfig,
-  AiCliConfig,
   LocalConfig,
 } from "@/types/terminal";
 import type { ShellInfo } from "@/types/shell";
@@ -239,9 +245,24 @@ export function LocalForm({
   const [availableShells, setAvailableShells] = useState<ShellInfo[]>([]);
   const [shell, setShell] = useState(initialConfig?.shell ?? defaultShell);
   const [nickname, setNickname] = useState(initialConfig?.nickname ?? "");
-  const [cwd, setCwd] = useState(initialConfig?.cwd ?? "");
+  const [cwd, setCwd] = useState(initialConfig?.cwd);
+  const [shellDirectory, setShellDirectory] = useState<{ shell: string; directory: LocalTerminalDirectory }>();
   const [startupCommand, setStartupCommand] = useState(initialConfig?.startupCommand ?? "");
+  const [interactiveStartup, setInteractiveStartup] = useState(initialConfig?.interactiveStartup ?? false);
   const [admin, setAdmin] = useState(initialConfig?.admin ?? false);
+  const interactiveStartupId = useId();
+  const hasStartupCommand = Boolean(startupCommand.trim());
+  const directory = shellDirectory?.shell === shell ? shellDirectory.directory : undefined;
+  const cwdValue = cwd ?? directory?.path ?? "";
+  const enteredDirectory = cwdValue.trim();
+  const isWsl = isWslShell(shell);
+  const distribution = directory?.wslDistribution ?? getWslShellDistribution(shell);
+  const wslNetworkPath = isWsl ? parseWslNetworkPath(enteredDirectory) : undefined;
+  const directoryMismatch = Boolean(distribution && wslNetworkPath
+    && wslNetworkPath.distribution.toLowerCase() !== distribution.toLowerCase());
+  const workingDirectory = distribution && !directoryMismatch && wslNetworkPath
+    ? wslNetworkPath.path
+    : enteredDirectory;
 
   useEffect(() => {
     let cancelled = false;
@@ -263,20 +284,55 @@ export function LocalForm({
   useEffect(() => {
     setShell(initialConfig?.shell ?? defaultShell);
     setNickname(initialConfig?.nickname ?? "");
-    setCwd(initialConfig?.cwd ?? "");
+    setCwd(initialConfig?.cwd);
     setStartupCommand(initialConfig?.startupCommand ?? "");
+    setInteractiveStartup(initialConfig?.interactiveStartup ?? false);
     setAdmin(initialConfig?.admin ?? false);
   }, [defaultShell, initialConfig]);
 
+  useEffect(() => {
+    if (!shell || import.meta.env.MODE === "demo") return;
+
+    let cancelled = false;
+    getLocalTerminalDirectory(shell)
+      .then((directory) => {
+        if (!cancelled) setShellDirectory({ shell, directory });
+      })
+      .catch((error) => {
+        if (!cancelled) logger.warn("FE/dialog/connection-forms/local", "获取工作目录失败", { error });
+      });
+
+    return () => { cancelled = true; };
+  }, [shell]);
+
+  const handleShellChange = (nextShell: string) => {
+    if (nextShell !== shell && (isWsl || isWslShell(nextShell))) setCwd(undefined);
+    setShell(nextShell);
+  };
+
   const handleSelectCwd = async () => {
     try {
+      let defaultPath = workingDirectory || directory?.path;
+      if (isWsl) {
+        defaultPath = "\\\\wsl.localhost\\";
+        if (distribution) {
+          const linuxPath = !directoryMismatch && workingDirectory.startsWith("/")
+            ? workingDirectory
+            : directory?.path ?? "/";
+          defaultPath += distribution + linuxPath.replaceAll("/", "\\");
+        }
+      }
       const selected = await openFileDialog({
         directory: true,
         multiple: false,
         title: t("选择工作目录"),
+        defaultPath,
       });
       if (selected && typeof selected === "string") {
-        setCwd(selected);
+        const wslPath = isWsl ? parseWslNetworkPath(selected) : undefined;
+        setCwd(wslPath && distribution && wslPath.distribution.toLowerCase() === distribution.toLowerCase()
+          ? wslPath.path
+          : selected);
       }
     } catch (error) {
       logger.error("FE/dialog/connection-forms/local", "选择目录失败", { error });
@@ -284,14 +340,15 @@ export function LocalForm({
   };
 
   const handleSubmit = () => {
-    if (!shell) return;
+    if (!shell || directoryMismatch) return;
     const selectedShell = availableShells.find((item) => item.path === shell);
     const shellName = shell.split(/[/\\]/).pop()?.replace(/\.exe$/i, "");
     onSubmit({
       shell,
       nickname: nickname.trim() || selectedShell?.name || shellName || t("本地终端"),
-      cwd: cwd.trim() || undefined,
-      startupCommand: startupCommand.trim() ? startupCommand : undefined,
+      cwd: workingDirectory || undefined,
+      startupCommand: hasStartupCommand ? startupCommand : undefined,
+      interactiveStartup: hasStartupCommand && interactiveStartup ? true : undefined,
       admin,
     });
   };
@@ -306,7 +363,7 @@ export function LocalForm({
         <Input value={nickname} onChange={(event) => setNickname(event.target.value)} />
       </FormField>
       <FormField label="Shell" required>
-        <Select value={shell} onValueChange={setShell}>
+        <Select value={shell} onValueChange={handleShellChange}>
           <SelectTrigger>
             <SelectValue placeholder={t("选择终端类型")} />
           </SelectTrigger>
@@ -322,13 +379,21 @@ export function LocalForm({
           <p className="text-xs text-muted-foreground">{t("未检测到可用的终端")}</p>
         )}
       </FormField>
-      <FormField label={t("工作目录")} description={t("可选，留空使用当前目录")}>
+      <FormField label={t("工作目录")} description={isWsl ? t("可填写 Linux 路径，例如 /home/user/project。") : undefined}>
         <div className="flex gap-2">
-          <Input value={cwd} onChange={(event) => setCwd(event.target.value)} className="flex-1" />
+          <Input
+            value={cwdValue}
+            onChange={(event) => setCwd(event.target.value)}
+            aria-invalid={directoryMismatch}
+            className="flex-1"
+          />
           <Button type="button" variant="outline" size="sm" onClick={handleSelectCwd}>
             {t("浏览")}
           </Button>
         </div>
+        {directoryMismatch && (
+          <p role="alert" className="text-xs text-destructive">{t("请选择当前 WSL 发行版中的目录。")}</p>
+        )}
       </FormField>
       <FormField label={t("启动命令")} description={t("连接成功后自动执行，支持多行命令。")}>
         <Textarea
@@ -337,6 +402,18 @@ export function LocalForm({
           rows={4}
           placeholder={t("输入命令，支持换行")}
         />
+        {hasStartupCommand && (
+          <div className="flex items-center gap-2 pt-1">
+            <Checkbox
+              id={interactiveStartupId}
+              checked={interactiveStartup}
+              onCheckedChange={(checked) => setInteractiveStartup(checked === true)}
+            />
+            <Label htmlFor={interactiveStartupId} className="text-sm">
+              {t("以交互式工具方式运行，终端退出后保留输出")}
+            </Label>
+          </div>
+        )}
       </FormField>
       <FormField label={t("以管理员身份运行")}>
         <div className="flex h-9 items-center">
@@ -344,7 +421,7 @@ export function LocalForm({
         </div>
       </FormField>
       <DialogFooter className="pt-2">
-        <Button type="submit" disabled={!shell}>{t(submitLabel)}</Button>
+        <Button type="submit" disabled={!shell || directoryMismatch}>{t(submitLabel)}</Button>
       </DialogFooter>
     </form>
   );
@@ -787,68 +864,6 @@ export function TelnetForm({ onSubmit, submitLabel }: { onSubmit: (config: Telne
       </FormField>
       <DialogFooter className="pt-2">
         <Button type="submit" disabled={!host}>{t(submitLabel)}</Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-/* ==================== AI CLI 表单 ==================== */
-export function AiCliForm({ onSubmit, submitLabel }: { onSubmit: (config: AiCliConfig) => void; submitLabel: SubmitLabel }) {
-  const { t } = useI18n();
-  const [command, setCommand] = useState("");
-  const [args, setArgs] = useState("");
-  const [cwd, setCwd] = useState("");
-  const [nickname, setNickname] = useState("");
-
-  const handleSelectCwd = async () => {
-    try {
-      const selected = await openFileDialog({
-        directory: true,
-        multiple: false,
-        title: t("选择工作目录"),
-      });
-      if (selected && typeof selected === "string") {
-        setCwd(selected);
-      }
-    } catch (error) {
-      logger.error("FE/dialog/connection-forms/ai-cli", "选择目录失败", error);
-    }
-  };
-
-  const handleSubmit = () => {
-    if (!command.trim()) return;
-    const config: AiCliConfig = {
-      command: command.trim(),
-      nickname: nickname.trim() || undefined,
-    };
-    if (args.trim()) {
-      config.args = args.split(",").map(arg => arg.trim()).filter(Boolean);
-    }
-    if (cwd.trim()) {
-      config.cwd = cwd.trim();
-    }
-    onSubmit(config);
-  };
-
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }} className="grid gap-4">
-      <FormField label={t("命令")} required>
-        <Input value={command} onChange={(e) => setCommand(e.target.value)} placeholder={t("请输入命令")} required />
-      </FormField>
-      <FormField label={t("名称")} description="留空时使用命令名">
-        <Input value={nickname} onChange={(e) => setNickname(e.target.value)} />
-      </FormField>
-      <FormField label={t("参数")} description="多个参数用逗号分隔">
-        <Input value={args} onChange={(e) => setArgs(e.target.value)} placeholder={t("请输入参数")} />
-      </FormField>
-      <FormField label={t("工作目录")} description="留空时使用当前目录">
-        <div className="flex gap-2">
-          <Input value={cwd} onChange={(e) => setCwd(e.target.value)} className="flex-1" />
-          <Button type="button" variant="outline" size="sm" onClick={handleSelectCwd}>{t("浏览")}</Button>
-        </div>
-      </FormField>
-      <DialogFooter className="pt-2">
-        <Button type="submit" disabled={!command.trim()}>{t(submitLabel)}</Button>
       </DialogFooter>
     </form>
   );

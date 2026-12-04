@@ -172,13 +172,13 @@ export function MobileAppShell() {
             <span className="truncate text-sm font-semibold tracking-wide">LazyTerm</span>
             <MoodButton />
           </div>
-          <div className="truncate text-[10px] text-muted-foreground">SSH</div>
+          <div className="truncate text-[10px] text-muted-foreground">{focusSession?.title || "SSH"}</div>
         </div>
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="h-10 w-10 rounded-xl"
+          className="h-10 w-10 rounded-md"
           onClick={() => openSettings()}
           aria-label={t("系统设置")}
         >

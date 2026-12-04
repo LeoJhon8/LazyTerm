@@ -10,13 +10,13 @@
   <strong>简体中文</strong> · <a href="./README_EN.md">English</a>
 </p>
 
-LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把本地 Shell、SSH、AI CLI、RDP、VNC、串口、Telnet 与 SFTP 文件传输整合到一个可分屏、可定制的工作区；Android 版面向随身 SSH 运维，提供适合触屏的精简界面。
+LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把本地 Shell、SSH、RDP、VNC、串口、Telnet 与 SFTP 文件传输整合到一个可分屏、可定制的工作区；Android 版面向随身 SSH 运维，提供适合触屏的精简界面。
 
 它适合同时管理多台主机、混合使用字符终端与远程桌面，或为不同项目保存可重复打开的连接与布局模板。
 
 ## 核心能力
 
-- **统一多协议工作区**：本地终端、SSH、AI CLI、Telnet、串口、RDP 和 VNC 使用相同的标签页与分屏模型。
+- **统一多协议工作区**：本地终端、SSH、Telnet、串口、RDP 和 VNC 使用相同的标签页与分屏模型。
 - **Android SSH 真机版**：支持 ARM64 Android 设备，提供 SSH 配置、多终端标签、历史命令、快捷命令、主题、移动端按键栏、后台保活与应用内更新。
 - **递归分屏与工作区模板**：支持任意层级的横向/纵向分屏，并可保存会话组合、比例、焦点和字体覆盖。
 - **两条 RDP 路径**：FreeRDP 在 WebView 内通过 Canvas 渲染；Windows 可选 MsTscAx 原生宿主。
@@ -26,7 +26,7 @@ LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把�
 - **连接可靠性**：统一展示连接阶段和错误；SSH、Telnet、串口、RDP、VNC 对可重试故障执行退避重连。
 - **自适应图形质量**：根据焦点、面板可见性和应用可见性调整 RDP/VNC 帧率与图像质量。
 - **凭据保险库**：敏感字段使用 AES-GCM 加密，支持可选主密码；会话配置只保存凭据引用。
-- **AI 助手与 AI CLI**：可配置 OpenAI 兼容接口进行流式对话，也可把常用 AI 命令行工具作为终端会话运行。
+- **AI 助手**：可配置 OpenAI 兼容接口进行流式对话。
 - **可定制应用布局**：会话树、历史、快捷命令和 AI 助手可放入可调整的侧边或底部插槽。
 - **配置同步与更新**：主要配置可显式同步到 Git 仓库，并提供应用更新检查、下载与安装能力。
 
@@ -36,7 +36,6 @@ LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把�
 | --- | --- | --- | --- |
 | 本地 Shell | xterm.js 终端 | portable-pty | 支持工作目录、Shell、管理员模式和启动命令 |
 | SSH | xterm.js 终端 | russh | 支持密码、私钥及交互式认证路径 |
-| AI CLI | xterm.js 终端 | portable-pty | 启动用户配置的 CLI 命令 |
 | Telnet | xterm.js 终端 | Tokio TCP | 适合兼容旧设备与服务 |
 | 串口 | xterm.js 终端 | serialport | 支持常用波特率、数据位、校验位和流控 |
 | RDP | Canvas / 原生子窗口 | FreeRDP / MsTscAx | MsTscAx 仅 Windows 可用 |
@@ -52,7 +51,7 @@ Android 正式版支持 Android 7.0（API 24）及以上的 ARM64 真机，应�
 - 可隐藏的历史/快捷命令入口，以及 `Esc`、`Tab`、方向键、`Ctrl` 等移动终端按键栏。
 - SSH 后台保活、状态通知、自动重连，以及应用内检查、下载并调用系统安装器更新 APK。
 
-Android 当前不提供本地 Shell、AI CLI、Telnet、串口、RDP、VNC、SFTP、桌面分屏/工作区模板、AI 助手和 Git 配置同步。x86_64 APK 仅用于开发阶段的模拟器调试，不作为正式发布产物。
+Android 当前不提供本地 Shell、Telnet、串口、RDP、VNC、SFTP、桌面分屏/工作区模板、AI 助手和 Git 配置同步。x86_64 APK 仅用于开发阶段的模拟器调试，不作为正式发布产物。
 
 ## 当前构建平台
 
@@ -211,7 +210,7 @@ React UI
 ```text
 src/
   components/             # 布局、会话视图、弹窗、模块和基础 UI
-  connectors/             # 本地、SSH、RDP、VNC、串口、Telnet、AI CLI 连接器
+  connectors/             # 本地、SSH、RDP、VNC、串口和 Telnet 连接器
   services/connection/    # 重连、就绪屏障、质量策略和错误归类
   services/               # Tauri IPC 与应用服务
   store/                  # Zustand 运行时状态和持久化配置

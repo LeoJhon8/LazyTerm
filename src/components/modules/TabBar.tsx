@@ -56,7 +56,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import type { ShellInfo } from "@/types/shell";
 import type { SessionConnectionPhase } from "@/types/terminal";
-import { getAvailableShells } from "@/services/shellService";
+import { getAvailableShells, isWslShell } from "@/services/shellService";
 import {
   TAB_DRAG_CANCEL_EVENT,
   type TabDragCancelReason,
@@ -132,8 +132,6 @@ function getTabIcon(type: TerminalSession["type"] | undefined, isSplit?: boolean
       return <Usb className="tab-session-icon connection-icon connection-icon-device" />;
     case "telnet":
       return <Terminal className="tab-session-icon connection-icon connection-icon-shell" />;
-    case "ai-cli":
-      return <Terminal className="tab-session-icon connection-icon connection-icon-ai" />;
     case "local":
       return <Terminal className="tab-session-icon connection-icon connection-icon-shell" />;
     default:
@@ -464,7 +462,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
     getAvailableShells()
       .then(setShells)
       .catch((err) => logger.error("FE/tab-bar", "Failed to get shells", {err}));
-  }, []);
+  }, [defaultShell]);
 
   useEffect(() => {
     if (!renameState.open) {
@@ -697,10 +695,11 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
     setActiveTabId(tabId);
 
     // 2. 创建主会话
+    const localCwd = typeof process !== "undefined" ? process.cwd() : "/";
     const sessionId = addSession({
       title,
       type: "local",
-      cwd: typeof process !== "undefined" ? process.cwd() : "/",
+      cwd: isWslShell(defaultShell) ? undefined : localCwd,
       config: {
         shell: defaultShell,
       },

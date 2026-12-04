@@ -579,7 +579,7 @@ export function AiModule() {
                 )}
                 <div className={cn("group flex", message.role === "user" ? "justify-end" : "justify-start")}>
                   <div className={cn(
-                    "min-w-0 max-w-[92%] rounded-xl border px-3 py-2.5",
+                    "min-w-0 max-w-[92%] rounded-lg border px-3 py-2.5",
                     message.role === "user"
                       ? "border-primary/25 bg-primary/12 text-foreground"
                       : "border-border/50 bg-background/45 text-foreground",
@@ -634,7 +634,7 @@ export function AiModule() {
           {t("关联当前话题")}
         </label>
 
-        <div className="rounded-xl border border-border/60 bg-background/70 transition-colors focus-within:border-primary/70 focus-within:ring-2 focus-within:ring-ring">
+        <div className="rounded-lg border border-border/60 bg-background/70 transition-colors focus-within:border-primary/70 focus-within:ring-2 focus-within:ring-ring">
           <Textarea
             value={input}
             onChange={(event) => setInput(event.target.value)}

@@ -1,13 +1,13 @@
 import { appStorage } from '@/services/appStorage';
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
+import type { SessionProtocol } from "@/types/terminal";
 
-export type ConnectionTypeId = "local" | "ssh" | "ai-cli" | "rdp" | "vnc" | "telnet" | "serial";
+export type ConnectionTypeId = SessionProtocol;
 
 export const DEFAULT_CONNECTION_TYPE_ORDER: ConnectionTypeId[] = [
   "local",
   "ssh",
-  "ai-cli",
   "rdp",
   "vnc",
   "telnet",

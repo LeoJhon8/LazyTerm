@@ -367,11 +367,14 @@ export function SftpUploadDialog({ open, onOpenChange, targetNode }: SftpUploadD
     const setupDragDrop = async () => {
       try {
         const currentWindow = getCurrentWindow();
-        const scaleFactor = await currentWindow.scaleFactor();
+        const isWindows = /\bWindows\b/i.test(navigator.userAgent);
+        const windowScaleFactor = isWindows ? 1 : await currentWindow.scaleFactor();
         const isInsideDropZone = (position: { x: number; y: number }) => {
           const element = dropZoneRef.current;
           if (!element) return false;
           const rect = element.getBoundingClientRect();
+          // Windows drag positions are in physical pixels, while the bounds are in WebView CSS pixels.
+          const scaleFactor = isWindows ? window.devicePixelRatio : windowScaleFactor;
           const x = position.x / scaleFactor;
           const y = position.y / scaleFactor;
           return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;

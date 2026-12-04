@@ -359,7 +359,7 @@ export class ConnectionSupervisor {
   }
 
   private requiresNetwork(protocol: SessionProtocol): boolean {
-    return protocol !== "serial" && protocol !== "local" && protocol !== "ai-cli";
+    return protocol !== "serial" && protocol !== "local";
   }
 
   private readonly handleOnline = () => {

@@ -259,11 +259,11 @@ export function AboutSettings() {
             <AlertDialogDescription>
               {IS_ANDROID
                 ? (isUpdateDownloaded
-                    ? t("将打开 Android 系统安装界面，安装需要你的确认。是否继续？")
-                    : t("LazyTerm 将先下载更新包，然后打开 Android 系统安装界面。安装需要你的确认。是否继续？"))
+                    ? t("将打开 Android 安装界面，请确认安装。")
+                    : t("下载完成后将打开 Android 安装界面，请确认安装。"))
                 : (isUpdateDownloaded
-                    ? t("更新需要关闭 LazyTerm，当前所有会话都将断开。是否继续？")
-                    : t("LazyTerm 将先下载更新包，下载完成后关闭应用并开始安装。当前所有会话都将断开。是否继续？"))}
+                    ? t("安装会关闭 LazyTerm 并断开所有会话。")
+                    : t("下载完成后，LazyTerm 将关闭并安装更新。所有会话将断开。"))}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

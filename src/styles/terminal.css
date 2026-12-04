@@ -1,0 +1,304 @@
+.terminal-container {
+  grid-area: mid-main;
+  @apply h-full min-h-0 w-full min-w-0 overflow-hidden;
+  backdrop-filter: var(--terminal-backdrop-filter, blur(24px) saturate(150%));
+}
+
+.terminal-host {
+  @apply h-full min-h-0 w-full min-w-0 overflow-hidden;
+  box-sizing: border-box;
+}
+
+.terminal-xterm-wrapper {
+  @apply h-full w-full overflow-hidden;
+}
+
+.terminal-xterm-wrapper .xterm {
+  height: 100%;
+  width: 100%;
+}
+
+.terminal-xterm-wrapper .xterm .xterm-scrollable-element {
+  height: 100%;
+}
+
+.terminal-xterm-wrapper .xterm .xterm-viewport {
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  overflow-x: hidden;
+}
+
+.terminal-xterm-wrapper .xterm .xterm-viewport::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.terminal-xterm-wrapper .xterm .xterm-viewport::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.terminal-xterm-wrapper .xterm .xterm-viewport::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
+  border-radius: 5px;
+}
+
+.terminal-xterm-wrapper .xterm .xterm-viewport::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--muted-foreground) 50%, transparent);
+}
+
+/* 强制覆盖 xterm.js v6 内部生成的 custom scrollbar，调整至 8px */
+.terminal-xterm-wrapper .xterm .scrollbar.vertical {
+  width: 8px !important;
+}
+
+.terminal-xterm-wrapper .xterm .scrollbar.vertical .slider {
+  width: 8px !important;
+}
+
+/* Android uses touch gestures to browse terminal history. */
+.android-app .terminal-xterm-wrapper .xterm .scrollbar {
+  display: none !important;
+}
+
+.android-app .terminal-xterm-wrapper .xterm .xterm-viewport {
+  scrollbar-width: none;
+}
+
+.android-app .terminal-xterm-wrapper .xterm .xterm-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+/* Ensure terminal transparency can reveal background images */
+.xterm,
+.xterm .xterm-viewport,
+.xterm .xterm-screen {
+  background-color: transparent !important;
+}
+
+/* 优化终端选中样式 - 仅使用圆角 */
+.xterm .xterm-selection div {
+  border-radius: 2px;
+}
+
+/* ========================================
+   欢迎页品牌化样式
+   ======================================== */
+
+.desktop-shell .workspace-pane:not([data-focused="true"]) {
+  border-color: transparent;
+}
+
+.desktop-shell .welcome-card {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.terminal-empty-state {
+  position: relative;
+  display: flex;
+  height: 100%;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.terminal-empty-card {
+  position: relative;
+  z-index: 1;
+  width: min(520px, calc(100% - 48px));
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--terminal-border) 80%, transparent);
+  background: color-mix(in srgb, var(--terminal-shell) 88%, transparent);
+  padding: 28px;
+  text-align: left;
+  box-shadow: var(--panel-glow), var(--panel-shadow);
+  backdrop-filter: blur(22px) saturate(140%);
+}
+
+.welcome-bg-rings {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.welcome-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--primary) 12%, transparent);
+  animation: welcome-pulse 6s ease-in-out infinite;
+}
+
+.welcome-ring-1 {
+  width: min(420px, 60%);
+  height: min(420px, 60%);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  animation-delay: 0s;
+}
+
+.welcome-ring-2 {
+  width: min(560px, 80%);
+  height: min(560px, 80%);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  animation-delay: 2s;
+  border-color: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.welcome-ring-3 {
+  width: min(700px, 100%);
+  height: min(700px, 100%);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  animation-delay: 4s;
+  border-color: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+
+@keyframes welcome-pulse {
+  0%, 100% { opacity: 0.3; transform: translate(-50%, -50%) scale(1); }
+  50% { opacity: 0.7; transform: translate(-50%, -50%) scale(1.04); }
+}
+
+.welcome-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  text-align: center;
+  max-width: min(480px, calc(100% - 48px));
+  padding: 32px 28px 28px;
+  background: color-mix(in srgb, var(--panel-strong) 88%, var(--background));
+  box-shadow: 0 8px 28px color-mix(in srgb, black 6%, transparent);
+  animation: welcome-fade-in 240ms ease-out both;
+}
+
+@keyframes welcome-fade-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.welcome-logo-area {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 128px;
+}
+
+.welcome-logo-glow {
+  position: absolute;
+  width: 128px;
+  height: 128px;
+  border-radius: var(--radius-lg);
+  background: var(--primary);
+  filter: blur(52px);
+  opacity: 0.18;
+}
+
+.welcome-logo {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  object-fit: contain;
+}
+
+.welcome-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.welcome-title {
+  font-size: 1.2rem;
+  font-weight: var(--app-font-weight-medium);
+  letter-spacing: 0;
+  color: var(--foreground);
+  line-height: 1.5;
+}
+
+.welcome-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.welcome-action-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--panel-border) 70%, transparent);
+  background: color-mix(in srgb, var(--background) 50%, transparent);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.welcome-action-card:hover {
+  border-color: color-mix(in srgb, var(--primary) 50%, transparent);
+  background: color-mix(in srgb, var(--accent) 40%, transparent);
+  box-shadow: 0 4px 16px rgba(2, 6, 23, 0.08);
+}
+
+.welcome-action-card:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.welcome-action-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-md);
+  flex-shrink: 0;
+}
+
+.welcome-action-icon--terminal {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+  color: var(--primary);
+}
+
+.welcome-action-icon--ssh {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.welcome-action-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.welcome-action-label {
+  font-size: 0.82rem;
+  font-weight: var(--app-font-weight-bold);
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.welcome-action-desc {
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-card,
+  .welcome-ring {
+    animation: none;
+  }
+}

@@ -11,6 +11,7 @@ export interface AutocompletePos {
   buffer: string;
   x: number;
   y: number;
+  parentWidth?: number;
   parentHeight?: number;
   cellHeight?: number;
 }
@@ -142,14 +143,13 @@ export function TerminalAutocompleteUI({
 
   if (!pos.active || suggestions.length === 0) return null;
 
-  const popupWidth = 300;
-  const viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1000;
+  const containerWidth = pos.parentWidth || (typeof window !== "undefined" ? window.innerWidth : 1000);
   const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 1000;
+  const edgePadding = 8;
+  const popupWidth = Math.min(300, Math.max(200, containerWidth - edgePadding * 2));
 
-  let leftPos = pos.x;
-  if (leftPos + popupWidth > viewportWidth - 20) {
-    leftPos = viewportWidth - popupWidth - 20;
-  }
+  const maxLeft = Math.max(edgePadding, containerWidth - popupWidth - edgePadding);
+  const leftPos = Math.min(Math.max(pos.x, edgePadding), maxLeft);
 
   const popupMaxHeight = Math.min(suggestions.length * 36 + 40, 350);
   const containerHeight = pos.parentHeight || viewportHeight;
@@ -157,14 +157,14 @@ export function TerminalAutocompleteUI({
 
   return (
     <div
-      className="absolute z-100 flex flex-col overflow-hidden rounded-xl border border-border/70 floating-surface"
+      className="absolute z-100 flex flex-col overflow-hidden rounded-lg border border-border/70 floating-surface"
       style={{
         left: leftPos,
         top: isOverflowingBottom ? "auto" : pos.y + 4,
         bottom: isOverflowingBottom ? containerHeight - pos.y + (pos.cellHeight || 20) + 4 : "auto",
-        minWidth: "240px",
+        minWidth: "200px",
         width: popupWidth,
-        maxWidth: "400px",
+        maxWidth: "calc(100% - 16px)",
         maxHeight: "350px",
       }}
     >
@@ -188,7 +188,7 @@ export function TerminalAutocompleteUI({
               )}
             >
               <div className={cn(
-                "flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] transition-colors",
+                "flex h-5 w-5 shrink-0 items-center justify-center rounded-md transition-colors",
                 isSelected ? "bg-primary/20 text-primary" : "bg-muted/60 text-muted-foreground"
               )}>
                 {isHistory ? <Terminal className="h-3 w-3" /> : <Zap className="h-3 w-3" />}

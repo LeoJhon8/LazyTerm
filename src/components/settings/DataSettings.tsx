@@ -20,6 +20,10 @@ import { save, open as openDialog } from "@tauri-apps/plugin-dialog";
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { FileJson, Upload, Trash2, Send, Download, FolderOpen } from "lucide-react";
 import { useI18n } from "@/i18n";
+import { SettingsSection } from "./SettingsSection";
+
+type DataSection = "backup" | "git" | "clear";
+type DataFeedback = { section: DataSection; type: "success" | "error"; text: string };
 
 export function DataSettings() {
   const { t } = useI18n();
@@ -27,13 +31,16 @@ export function DataSettings() {
   const { commands } = useQuickCommandsStore();
 
   const [selectedImportFile, setSelectedImportFile] = useState<string | null>(null);
-  const [importMessage, setImportMessage] = useState<string | null>(null);
-  const [messageType, setMessageType] = useState<"success" | "error">("success");
+  const [feedback, setFeedback] = useState<DataFeedback | null>(null);
   const { gitRepoPath, setGitRepoPath, lastSyncTime, setLastSyncTime } = useGitSyncStore();
   const [isSyncing, setIsSyncing] = useState(false);
   const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
   const [pendingRestoreData, setPendingRestoreData] = useState<unknown>(null);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+
+  const showFeedback = (section: DataSection, text: string, type: DataFeedback["type"] = "success") => {
+    setFeedback({ section, type, text });
+  };
 
   const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
 
@@ -55,12 +62,10 @@ export function DataSettings() {
       });
       if (!filePath) return;
       await writeTextFile(filePath, jsonString);
-      setImportMessage(t("备份已保存至：{path}", { path: filePath }));
-      setMessageType("success");
+      showFeedback("backup", t("备份已保存至：{path}", { path: filePath }));
     } catch (error: unknown) {
       logger.error("FE/settings/data", "Failed to export backup", { error });
-      setImportMessage(t("备份失败：{error}", { error: getErrorMessage(error) }));
-      setMessageType("error");
+      showFeedback("backup", t("备份失败：{error}", { error: getErrorMessage(error) }), "error");
     }
   };
 
@@ -71,8 +76,7 @@ export function DataSettings() {
       setPendingRestoreData(data);
       setRestoreConfirmOpen(true);
     } catch (error: unknown) {
-      setImportMessage(t("恢复失败：{error}", { error: getErrorMessage(error) }));
-      setMessageType("error");
+      showFeedback("backup", t("恢复失败：{error}", { error: getErrorMessage(error) }), "error");
     }
   };
 
@@ -103,14 +107,13 @@ export function DataSettings() {
     if (useGitSyncStore.getState().gitRepoPath) {
       try {
         const synced = await syncToGitDir();
-        setImportMessage(t("已恢复 {count} 条配置，并同步 {synced} 个文件。", { count: importedCount, synced }));
+        showFeedback("backup", t("已恢复 {count} 条配置，并同步 {synced} 个文件。", { count: importedCount, synced }));
       } catch {
-        setImportMessage(t("已恢复 {count} 条配置，但 Git 同步失败。", { count: importedCount }));
+        showFeedback("backup", t("已恢复 {count} 条配置，但 Git 同步失败。", { count: importedCount }));
       }
     } else {
-      setImportMessage(t("成功恢复 {count} 条配置数据！", { count: importedCount }));
+      showFeedback("backup", t("成功恢复 {count} 条配置数据！", { count: importedCount }));
     }
-    setMessageType("success");
   };
 
   const handleImportFromFile = async () => {
@@ -124,8 +127,7 @@ export function DataSettings() {
       const rawJson = await readTextFile(selected);
       restoreFromBackup(rawJson);
     } catch (error: unknown) {
-      setImportMessage(t("读取备份文件失败：{error}", { error: getErrorMessage(error) }));
-      setMessageType("error");
+      showFeedback("backup", t("读取备份文件失败：{error}", { error: getErrorMessage(error) }), "error");
     }
   };
 
@@ -135,27 +137,23 @@ export function DataSettings() {
     useQuickCommandsStore.setState({ commands: [] });
     await useCredentialsStore.getState().clearVault();
     setSelectedImportFile(null);
-    setImportMessage(t("所有配置数据已清空！"));
-    setMessageType("success");
+    showFeedback("clear", t("会话配置、快捷命令和凭据已清空。"));
     setClearConfirmOpen(false);
   };
 
   const handleSyncToLocal = async () => {
     if (!gitRepoPath) return;
     setIsSyncing(true);
-    setImportMessage(t("正在同步配置到本地仓库..."));
-    setMessageType("success");
+    showFeedback("git", t("正在同步配置到本地仓库..."));
     try {
       const success = await syncToGitDir();
       if (success) {
-        setImportMessage(t("成功同步所有配置到本地仓库文件"));
+        showFeedback("git", t("成功同步所有配置到本地仓库文件"));
       } else {
-        setImportMessage(t("同步失败，请检查目录权限"));
-        setMessageType("error");
+        showFeedback("git", t("同步失败，请检查目录权限"), "error");
       }
     } catch (e) {
-      setImportMessage(t("同步出错：{error}", { error: String(e) }));
-      setMessageType("error");
+      showFeedback("git", t("同步出错：{error}", { error: String(e) }), "error");
     } finally {
       setIsSyncing(false);
     }
@@ -166,140 +164,147 @@ export function DataSettings() {
       const selected = await openDialog({ title: t("选择本地 Git 仓库文件夹"), directory: true, multiple: false });
       if (selected && typeof selected === "string") {
         const isRepo = await checkGitRepo(selected);
-        if (!isRepo) { setImportMessage(t("该目录不是 Git 仓库，请先初始化")); setMessageType("error"); }
-        else { setImportMessage(t("成功设置 Git 同步目录")); setMessageType("success"); }
+        if (!isRepo) {
+          showFeedback("git", t("该目录不是 Git 仓库，请先初始化"), "error");
+        } else {
+          showFeedback("git", t("成功设置 Git 同步目录"));
+        }
         setGitRepoPath(selected);
       }
-    } catch (e) { setImportMessage(String(e)); setMessageType("error"); }
+    } catch (e) {
+      showFeedback("git", String(e), "error");
+    }
   };
 
   const handleGitPush = async () => {
     if (!gitRepoPath) return;
-    setIsSyncing(true); setImportMessage(t("正在推送配置...")); setMessageType("success");
+    setIsSyncing(true);
+    showFeedback("git", t("正在推送配置..."));
     try {
       // 配置数据已自动保存在 git 目录下，直接 commit & push 即可
       await commitAndPushGitRepo(gitRepoPath, "Auto sync config " + new Date().toISOString());
       setLastSyncTime(Date.now());
-      setImportMessage(t("同步推送成功！")); setMessageType("success");
-    } catch (e) { setImportMessage(t("推送失败：{error}", { error: String(e) })); setMessageType("error"); }
-    finally { setIsSyncing(false); }
+      showFeedback("git", t("同步推送成功！"));
+    } catch (e) {
+      showFeedback("git", t("推送失败：{error}", { error: String(e) }), "error");
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
   const handleGitPull = async () => {
     if (!gitRepoPath) return;
-    setIsSyncing(true); setImportMessage(t("正在拉取配置...")); setMessageType("success");
+    setIsSyncing(true);
+    showFeedback("git", t("正在拉取配置..."));
     try {
       await pullGitRepo(gitRepoPath);
       // 将拉取到的文件同步回 localStorage
       const syncedCount = await syncFromGitDir();
       
       setLastSyncTime(Date.now());
-      setImportMessage(t("已更新 {count} 项配置，即将刷新。", { count: syncedCount }));
-      setMessageType("success");
+      showFeedback("git", t("已更新 {count} 项配置，即将刷新。", { count: syncedCount }));
       
       // 自动刷新页面以加载新配置
       setTimeout(() => window.location.reload(), 1500);
-    } catch (e) { setImportMessage(t("拉取失败：{error}", { error: String(e) })); setMessageType("error"); }
-    finally { setIsSyncing(false); }
+    } catch (e) {
+      showFeedback("git", t("拉取失败：{error}", { error: String(e) }), "error");
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
   const selectedFileName = selectedImportFile?.split(/[\\/]/).pop() ?? null;
+  const feedbackCard = feedback && (
+    <div className={cn(
+      "rounded-lg border px-4 py-2.5 text-sm",
+      feedback.type === "success"
+        ? "border-border/40 bg-muted/20 text-foreground"
+        : "border-red-500/20 bg-red-500/8 text-red-700 dark:text-red-300"
+    )}>
+      {feedback.text}
+    </div>
+  );
 
   return (
     <div className="flex flex-col h-full relative">
       <div className="flex flex-col gap-6 pb-10 px-1">
 
-        {/* 本地备份 */}
-        <div className="flex flex-col gap-1">
-          <Label className="text-xs font-medium text-muted-foreground tracking-wide px-3 mb-1">{t("本地备份")}</Label>
-          <div className="settings-section overflow-hidden divide-y divide-border/30">
-            <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-              <Label className="text-sm">{t("备份数据")}</Label>
-              <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleExportAll}>
-                <FileJson className="h-3.5 w-3.5 mr-1.5" />{t("导出 JSON 备份")}
-              </Button>
-            </div>
-            <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-              <Label className="text-sm">{t("恢复数据")}</Label>
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleImportFromFile}>
-                  <Upload className="h-3.5 w-3.5 mr-1.5" />{t("从 JSON 文件恢复")}
-                </Button>
-              </div>
-            </div>
-            {selectedFileName && (
-              <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2">
-                <div className="flex-1 min-w-0 mr-3">
-                  <div className="text-sm truncate">{selectedFileName}</div>
-                  <div className="text-[10px] text-muted-foreground truncate">{selectedImportFile}</div>
-                </div>
-                <span className="text-[10px] font-medium text-muted-foreground bg-background/80 px-1.5 py-0.5 rounded shrink-0">JSON</span>
-              </div>
-            )}
-            <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-              <Label className="text-sm text-destructive">{t("清空所有数据")}</Label>
-              <Button variant="ghost" size="sm" className="h-8 px-3 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => setClearConfirmOpen(true)}>
-                <Trash2 className="h-3.5 w-3.5 mr-1.5" />{t("清空")}
+        <SettingsSection title={t("本地备份与恢复")}>
+          <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+            <Label className="text-sm">{t("备份数据")}</Label>
+            <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleExportAll}>
+              <FileJson className="h-3.5 w-3.5 mr-1.5" />{t("导出 JSON 备份")}
+            </Button>
+          </div>
+          <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+            <Label className="text-sm">{t("恢复数据")}</Label>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleImportFromFile}>
+                <Upload className="h-3.5 w-3.5 mr-1.5" />{t("从 JSON 文件恢复")}
               </Button>
             </div>
           </div>
-        </div>
-
-        {/* 操作反馈 */}
-        {importMessage && (
-          <div className={cn(
-            "rounded-xl border px-4 py-2.5 text-sm",
-            messageType === "success"
-              ? "border-border/40 bg-muted/20 text-foreground"
-              : "border-red-500/20 bg-red-500/8 text-red-700 dark:text-red-300"
-          )}>
-            {importMessage}
-          </div>
-        )}
-
-        {/* Git 云端同步 */}
-        <div className="flex flex-col gap-1">
-          <Label className="text-xs font-medium text-muted-foreground tracking-wide px-3 mb-1">{t("Git 云端同步")}</Label>
-          <div className="settings-section overflow-hidden divide-y divide-border/30">
-            <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-              <Label className="text-sm">{t("本地仓库目录")}</Label>
-              <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleSelectGitRepo}>
-                <FolderOpen className="h-3.5 w-3.5 mr-1.5" />{gitRepoPath ? t("更换目录") : t("选择目录")}
-              </Button>
-            </div>
-            {gitRepoPath && (
-              <div className="px-4 py-2">
-                <HoverTooltip content={gitRepoPath}>
-                  <div className="text-sm truncate text-muted-foreground">{gitRepoPath}</div>
-                </HoverTooltip>
+          {selectedFileName && (
+            <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2">
+              <div className="flex-1 min-w-0 mr-3">
+                <div className="text-sm truncate">{selectedFileName}</div>
+                <div className="text-[10px] text-muted-foreground truncate">{selectedImportFile}</div>
               </div>
-            )}
-            <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-              <Label className="text-sm">{t("同步到本地仓库")}</Label>
-              <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleSyncToLocal} disabled={!gitRepoPath || isSyncing}>
-                <FileJson className="h-3.5 w-3.5 mr-1.5" />{t("同步文件")}
-              </Button>
+              <span className="text-[10px] font-medium text-muted-foreground bg-background/80 px-1.5 py-0.5 rounded shrink-0">JSON</span>
             </div>
-            <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-              <Label className="text-sm">{t("推送至远端")}</Label>
-              <Button size="sm" className="h-8 px-3" onClick={handleGitPush} disabled={!gitRepoPath || isSyncing}>
-                <Send className="h-3.5 w-3.5 mr-1.5" />{t("推送")}
-              </Button>
-            </div>
-            <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-              <Label className="text-sm">{t("拉取到本地")}</Label>
-              <Button variant="secondary" size="sm" className="h-8 px-3 border" onClick={handleGitPull} disabled={!gitRepoPath || isSyncing}>
-                <Download className="h-3.5 w-3.5 mr-1.5" />{t("拉取")}
-              </Button>
-            </div>
-            {lastSyncTime && (
-              <div className="px-4 py-2">
-                <span className="text-xs text-muted-foreground">{t("最后成功同步时间：")} {new Date(lastSyncTime).toLocaleString()}</span>
-              </div>
-            )}
-          </div>
-        </div>
+          )}
+        </SettingsSection>
+        {feedback?.section === "backup" && feedbackCard}
 
+        <SettingsSection title={t("Git 同步")}>
+          <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+            <Label className="text-sm">{t("本地仓库目录")}</Label>
+            <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleSelectGitRepo}>
+              <FolderOpen className="h-3.5 w-3.5 mr-1.5" />{gitRepoPath ? t("更换目录") : t("选择目录")}
+            </Button>
+          </div>
+          {gitRepoPath && (
+            <div className="px-4 py-2">
+              <HoverTooltip content={gitRepoPath}>
+                <div className="text-sm truncate text-muted-foreground">{gitRepoPath}</div>
+              </HoverTooltip>
+            </div>
+          )}
+          <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+            <Label className="text-sm">{t("同步到本地仓库")}</Label>
+            <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleSyncToLocal} disabled={!gitRepoPath || isSyncing}>
+              <FileJson className="h-3.5 w-3.5 mr-1.5" />{t("同步文件")}
+            </Button>
+          </div>
+          <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+            <Label className="text-sm">{t("推送至远端")}</Label>
+            <Button size="sm" className="h-8 px-3" onClick={handleGitPush} disabled={!gitRepoPath || isSyncing}>
+              <Send className="h-3.5 w-3.5 mr-1.5" />{t("推送")}
+            </Button>
+          </div>
+          <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+            <Label className="text-sm">{t("拉取到本地")}</Label>
+            <Button variant="secondary" size="sm" className="h-8 px-3 border" onClick={handleGitPull} disabled={!gitRepoPath || isSyncing}>
+              <Download className="h-3.5 w-3.5 mr-1.5" />{t("拉取")}
+            </Button>
+          </div>
+          {lastSyncTime && (
+            <div className="px-4 py-2">
+              <span className="text-xs text-muted-foreground">{t("最后成功同步时间：")} {new Date(lastSyncTime).toLocaleString()}</span>
+            </div>
+          )}
+        </SettingsSection>
+        {feedback?.section === "git" && feedbackCard}
+
+        <SettingsSection title={t("清空数据")}>
+          <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+            <Label className="text-sm text-destructive">{t("清空配置和凭据")}</Label>
+            <Button variant="ghost" size="sm" className="h-8 px-3 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => setClearConfirmOpen(true)}>
+              <Trash2 className="h-3.5 w-3.5 mr-1.5" />{t("清空")}
+            </Button>
+          </div>
+        </SettingsSection>
+        {feedback?.section === "clear" && feedbackCard}
       </div>
 
       {/* 恢复确认弹窗 */}
@@ -320,8 +325,8 @@ export function DataSettings() {
       <AlertDialog open={clearConfirmOpen} onOpenChange={(open) => { if (!open) setClearConfirmOpen(false); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{t("清空所有数据")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("清空所有会话配置和快捷命令？此操作不可恢复。")}</AlertDialogDescription>
+            <AlertDialogTitle>{t("清空配置和凭据")}</AlertDialogTitle>
+            <AlertDialogDescription>{t("将清空所有会话配置、快捷命令和凭据。此操作不可恢复。")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => setClearConfirmOpen(false)}>{t("取消")}</AlertDialogCancel>
