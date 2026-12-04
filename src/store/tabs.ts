@@ -74,6 +74,7 @@ export interface TerminalSession {
   sshTmuxPersistenceActive?: boolean;
   /** 同一标签重连时复用的远端 tmux 会话名。 */
   sshTmuxSessionName?: string;
+  sshTmuxAttachOnly?: boolean;
   /** 当前连接的远端 tmux 创建时间，用于区分同名重建的会话。 */
   sshTmuxSessionCreatedAt?: number;
 }
@@ -84,6 +85,7 @@ export type { SessionConnectionError };
 export interface TabWorkspace {
   id: string;
   title: string;
+  pinned?: boolean;
 }
 
 export interface AddSessionOptions {
@@ -108,10 +110,11 @@ interface TabsState {
   // --- Workspace Tabs ---
   tabs: TabWorkspace[];
   activeTabId: string | null;
-  addTab: (tabData: { id?: string; title?: string }) => string;
+  addTab: (tabData: Partial<TabWorkspace>) => string;
   removeTab: (id: string) => void;
   setActiveTabId: (id: string | null) => void;
-  updateTab: (id: string, updates: Partial<Omit<TabWorkspace, "id">>) => void;
+  updateTab: (id: string, updates: Partial<Pick<TabWorkspace, "title">>) => void;
+  setTabPinned: (id: string, pinned: boolean) => void;
   reorderTabs: (orderedIds: string[]) => void;
   closeOtherTabs: (id: string) => void;
   closeLeftTabs: (id: string) => void;
@@ -179,6 +182,11 @@ export const useTabsStore = create<TabsState>()(
             return {
               ...session,
               ...(session.type === "ssh" ? { sshTmuxPersistenceActive } : {}),
+              ...(visibleEvent.disconnectCause === "tmux-ended" ? {
+                sshBackgroundModeEnabled: false,
+                sshTmuxPersistenceEnabled: false,
+                sshTmuxAttachOnly: false,
+              } : {}),
               connectionStatus: {
                 ...session.connectionStatus,
                 ...visibleEvent,
@@ -296,7 +304,11 @@ export const useTabsStore = create<TabsState>()(
         const oldConnector = currentSession.connector;
         let newConnector: SessionConnector;
         try {
-          newConnector = createConnector(currentSession as SessionCreationData, sessionId);
+          newConnector = createConnector(
+            currentSession as SessionCreationData,
+            sessionId,
+            trigger === "automatic" ? oldConnector : undefined,
+          );
         } catch (error) {
           const generation = connectionSupervisor.getGeneration(sessionId);
           if (generation !== undefined) {
@@ -448,9 +460,12 @@ export const useTabsStore = create<TabsState>()(
         addTab: (tabData) => {
           const id = tabData.id || Math.random().toString(36).substring(2, 11);
           const title = tabData.title || "Terminal";
-          
+          const tab = { id, title, pinned: tabData.pinned };
+
           set((state) => ({
-            tabs: [...state.tabs, { id, title }],
+            tabs: tab.pinned
+              ? [...state.tabs.filter((item) => item.pinned), tab, ...state.tabs.filter((item) => !item.pinned)]
+              : [...state.tabs, tab],
             activeTabId: id,
           }));
           return id;
@@ -482,12 +497,27 @@ export const useTabsStore = create<TabsState>()(
           }));
         },
 
+        setTabPinned: (id, pinned) => {
+          set((state) => {
+            const tab = state.tabs.find((item) => item.id === id);
+            if (!tab || Boolean(tab.pinned) === pinned) return state;
+            const otherTabs = state.tabs.filter((item) => item.id !== id);
+            return {
+              tabs: [
+                ...otherTabs.filter((item) => item.pinned),
+                { ...tab, pinned },
+                ...otherTabs.filter((item) => !item.pinned),
+              ],
+            };
+          });
+        },
+
         reorderTabs: (orderedIds) => {
           set((state) => {
             const tabMap = new Map(state.tabs.map(t => [t.id, t]));
             const reordered = orderedIds.map(id => tabMap.get(id)).filter((t): t is TabWorkspace => t !== undefined);
             if (reordered.length !== state.tabs.length) return state;
-            return { tabs: reordered };
+            return { tabs: [...reordered.filter((tab) => tab.pinned), ...reordered.filter((tab) => !tab.pinned)] };
           });
         },
 

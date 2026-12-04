@@ -1,26 +1,28 @@
 import { HoverTooltip } from "@/components/ui/tooltip";
-import { useState, useMemo, useEffect, useRef, type MouseEvent } from "react";
+import { useState, useMemo, useEffect, useId, useRef, type MouseEvent } from "react";
 import { 
   DndContext, closestCenter, pointerWithin, PointerSensor, useSensor, useSensors, DragOverlay,
-  useDraggable, useDroppable, type CollisionDetection, type DragMoveEvent
+  useDraggable, useDroppable, type Active, type CollisionDetection, type DataRef, type DragMoveEvent
 } from "@dnd-kit/core";
 import { 
   Folder, Server, ChevronRight, ChevronDown, Plus, FolderPlus, Zap,
   Copy, Pencil, Trash2, Terminal, Upload, Download, AppWindow, ScreenShare, Usb,
-  LayoutTemplate
+  GripVertical, LayoutTemplate, LoaderCircle, Radio, RefreshCw
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ScrollEdgeHints } from "@/components/ui/scroll-edge-hints";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { IS_ANDROID, isAndroidConnectionType } from "@/lib/platform";
+import { IS_ANDROID, IS_SSH_BACKGROUND_MODE_SUPPORTED, isAndroidConnectionType } from "@/lib/platform";
 import { useSshProfilesStore, type SessionNode } from "@/store/ssh-profiles";
-import { duplicateConnectionCredential, secureConnectionConfig } from "@/store/credentials";
+import { resolveSshCredential, secureConnectionConfig, useCredentialsStore } from "@/store/credentials";
+import { getSshTmuxTargetKey, moveCachedSshTmuxSession, useSshTmuxSessionsStore } from "@/store/ssh-tmux-sessions";
 import { useI18n } from "@/i18n";
 import { useTabsStore } from "@/store/tabs";
 import { usePanesStore } from "@/store/panes";
 import { SshConnectDialog } from "@/components/dialogs/SshConnectDialog";
+import { SshTmuxSessionDialog, type SshTmuxDialogRequest } from "@/components/dialogs/SshTmuxSessionDialog";
 import { RdpConnectDialog } from "@/components/dialogs/RdpConnectDialog";
 import { VncConnectDialog } from "@/components/dialogs/VncConnectDialog";
 import { SerialConnectDialog } from "@/components/dialogs/SerialConnectDialog";
@@ -42,17 +44,61 @@ import type { RDPConfig, SSHConfig, VNCConfig, SerialConfig, TelnetConfig, AiCli
 
 import { useDialogState } from "@/hooks/useDialogState";
 import { resolveRdpBackend } from "@/lib/rdp-backend";
+import { getErrorMessage } from "@/lib/errorUtils";
 import { useSettingsStore } from "@/store/settings";
 import { logger } from "@/lib/logger";
-import { launchWorkspaceTemplate } from "@/lib/workspace-template";
+import { getSessionCredentialId, launchWorkspaceTemplate } from "@/lib/workspace-template";
+import { launchWorkspaceWithSession, type NewTerminalSession } from "@/lib/session-launch";
+import { hasInlineProfileCredential, migrateProfileCredentials } from "@/services/credentialProfileMigration";
+import { isConnectionFailure } from "@/services/connection/connectionErrors";
+import { findOpenSshTmuxSession, manageSshTmuxSessions, type SshTmuxSessionAction } from "@/services/connection/sshTmuxSessions";
 import type { WorkspaceTemplateDefinition } from "@/types/workspace-template";
 import { toast } from "@/components/ui/toast";
 
 type DropPosition = 'before' | 'after' | 'inside';
 
+interface TmuxDragItem {
+  profileId: string;
+  target: string;
+  name: string;
+}
+
+function getTmuxDragItem(data: DataRef): TmuxDragItem | undefined {
+  return data.current?.tmuxSession;
+}
+
+function canDropSession(source?: TmuxDragItem, destination?: TmuxDragItem): boolean {
+  if (!source || !destination) return !source && !destination;
+  return source.profileId === destination.profileId && source.target === destination.target;
+}
+
+function isSshConfig(config: SessionNode["config"]): config is SSHConfig {
+  return !!config && "authType" in config;
+}
+
+function canReplaceProfileCredential(profileId: string, credentialId: string): boolean {
+  const { nodes } = useSshProfilesStore.getState();
+  const currentConfig = nodes.find((node) => node.id === profileId)?.config;
+  if (!currentConfig || !("credentialId" in currentConfig) || currentConfig.credentialId !== credentialId) {
+    return false;
+  }
+
+  return !nodes.some((node) => {
+    if (node.id === profileId || !node.config) return false;
+    if (node.type === "workspace-template") {
+      const template = node.config as WorkspaceTemplateDefinition;
+      return template.sessions.some((session) => getSessionCredentialId(session) === credentialId);
+    }
+    return "credentialId" in node.config && node.config.credentialId === credentialId;
+  }) && !useTabsStore.getState().sessions.some((session) => getSessionCredentialId(session) === credentialId);
+}
+
 const pointerFirstCollisionDetection: CollisionDetection = (args) => {
-  const pointerCollisions = pointerWithin(args);
-  return pointerCollisions.length > 0 ? pointerCollisions : closestCenter(args);
+  const source = getTmuxDragItem(args.active.data);
+  const droppableContainers = args.droppableContainers.filter(({ data }) => canDropSession(source, getTmuxDragItem(data)));
+  const scopedArgs = { ...args, droppableContainers };
+  const pointerCollisions = pointerWithin(scopedArgs);
+  return source || pointerCollisions.length > 0 ? pointerCollisions : closestCenter(scopedArgs);
 };
 
 function getSortedFlattenedNodes(nodes: SessionNode[], parentId: string | null = null, depth = 0): (SessionNode & { depth: number })[] {
@@ -69,27 +115,40 @@ function getSortedFlattenedNodes(nodes: SessionNode[], parentId: string | null =
 }
 
 function getDropPosition(
-  node: SessionNode,
+  node: SessionNode | undefined,
   pointerY: number | null,
   activeRect: { top: number; height: number } | null | undefined,
   overRect: { top: number; height: number } | null | undefined,
 ): DropPosition | null {
   if (!activeRect || !overRect) return null;
 
-  if (node.isRoot) {
+  if (node?.isRoot) {
     return 'inside';
   }
 
   const activeCenterY = activeRect.top + activeRect.height / 2;
   const relativeY = (pointerY ?? activeCenterY) - overRect.top;
 
-  if (node.type === 'folder') {
+  if (node?.type === 'folder') {
     if (relativeY < overRect.height * 0.2) return 'before';
     if (relativeY > overRect.height * 0.8) return 'after';
     return 'inside';
   }
 
   return relativeY < overRect.height * 0.5 ? 'before' : 'after';
+}
+
+const sessionDragOverlayClass = "bg-background border shadow-xl opacity-90 w-60 z-50 pointer-events-none";
+
+function getDropIndicatorClass(position?: DropPosition | null): string | undefined {
+  switch (position) {
+    case 'before':
+      return "before:content-[''] before:absolute before:-top-px before:left-0 before:right-0 before:h-0.5 before:bg-primary before:z-100 bg-primary/8";
+    case 'after':
+      return "after:content-[''] after:absolute after:-bottom-px after:left-0 after:right-0 after:h-0.5 after:bg-primary after:z-100 bg-primary/8";
+    case 'inside':
+      return "bg-primary/15 ring-1 ring-primary/40 ring-inset";
+  }
 }
 
 function NodeRowContent({ 
@@ -106,17 +165,11 @@ function NodeRowContent({
         !isOverlay && "group",
         !isOverlay && !isSelected && "hover:bg-accent/50",
         isSelected && !isOverlay && "session-row-selected",
-        isOverlay && "bg-background border shadow-xl opacity-90 w-60 z-50 pointer-events-none",
+        isOverlay && sessionDragOverlayClass,
         isUploading && !isOverlay && "border-slate-300/80 bg-amber-100/80 text-amber-950 ring-1 ring-amber-300/80 dark:border-cyan-400/40 dark:bg-cyan-500/16 dark:text-cyan-50 dark:ring-cyan-400/45",
         
         // 放置指示器
-        isOver && !isDragging && dropPos === 'before' && [
-          "before:content-[''] before:absolute before:-top-px before:left-0 before:right-0 before:h-0.5 before:bg-primary before:z-100 bg-primary/8"
-        ],
-        isOver && !isDragging && dropPos === 'after' && [
-          "after:content-[''] after:absolute after:-bottom-px after:left-0 after:right-0 after:h-0.5 after:bg-primary after:z-100 bg-primary/8"
-        ],
-        isOver && !isDragging && dropPos === 'inside' && "bg-primary/15 ring-1 ring-primary/40 ring-inset"
+        isOver && !isDragging && getDropIndicatorClass(dropPos),
       )}
     >
       <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -162,10 +215,85 @@ function NodeRowContent({
   );
 }
 
+function TmuxSessionLabel({ name }: { name: string }) {
+  return (
+    <>
+      <Radio className="h-4 w-4 shrink-0 connection-icon connection-icon-remote" />
+      <span className="truncate select-none font-mono">{name}</span>
+    </>
+  );
+}
+
+function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy, onConnect, onDelete }: TmuxDragItem & {
+  depth: number;
+  overId: string | null;
+  dropPos: DropPosition | null;
+  busy: boolean;
+  onConnect: () => void;
+  onDelete: () => void;
+}) {
+  const { t } = useI18n();
+  const id = `tmux:${JSON.stringify([profileId, target, name])}`;
+  const data = { tmuxSession: { profileId, target, name } };
+  const { attributes, listeners, setNodeRef: setDraggableRef, isDragging } = useDraggable({ id, data });
+  const { setNodeRef: setDroppableRef, isOver } = useDroppable({ id, data });
+  const label = t("tmux 会话：{name}", { name });
+
+  return (
+    <div ref={setDroppableRef} className="relative">
+      <div ref={setDraggableRef} className={cn("relative rounded-md", isDragging && "opacity-20", isOver && !isDragging && overId === id && getDropIndicatorClass(dropPos))}>
+        <ContextMenu>
+          <ContextMenuTrigger asChild>
+            <HoverTooltip content={label}>
+              <button
+                {...(!IS_ANDROID ? { ...attributes, ...listeners } : {})}
+                type="button"
+                className={cn("session-row flex w-full items-center gap-2 rounded-md border-y border-transparent px-2 py-1 text-left text-sm leading-5 text-muted-foreground hover:bg-accent/50 hover:text-foreground", IS_ANDROID && "pr-9")}
+                style={{ paddingLeft: depth * 14 + 24 }}
+                aria-label={label}
+                onClick={(event) => {
+                  if (event.detail === 0) onConnect();
+                }}
+                onDoubleClick={onConnect}
+              >
+                <TmuxSessionLabel name={name} />
+              </button>
+            </HoverTooltip>
+          </ContextMenuTrigger>
+          <ContextMenuContent className="w-44 text-xs">
+            <ContextMenuItem className="py-1 text-xs" onSelect={onConnect}>
+              <Terminal className="mr-2 h-4 w-4" /> {t("连接会话")}
+            </ContextMenuItem>
+            <ContextMenuItem className="py-1 text-xs text-destructive focus:text-destructive" disabled={busy} onSelect={onDelete}>
+              <Trash2 className="mr-2 h-4 w-4" /> {t("删除 tmux 会话…")}
+            </ContextMenuItem>
+          </ContextMenuContent>
+        </ContextMenu>
+        {IS_ANDROID && (
+          <button
+            {...attributes}
+            {...listeners}
+            type="button"
+            tabIndex={-1}
+            aria-label={t("拖动 {key} 调整顺序", { key: name })}
+            className="absolute inset-y-0 right-1 flex w-8 touch-none items-center justify-center rounded-md text-muted-foreground"
+          >
+            <GripVertical className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function DraggableDroppableRow({
   node,
   depth,
   onAction,
+  onConnectTmux,
+  onDeleteTmux,
+  tmuxBusy,
+  tmuxLoading,
   onSelect,
   overId,
   dropPos,
@@ -175,6 +303,10 @@ function DraggableDroppableRow({
   node: SessionNode;
   depth: number;
   onAction: (type: string, node: SessionNode) => void;
+  onConnectTmux: (node: SessionNode, target: string, name: string) => void;
+  onDeleteTmux: (node: SessionNode, name: string) => void;
+  tmuxBusy: boolean;
+  tmuxLoading: boolean;
   onSelect: (node: SessionNode, event: MouseEvent<HTMLDivElement>) => void;
   overId: string | null;
   dropPos: DropPosition | null;
@@ -183,6 +315,20 @@ function DraggableDroppableRow({
 }) {
   const { t } = useI18n();
   const { toggleFolder } = useSshProfilesStore();
+  const sshConfig = IS_SSH_BACKGROUND_MODE_SUPPORTED && import.meta.env.MODE !== "demo" && node.type === "ssh" && isSshConfig(node.config)
+    ? node.config
+    : undefined;
+  const credentialUsername = useCredentialsStore((state) => state.getCredential(sshConfig?.credentialId)?.username);
+  const tmuxTarget = sshConfig && typeof sshConfig.host === "string"
+    ? getSshTmuxTargetKey({
+      host: sshConfig.host,
+      port: sshConfig.port,
+      username: sshConfig.username || credentialUsername || "",
+    })
+    : null;
+  const tmuxSessions = useSshTmuxSessionsStore((state) => tmuxTarget ? state.sessionsByTarget[tmuxTarget] : undefined);
+  const [tmuxExpanded, setTmuxExpanded] = useState(true);
+  const tmuxGroupId = useId();
 
   const { attributes, listeners, setNodeRef: setDraggableRef, isDragging } = useDraggable({ 
     id: node.id, 
@@ -198,6 +344,8 @@ function DraggableDroppableRow({
       <ContextMenuTrigger>
         <div 
           ref={setDroppableRef} 
+          className="relative"
+          aria-busy={tmuxLoading || undefined}
           data-session-node-row
           onClick={(event) => {
             onSelect(node, event);
@@ -210,7 +358,7 @@ function DraggableDroppableRow({
           onContextMenu={(event) => onSelect(node, event)}
           onDoubleClick={() => node.type !== 'folder' && onAction('connect', node)}
         >
-          <div ref={setDraggableRef} {...attributes} {...listeners} className={cn(isDragging && "opacity-20")}>
+          <div ref={setDraggableRef} {...attributes} {...listeners} className={cn(isDragging && "opacity-20", tmuxLoading && "pr-6")}>
             <NodeRowContent 
               node={node} 
               depth={depth} 
@@ -220,6 +368,24 @@ function DraggableDroppableRow({
               isSelected={isSelected}
             />
           </div>
+          {tmuxLoading && <LoaderCircle aria-hidden className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+          {tmuxSessions && (
+            <button
+              type="button"
+              className="absolute inset-y-0 flex w-[18px] items-center justify-center rounded text-muted-foreground hover:text-foreground"
+              style={{ left: depth * 14 + 6 }}
+              aria-label={t("{name} 的 tmux 会话", { name: node.name })}
+              aria-expanded={tmuxExpanded}
+              aria-controls={tmuxGroupId}
+              onClick={(event) => {
+                event.stopPropagation();
+                setTmuxExpanded((expanded) => !expanded);
+              }}
+              onDoubleClick={(event) => event.stopPropagation()}
+            >
+              {tmuxExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+            </button>
+          )}
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-40 text-xs">
@@ -238,6 +404,22 @@ function DraggableDroppableRow({
         ) : node.type === 'ssh' ? (
           <>
             <ContextMenuItem className="py-1 text-xs" onClick={() => onAction('connect', node)}><Terminal className="mr-2 h-4 w-4" /> {t("连接会话")}</ContextMenuItem>
+            {tmuxTarget && !isBulkSelected && (
+              <>
+                <ContextMenuItem className="py-1 text-xs" disabled={tmuxBusy} onSelect={() => {
+                  setTmuxExpanded(true);
+                  onAction('tmux-list', node);
+                }}>
+                  <RefreshCw className="mr-2 h-4 w-4" /> {t("获取 tmux 列表")}
+                </ContextMenuItem>
+                <ContextMenuItem className="py-1 text-xs" disabled={tmuxBusy} onSelect={() => {
+                  setTmuxExpanded(true);
+                  onAction('tmux-create', node);
+                }}>
+                  <Plus className="mr-2 h-4 w-4" /> {t("新建 tmux 会话…")}
+                </ContextMenuItem>
+              </>
+            )}
             {!IS_ANDROID && !isBulkSelected && (
               <>
                 <ContextMenuItem className="py-1 text-xs" onClick={() => onAction('sftp-upload', node)}><Upload className="mr-2 h-4 w-4" /> {t("上传文件")}</ContextMenuItem>
@@ -282,66 +464,50 @@ function DraggableDroppableRow({
         {!isBulkSelected && <ContextMenuItem className="py-1 text-xs" onClick={() => onAction('edit', node)}><Pencil className="mr-2 h-4 w-4" /> {t("编辑")}</ContextMenuItem>}
         {!node.isRoot && <ContextMenuItem onClick={() => onAction('delete', node)} className="py-1 text-xs text-destructive"><Trash2 className="mr-2 h-4 w-4" /> {t("删除")}</ContextMenuItem>}
       </ContextMenuContent>
+      {tmuxTarget && tmuxSessions && (
+        <div id={tmuxGroupId} hidden={!tmuxExpanded}>
+          {tmuxExpanded && tmuxSessions.map((name) => (
+            <TmuxSessionRow
+              key={name}
+              name={name}
+              profileId={node.id}
+              target={tmuxTarget}
+              depth={depth + 1}
+              overId={overId}
+              dropPos={dropPos}
+              busy={tmuxBusy}
+              onConnect={() => onConnectTmux(node, tmuxTarget, name)}
+              onDelete={() => onDeleteTmux(node, name)}
+            />
+          ))}
+        </div>
+      )}
     </ContextMenu>
   );
 }
 
-export function SessionModule() {
+export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () => void }) {
   const [scrollViewport, setScrollViewport] = useState<HTMLDivElement | null>(null);
   const { locale, t } = useI18n();
   const { nodes, addFolder, addProfile, duplicateProfile, removeNodes, updateNode, moveNode, ensureRoot, syncRootFolderName } = useSshProfilesStore();
-  const { addTab, setActiveTabId, addSession } = useTabsStore();
+  const [tmuxDialog, setTmuxDialog] = useState<{
+    nodeId: string;
+    config: SSHConfig;
+    request: SshTmuxDialogRequest;
+    target: string;
+  } | null>(null);
+  const [tmuxBusyNodeId, setTmuxBusyNodeId] = useState<string | null>(null);
+  const tmuxOperation = useRef<AbortController | null>(null);
 
-  /**
-   * 判断当前 tab 是否可以被覆盖（替换）
-   * 条件：当前 tab 存在 + 仅有 1 个 pane + 该 pane 关联的 session 类型为 local
-   */
-  const canReplaceCurrentTab = (): { tabId: string; paneId: string; oldSessionId: string } | null => {
-    const tabsStore = useTabsStore.getState();
-    const panesStore = usePanesStore.getState();
-    const currentTabId = tabsStore.activeTabId;
-    if (!currentTabId) return null;
-
-    const ws = panesStore.getWorkspace(currentTabId);
-    if (!ws.rootNode) return null;
-
-    const leaves = panesStore.getAllLeaves(currentTabId);
-    if (leaves.length !== 1) return null;
-
-    const soleLeaf = leaves[0];
-    if (!soleLeaf.sessionId) return null;
-
-    const session = tabsStore.sessions.find(s => s.id === soleLeaf.sessionId);
-    if (!session || session.type !== "local") return null;
-
-    return { tabId: currentTabId, paneId: soleLeaf.id, oldSessionId: soleLeaf.sessionId };
-  };
-
-  const launchWorkspaceWithSession = (sessionData: Parameters<typeof addSession>[0]) => {
-    // 尝试覆盖当前本地终端 tab
-    const replaceTarget = canReplaceCurrentTab();
-    if (replaceTarget) {
-      // 覆盖模式：关闭旧 session → 替换 pane 的 sessionId → 更新 tab 标题
-      useTabsStore.getState().removeSession(replaceTarget.oldSessionId);
-      const sessionId = addSession(sessionData);
-      usePanesStore.getState().setPaneSession(replaceTarget.paneId, sessionId);
-      useTabsStore.getState().updateTab(replaceTarget.tabId, { title: sessionData.title });
-      return;
-    }
-
-    // 新建模式：原有逻辑
-    const tabId = addTab({ title: sessionData.title });
-    setActiveTabId(tabId);
-    const sessionId = addSession(sessionData);
-    usePanesStore.getState().addPane(sessionId);
-  };
+  useEffect(() => () => tmuxOperation.current?.abort(), []);
 
   // 拖拽状态
   const [dragState, setDragState] = useState<{
     activeId: string | null;
+    tmuxName: string | undefined;
     overId: string | null;
     dropPos: DropPosition | null;
-  }>({ activeId: null, overId: null, dropPos: null });
+  }>({ activeId: null, tmuxName: undefined, overId: null, dropPos: null });
   const pointerYRef = useRef<number | null>(null);
 
   // 弹窗状态管理
@@ -360,28 +526,11 @@ export function SessionModule() {
     editing: SessionNode | null,
   ) => {
     try {
-      const hasNewSecret = type === "ssh"
-        ? Boolean(
-            (config as SSHConfig).password
-            || (config as SSHConfig).privateKey
-            || (config as SSHConfig).privateKeyPassphrase
-          )
-        : Boolean((config as RDPConfig | VNCConfig).password);
-      const credentialIsShared = Boolean(
-        editing
-        && hasNewSecret
-        && config.credentialId
-        && nodes.some((node) => (
-          node.id !== editing.id
-          && node.config
-          && "credentialId" in node.config
-          && node.config.credentialId === config.credentialId
-        )),
+      const secured = await secureConnectionConfig(
+        type,
+        config,
+        editing ? (id) => canReplaceProfileCredential(editing.id, id) : undefined,
       );
-      const configToSecure = credentialIsShared
-        ? { ...config, credentialId: undefined }
-        : config;
-      const secured = await secureConnectionConfig(type, configToSecure);
       if (editing) {
         updateNode(editing.id, { config: secured, name: config.nickname || config.host });
       } else if (parentId) {
@@ -460,10 +609,6 @@ export function SessionModule() {
     return () => document.removeEventListener("pointermove", updatePointerPosition, true);
   }, [dragState.activeId]);
 
-  const isSshConfig = (config: SessionNode["config"]): config is SSHConfig => {
-    return !!config && "authType" in config;
-  };
-
   const isRdpConfig = (config: SessionNode["config"]): config is RDPConfig => {
     return !!config && "username" in config && !("authType" in config);
   };
@@ -481,31 +626,36 @@ export function SessionModule() {
   };
 
   const updateDragState = (
-    activeId: string | null,
+    active: Active | null,
     overId: string | null,
     dropPos: DropPosition | null,
   ) => {
+    const activeId = (active?.id as string | undefined) ?? null;
+    const tmuxName = active ? getTmuxDragItem(active.data)?.name : undefined;
     setDragState((prev) => {
-      if (prev.activeId === activeId && prev.overId === overId && prev.dropPos === dropPos) {
+      if (prev.activeId === activeId && prev.tmuxName === tmuxName && prev.overId === overId && prev.dropPos === dropPos) {
         return prev;
       }
-      return { activeId, overId, dropPos };
+      return { activeId, tmuxName, overId, dropPos };
     });
   };
 
-  const handleDragMove = (event: DragMoveEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) {
-      updateDragState(active.id as string, null, null);
-      return;
-    }
+  const getDragDestination = ({ active, over }: Pick<DragMoveEvent, "active" | "over">) => {
+    if (!over || active.id === over.id) return null;
+    const source = getTmuxDragItem(active.data);
+    const destination = getTmuxDragItem(over.data);
+    if (!canDropSession(source, destination)) return null;
 
-    const overNode = nodes.find((node) => node.id === over.id);
+    const overNode = destination ? undefined : nodes.find((node) => node.id === over.id);
+    if (!destination && !overNode) return null;
     const activeRect = active.rect.current.translated ?? active.rect.current.initial;
-    const nextDropPos = overNode
-      ? getDropPosition(overNode, pointerYRef.current, activeRect, over.rect)
-      : null;
-    updateDragState(active.id as string, over.id as string, nextDropPos);
+    const position = getDropPosition(overNode, pointerYRef.current, activeRect, over.rect);
+    return position ? { source, destination, overId: over.id as string, position } : null;
+  };
+
+  const handleDragMove = (event: DragMoveEvent) => {
+    const drop = getDragDestination(event);
+    updateDragState(event.active, drop?.overId ?? null, drop?.position ?? null);
   };
 
   const openDialog = (type: Parameters<typeof dialog.open>[0], node: SessionNode | null = null) => {
@@ -559,7 +709,7 @@ export function SessionModule() {
     setSelectionAnchorId(node.id);
   };
 
-  const getSessionDataForNode = (node: SessionNode): Parameters<typeof addSession>[0] | null => {
+  const getSessionDataForNode = (node: SessionNode): NewTerminalSession | null => {
     if (!node.config) {
       return null;
     }
@@ -608,7 +758,91 @@ export function SessionModule() {
     return null;
   };
 
+  const connectTmuxSession = (node: SessionNode, target: string, name: string) => {
+    const sessionData = getSessionDataForNode(node);
+    if (!sessionData || sessionData.type !== "ssh") return;
+
+    const tabs = useTabsStore.getState();
+    const panes = usePanesStore.getState();
+    const existing = findOpenSshTmuxSession(target, name);
+
+    if (existing) {
+      for (const tab of tabs.tabs) {
+        const pane = panes.getAllLeaves(tab.id).find((leaf) => leaf.sessionId === existing.id);
+        if (!pane) continue;
+        tabs.setActiveTabId(tab.id);
+        panes.focusPane(pane.id);
+        onTmuxSessionOpen?.();
+        requestAnimationFrame(() => window.dispatchEvent(new Event("lazy-term-focus")));
+        return;
+      }
+    }
+
+    launchWorkspaceWithSession({
+      ...sessionData,
+      sshBackgroundModeEnabled: true,
+      sshTmuxPersistenceEnabled: true,
+      sshTmuxSessionName: name,
+      sshTmuxAttachOnly: true,
+    });
+    onTmuxSessionOpen?.();
+  };
+
+  const runTmuxAction = async (nodeId: string, config: SSHConfig, action: SshTmuxSessionAction) => {
+    if (tmuxOperation.current) return;
+    const operation = new AbortController();
+    tmuxOperation.current = operation;
+    setTmuxBusyNodeId(nodeId);
+    try {
+      const result = await manageSshTmuxSessions(config, action, operation.signal);
+      if (!result) return;
+      if (action.type === "list" && result.capability) {
+        if (result.capability.available) {
+          toast.success(t("已获取 {count} 个 tmux 会话。", { count: result.capability.sessions.length }));
+        } else {
+          toast.info(t("远端未安装 tmux。"));
+        }
+      } else if (action.type === "create") {
+        toast.success(t("已创建 tmux 会话 {name}。", { name: action.name }));
+      } else if (action.type === "delete") {
+        toast.success(t("已移除 tmux 会话 {name}。", { name: action.name }));
+      }
+    } catch (error) {
+      const details = { error: isConnectionFailure(error) ? error.technicalDetails : getErrorMessage(error) };
+      const message = action.type === "list"
+        ? t("获取 tmux 列表失败（{error}）", details)
+        : action.type === "create"
+          ? t("新建 tmux 会话失败（{error}）", details)
+          : t("结束远端会话失败：{error}", details);
+      toast.error(message);
+    } finally {
+      tmuxOperation.current = null;
+      if (!operation.signal.aborted) setTmuxBusyNodeId(null);
+    }
+  };
+
+  const openTmuxDialog = (node: SessionNode, request: SshTmuxDialogRequest) => {
+    if (node.type === "ssh" && isSshConfig(node.config)) {
+      const { host, port, username } = resolveSshCredential(node.config);
+      const displayHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
+      setTmuxDialog({
+        nodeId: node.id,
+        config: { ...node.config, username },
+        request,
+        target: `${username}@${displayHost}:${port}`,
+      });
+    }
+  };
+
   const handleAction = (type: string, node: SessionNode) => {
+    if (type === 'tmux-list' && node.type === "ssh" && isSshConfig(node.config)) {
+      void runTmuxAction(node.id, node.config, { type: "list" });
+      return;
+    }
+    if (type === 'tmux-create') {
+      openTmuxDialog(node, { type: "create" });
+      return;
+    }
     if (type === 'connect') {
       if (node.type === "workspace-template") {
         const template = node.config as WorkspaceTemplateDefinition | undefined;
@@ -638,38 +872,33 @@ export function SessionModule() {
 
       targetNodes
         .map(getSessionDataForNode)
-        .filter((sessionData): sessionData is Parameters<typeof addSession>[0] => sessionData !== null)
+        .filter((sessionData): sessionData is NewTerminalSession => sessionData !== null)
         .forEach(launchWorkspaceWithSession);
     } else if (type === 'duplicate' && node.type !== 'folder') {
-      const siblingNames = new Set(
-        nodes.filter((candidate) => candidate.parentId === node.parentId).map((candidate) => candidate.name)
-      );
-      let duplicateName = t("{name} 副本", { name: node.name });
-      let index = 2;
-      while (siblingNames.has(duplicateName)) {
-        duplicateName = t("{name} 副本 {index}", { name: node.name, index });
-        index += 1;
-      }
       void (async () => {
         try {
-          let configOverride: SessionNode["config"];
-          if (
-            (node.type === "ssh" || node.type === "rdp" || node.type === "vnc")
-            && node.config
-            && "credentialId" in node.config
-            && node.config.credentialId
-          ) {
-            const credentialId = await duplicateConnectionCredential(
-              node.config.credentialId,
-              duplicateName,
-            );
-            configOverride = { ...node.config, credentialId };
+          if (hasInlineProfileCredential(node)) await migrateProfileCredentials();
+          const currentNodes = useSshProfilesStore.getState().nodes;
+          const source = currentNodes.find((candidate) => candidate.id === node.id);
+          if (!source) return;
+          if (hasInlineProfileCredential(source)) {
+            toast.error(t("无法复制会话。"));
+            return;
           }
 
-          duplicateProfile(node.id, duplicateName, configOverride);
+          const siblingNames = new Set(
+            currentNodes.filter((candidate) => candidate.parentId === source.parentId).map((candidate) => candidate.name),
+          );
+          let duplicateName = t("{name} 副本", { name: source.name });
+          let index = 2;
+          while (siblingNames.has(duplicateName)) {
+            duplicateName = t("{name} 副本 {index}", { name: source.name, index });
+            index += 1;
+          }
+          duplicateProfile(source.id, duplicateName);
         } catch (error) {
-          logger.error("FE/session/duplicate-profile", "Failed to duplicate remote session credentials", { error });
-          toast.error(t("无法复制会话凭据，请先解锁凭据保险库。"));
+          logger.error("FE/session/duplicate-profile", "Failed to duplicate session", { error });
+          toast.error(t("无法复制会话。"));
         }
       })();
     } else if (type === 'new-connection') { setEditNode(null); openDialog('newConnection', node); }
@@ -725,20 +954,18 @@ export function SessionModule() {
               pointerYRef.current = "clientY" in activatorEvent
                 ? (activatorEvent as PointerEvent).clientY
                 : null;
-              updateDragState(e.active.id as string, null, null);
+              updateDragState(e.active, null, null);
             }}
             onDragMove={handleDragMove}
             onDragOver={handleDragMove}
             onDragEnd={(e) => {
-              const { active, over } = e;
-              if (over && active.id !== over.id) {
-                const overNode = nodes.find((node) => node.id === over.id);
-                const activeRect = active.rect.current.translated ?? active.rect.current.initial;
-                const dropPos = overNode
-                  ? getDropPosition(overNode, pointerYRef.current, activeRect, over.rect)
-                  : null;
-                if (dropPos) {
-                  moveNode(active.id as string, over.id as string, dropPos);
+              const drop = getDragDestination(e);
+              if (drop) {
+                const { source, destination, overId, position } = drop;
+                if (source && destination && position !== 'inside') {
+                  moveCachedSshTmuxSession(source.target, source.name, destination.name, position);
+                } else if (!source && !destination) {
+                  moveNode(e.active.id as string, overId, position);
                 }
               }
               updateDragState(null, null, null);
@@ -752,6 +979,10 @@ export function SessionModule() {
                   node={fn}
                   depth={fn.depth}
                   onAction={handleAction}
+                  onConnectTmux={connectTmuxSession}
+                  onDeleteTmux={(node, name) => openTmuxDialog(node, { type: "delete", name })}
+                  tmuxBusy={tmuxBusyNodeId !== null}
+                  tmuxLoading={tmuxBusyNodeId === fn.id}
                   onSelect={handleSelectNode}
                   overId={dragState.overId}
                   dropPos={dragState.dropPos}
@@ -762,7 +993,11 @@ export function SessionModule() {
             </div>
 
             <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
-              {activeDragNode ? (
+              {dragState.tmuxName ? (
+                <div className={cn("session-row flex items-center gap-2 rounded-md px-2 py-1 text-sm leading-5", sessionDragOverlayClass)}>
+                  <TmuxSessionLabel name={dragState.tmuxName} />
+                </div>
+              ) : activeDragNode ? (
                 <NodeRowContent isOverlay node={activeDragNode} depth={0} />
               ) : null}
             </DragOverlay>
@@ -771,14 +1006,24 @@ export function SessionModule() {
         <ScrollEdgeHints viewport={scrollViewport} />
       </div>
 
+      {tmuxDialog && (
+        <SshTmuxSessionDialog
+          request={tmuxDialog.request}
+          target={tmuxDialog.target}
+          onClose={() => setTmuxDialog(null)}
+          onConfirm={(action) => {
+            setTmuxDialog(null);
+            void runTmuxAction(tmuxDialog.nodeId, tmuxDialog.config, action);
+          }}
+        />
+      )}
+
       {/* 快速连接弹窗 */}
       <QuickConnectDialog
         open={dialog.isOpen('quickConnect')}
         onOpenChange={() => { setInitialQuickConnectType(null); dialog.close(); }}
         initialType={initialQuickConnectType as any ?? undefined}
-        onConnect={(sessionData) => {
-          launchWorkspaceWithSession(sessionData as any);
-        }}
+        onConnect={launchWorkspaceWithSession}
       />
 
       {/* 新建连接统一弹窗 */}

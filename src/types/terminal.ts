@@ -85,7 +85,7 @@ export interface ConnectionStateEvent {
   retryPending?: boolean;
   retryAt?: number;
   reason?: string;
-  disconnectCause?: 'tmux-ended';
+  disconnectCause?: 'tmux-ended' | 'authentication-cancelled';
   technicalDetails?: string;
 }
 
@@ -106,6 +106,7 @@ export interface ISessionConnector {
   setBackgroundMode?(enabled: boolean): void;
   setTmuxPersistenceEnabled?(enabled: boolean): void;
   setTmuxSessionName?(name: string): void;
+  getTmuxTargetKey?(): string;
   checkTmuxCapability?(): Promise<SshTmuxCapability>;
   isTmuxPersistenceActive?(): boolean;
   exitTmuxCopyMode?(): Promise<void>;

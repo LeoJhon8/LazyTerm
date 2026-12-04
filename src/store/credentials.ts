@@ -11,6 +11,7 @@ import {
   createVaultDocument,
   deriveMasterVaultKey,
   getDefaultVaultKey,
+  isSessionCredential,
   parseLegacyCredentials,
   parseVaultDocument,
   serializeVaultDocument,
@@ -28,6 +29,11 @@ interface CredentialsState {
   initialize: () => Promise<void>;
   unlock: (password: string) => Promise<void>;
   addCredential: (input: CredentialInput) => Promise<string>;
+  saveSessionCredential: (
+    input: CredentialInput,
+    currentId?: string,
+    canReplace?: (id: string) => boolean,
+  ) => Promise<string>;
   updateCredential: (id: string, updates: Partial<CredentialInput>) => Promise<void>;
   removeCredential: (id: string) => Promise<void>;
   getCredential: (id?: string) => Credential | undefined;
@@ -40,6 +46,13 @@ interface CredentialsState {
 
 let activeKey: CryptoKey | null = null;
 let initializePromise: Promise<void> | null = null;
+let pendingVaultOperation = Promise.resolve();
+
+function queueVaultOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const result = pendingVaultOperation.then(operation);
+  pendingVaultOperation = result.then(() => undefined, () => undefined);
+  return result;
+}
 
 function createCredentialId() {
   return `cred_${Math.random().toString(36).slice(2, 10)}`;
@@ -56,6 +69,17 @@ function cleanInput(input: CredentialInput): CredentialInput {
     privateKey: input.privateKey || undefined,
     privateKeyPassphrase: input.privateKeyPassphrase || undefined,
     note: input.note?.trim() || undefined,
+  };
+}
+
+function createCredential(input: CredentialInput, existing?: Credential): Credential {
+  const now = Date.now();
+  return {
+    ...cleanInput(input),
+    scope: input.scope ?? "shared",
+    id: existing?.id ?? createCredentialId(),
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
   };
 }
 
@@ -82,7 +106,7 @@ export const useCredentialsStore = create<CredentialsState>((set, get) => ({
 
   initialize: async () => {
     if (initializePromise) return initializePromise;
-    initializePromise = (async () => {
+    initializePromise = queueVaultOperation(async () => {
       try {
         const raw = appStorage.getItem(CREDENTIAL_VAULT_STORAGE_KEY);
         const document = parseVaultDocument(raw);
@@ -118,13 +142,13 @@ export const useCredentialsStore = create<CredentialsState>((set, get) => ({
         logger.error("FE/store/credentials", "初始化凭据保险库失败", { error });
         set({ status: "error", error: message });
       }
-    })().finally(() => {
+    }).finally(() => {
       initializePromise = null;
     });
     return initializePromise;
   },
 
-  unlock: async (password) => {
+  unlock: (password) => queueVaultOperation(async () => {
     const document = get().vault;
     if (!document) throw new Error("凭据保险库尚未初始化");
     try {
@@ -134,21 +158,43 @@ export const useCredentialsStore = create<CredentialsState>((set, get) => ({
     } catch {
       throw new Error("主密码不正确，无法解锁凭据");
     }
-  },
+  }),
 
-  addCredential: async (input) => {
+  addCredential: (input) => queueVaultOperation(async () => {
     const state = get();
     if (!activeKey || state.status !== "unlocked" || !state.vault) throw new Error("凭据保险库尚未解锁");
-    const now = Date.now();
-    const id = createCredentialId();
-    const credential: Credential = { id, ...cleanInput(input), createdAt: now, updatedAt: now };
+    const credential = createCredential(input);
     const credentials = [...state.credentials, credential];
     const vault = await saveCredentials(state.vault.mode, credentials, activeKey, state.vault.kdf);
     set({ credentials, vault });
-    return id;
-  },
+    return credential.id;
+  }),
 
-  updateCredential: async (id, updates) => {
+  saveSessionCredential: (input, currentId, canReplace) => queueVaultOperation(async () => {
+    const state = get();
+    if (!activeKey || state.status !== "unlocked" || !state.vault) throw new Error("凭据保险库尚未解锁");
+    const sessionInput: CredentialInput = { ...input, scope: "session" };
+    const existing = state.getCredential(currentId);
+    if (existing && isSessionCredential(existing) && canReplace?.(existing.id)) {
+      const updated = createCredential(sessionInput, existing);
+      const credentials = state.credentials.map((credential) => credential.id === existing.id ? updated : credential);
+      const vault = await createVaultDocument(state.vault.mode, activeKey, credentials, state.vault.kdf);
+      // A copy or a workspace may start using this ID while encryption is running.
+      if (canReplace(existing.id)) {
+        persistDocument(vault);
+        set({ credentials, vault });
+        return existing.id;
+      }
+    }
+
+    const credential = createCredential(sessionInput);
+    const credentials = [...state.credentials, credential];
+    const vault = await saveCredentials(state.vault.mode, credentials, activeKey, state.vault.kdf);
+    set({ credentials, vault });
+    return credential.id;
+  }),
+
+  updateCredential: (id, updates) => queueVaultOperation(async () => {
     const state = get();
     if (!activeKey || state.status !== "unlocked" || !state.vault) throw new Error("凭据保险库尚未解锁");
     const credentials = state.credentials.map((credential) => {
@@ -158,22 +204,22 @@ export const useCredentialsStore = create<CredentialsState>((set, get) => ({
     });
     const vault = await saveCredentials(state.vault.mode, credentials, activeKey, state.vault.kdf);
     set({ credentials, vault });
-  },
+  }),
 
-  removeCredential: async (id) => {
+  removeCredential: (id) => queueVaultOperation(async () => {
     const state = get();
     if (!activeKey || state.status !== "unlocked" || !state.vault) throw new Error("凭据保险库尚未解锁");
     const credentials = state.credentials.filter((credential) => credential.id !== id);
     const vault = await saveCredentials(state.vault.mode, credentials, activeKey, state.vault.kdf);
     set({ credentials, vault });
-  },
+  }),
 
   getCredential: (id) => {
     if (!id) return undefined;
     return get().credentials.find((credential) => credential.id === id);
   },
 
-  enableMasterPassword: async (password) => {
+  enableMasterPassword: (password) => queueVaultOperation(async () => {
     if (!password) throw new Error("主密码不能为空");
     const state = get();
     if (state.status !== "unlocked") throw new Error("凭据保险库尚未解锁");
@@ -181,9 +227,9 @@ export const useCredentialsStore = create<CredentialsState>((set, get) => ({
     const vault = await saveCredentials("master", state.credentials, key, kdf);
     activeKey = key;
     set({ vault, error: null });
-  },
+  }),
 
-  changeMasterPassword: async (password) => {
+  changeMasterPassword: (password) => queueVaultOperation(async () => {
     if (!password) throw new Error("新主密码不能为空");
     const state = get();
     if (state.status !== "unlocked" || state.vault?.mode !== "master") throw new Error("主密码保险库尚未解锁");
@@ -191,25 +237,25 @@ export const useCredentialsStore = create<CredentialsState>((set, get) => ({
     const vault = await saveCredentials("master", state.credentials, key, kdf);
     activeKey = key;
     set({ vault, error: null });
-  },
+  }),
 
-  disableMasterPassword: async () => {
+  disableMasterPassword: () => queueVaultOperation(async () => {
     const state = get();
     if (state.status !== "unlocked") throw new Error("凭据保险库尚未解锁");
     const key = await getDefaultVaultKey();
     const vault = await saveCredentials("default", state.credentials, key);
     activeKey = key;
     set({ vault, error: null });
-  },
+  }),
 
-  clearVault: async () => {
+  clearVault: () => queueVaultOperation(async () => {
     const key = await getDefaultVaultKey();
     const vault = await saveCredentials("default", [], key);
     activeKey = key;
     set({ credentials: [], vault, status: "unlocked", error: null });
-  },
+  }),
 
-  importVault: async (document) => {
+  importVault: (document) => queueVaultOperation(async () => {
     persistDocument(document);
     activeKey = null;
     if (document.mode === "master") {
@@ -224,40 +270,17 @@ export const useCredentialsStore = create<CredentialsState>((set, get) => ({
     const unlocked = await unlockVaultDocument(document);
     activeKey = unlocked.key;
     set({ vault: document, credentials: unlocked.credentials, status: "unlocked", error: null });
-  },
+  }),
 }));
 
 export function exportCredentialVault(): CredentialVaultDocument | null {
   return useCredentialsStore.getState().vault;
 }
 
-export async function duplicateConnectionCredential(id: string, name: string): Promise<string> {
-  const store = useCredentialsStore.getState();
-  if (store.status !== "unlocked") {
-    throw new Error("凭据保险库尚未解锁");
-  }
-
-  const credential = store.getCredential(id);
-  if (!credential) {
-    throw new Error("找不到会话凭据");
-  }
-
-  return store.addCredential({
-    name,
-    type: credential.type,
-    username: credential.username,
-    password: credential.password,
-    apiKey: credential.apiKey,
-    privateKeyPath: credential.privateKeyPath,
-    privateKey: credential.privateKey,
-    privateKeyPassphrase: credential.privateKeyPassphrase,
-    note: credential.note,
-  });
-}
-
 export async function secureConnectionConfig(
   type: "ssh" | "rdp" | "vnc",
   config: TerminalSSHConfig | TerminalRDPConfig | TerminalVNCConfig,
+  canReplaceSessionCredential?: (id: string) => boolean,
 ): Promise<TerminalSSHConfig | TerminalRDPConfig | TerminalVNCConfig> {
   const store = useCredentialsStore.getState();
   const existingId = config.credentialId;
@@ -275,11 +298,8 @@ export async function secureConnectionConfig(
       privateKeyPath: sshConfig.privateKeyPath,
       privateKey: sshConfig.privateKey,
       privateKeyPassphrase: sshConfig.privateKeyPassphrase,
-      note: "由会话配置自动创建",
     };
-    const credentialId = existingId && store.getCredential(existingId)
-      ? (await store.updateCredential(existingId, input), existingId)
-      : await store.addCredential(input);
+    const credentialId = await store.saveSessionCredential(input, existingId, canReplaceSessionCredential);
     return {
       ...sshConfig,
       credentialId,
@@ -296,11 +316,8 @@ export async function secureConnectionConfig(
     type: "password",
     username: type === "rdp" ? (config as TerminalRDPConfig).username : undefined,
     password,
-    note: "由会话配置自动创建",
   };
-  const credentialId = existingId && store.getCredential(existingId)
-    ? (await store.updateCredential(existingId, input), existingId)
-    : await store.addCredential(input);
+  const credentialId = await store.saveSessionCredential(input, existingId, canReplaceSessionCredential);
   return { ...config, credentialId, password: undefined };
 }
 

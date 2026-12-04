@@ -17,6 +17,7 @@ import { CustomTitleBar } from "@/components/layout/CustomTitleBar";
 import { ImmersiveHoverBar } from "@/components/layout/ImmersiveHoverBar";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { CredentialVaultUnlockDialog } from "@/components/dialogs/CredentialVaultUnlockDialog";
+import { SshPasswordPromptDialog } from "@/components/dialogs/SshPasswordPromptDialog";
 import { SessionEntryDialogs } from "@/components/layout/SessionEntryDialogs";
 import { useCredentialsStore } from "@/store/credentials";
 import { migrateProfileCredentials } from "@/services/credentialProfileMigration";
@@ -35,6 +36,7 @@ import { windowResizeCoordinator } from "@/services/windowResizeCoordinator";
 import { MobileAppShell } from "@/components/layout/MobileAppShell";
 import { installAndroidBackDispatcher } from "@/lib/android-back";
 import { IS_ANDROID } from "@/lib/platform";
+import { managePinnedTabs } from "@/lib/pinned-tabs";
 
 const CUSTOM_PALETTE_VARIABLES = [
   "--background",
@@ -252,6 +254,8 @@ function App() {
   useEffect(() => {
     void initializeCredentialVault();
   }, [initializeCredentialVault]);
+
+  useEffect(() => managePinnedTabs(), []);
 
   useEffect(() => {
     if (credentialVaultStatus === "unlocked") {
@@ -503,6 +507,7 @@ function App() {
         <SettingsDialog />
         <CredentialVaultUnlockDialog />
         <SessionEntryDialogs />
+        <SshPasswordPromptDialog />
 
         {/* 全局 Toast 通知 */}
         <ToastContainer />

@@ -20,6 +20,7 @@ import { ContextMenuItem, ContextMenuLabel } from "@/components/ui/context-menu"
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
 import { IS_SSH_BACKGROUND_MODE_SUPPORTED } from "@/lib/platform";
+import { isValidTmuxSessionName, TMUX_SESSION_NAME_MAX_LENGTH } from "@/lib/ssh-tmux";
 import { cn } from "@/lib/utils";
 import { useTabsStore, type TerminalSession } from "@/store/tabs";
 import { useSettingsStore } from "@/store/settings";
@@ -35,8 +36,6 @@ import { getErrorMessage } from "@/lib/errorUtils";
 import type { SshTmuxSessionInfo } from "@/types/terminal";
 
 const NEW_TMUX_SESSION = null;
-const TMUX_SESSION_NAME_MAX_LENGTH = 128;
-const TMUX_SESSION_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 type TmuxCheckState =
   | { status: "idle" | "checking" }
@@ -260,11 +259,7 @@ export function SshBackgroundModeDialog({
     if (useTmux) {
       if (tmuxChoice === NEW_TMUX_SESSION) {
         const normalizedName = newTmuxSessionName.trim();
-        if (
-          !normalizedName
-          || normalizedName.length > TMUX_SESSION_NAME_MAX_LENGTH
-          || !TMUX_SESSION_NAME_PATTERN.test(normalizedName)
-        ) {
+        if (!isValidTmuxSessionName(normalizedName)) {
           setSelectionError(t("请输入 tmux 会话名称，仅支持英文字母、数字、连字符和下划线（最多 {count} 个字符）。", {
             count: TMUX_SESSION_NAME_MAX_LENGTH,
           }));
@@ -292,6 +287,7 @@ export function SshBackgroundModeDialog({
       sshBackgroundModeEnabled: true,
       sshTmuxPersistenceEnabled: tmuxActive || useTmux,
       sshTmuxSessionName: tmuxSessionName,
+      ...(useTmux ? { sshTmuxAttachOnly: false } : {}),
     });
     onOpenChange(false);
 

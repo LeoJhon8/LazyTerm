@@ -371,8 +371,13 @@ async fn authenticate_with_password(
     }
 }
 
+fn ssh_ready_timeout(config: &SshConnectConfig) -> Duration {
+    Duration::from_millis(config.ready_timeout.unwrap_or(30_000).clamp(1_000, 120_000))
+}
+
 /// 执行完整的 SSH 认证（多策略）
 ///
+/// 用户明确选择无密码连接时，使用 SSH 的 none 认证方式。
 /// 认证策略优先级：
 /// 1. 如果提供了私钥路径，先尝试私钥认证
 /// 2. 如果私钥认证失败或没有私钥，尝试 keyboard-interactive（支持多轮交互）
@@ -386,6 +391,19 @@ pub async fn authenticate_ssh(
     use crate::logging;
 
     let username = &config.username;
+    if config.authenticate_without_password {
+        let timeout = ssh_ready_timeout(config);
+        let result = tokio::time::timeout(timeout, handle.authenticate_none(username.as_str()))
+            .await
+            .map_err(|_| format!("SSH 连接超时（等待无密码认证，{} ms）", timeout.as_millis()))?
+            .map_err(|error| format!("SSH 无密码认证出错：{error}"))?;
+        return if result.success() {
+            Ok(())
+        } else {
+            Err("SSH 认证失败：服务器不允许无密码登录".to_string())
+        };
+    }
+
     let mut authenticated = false;
     let mut attempted_key = false;
     let mut attempted_pwd = false;
@@ -593,8 +611,7 @@ pub async fn connect_and_authenticate_with_known_hosts(
     );
     let host_key_error = client_handler.host_key_error.clone();
 
-    let ready_timeout =
-        Duration::from_millis(config.ready_timeout.unwrap_or(30_000).clamp(1_000, 120_000));
+    let ready_timeout = ssh_ready_timeout(config);
     let connect_result = tokio::time::timeout(
         ready_timeout,
         client::connect(

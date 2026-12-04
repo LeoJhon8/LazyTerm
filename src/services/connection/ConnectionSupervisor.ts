@@ -146,7 +146,7 @@ export class ConnectionSupervisor {
     }
 
     let event = normalizeConnectionStateEvent(sourceEvent);
-    if (event.phase === "disconnected" && event.disconnectCause === "tmux-ended") {
+    if (event.phase === "disconnected" && event.disconnectCause) {
       this.clearRetryTimer(entry);
       this.clearStableTimer(entry);
       entry.retryQueued = false;

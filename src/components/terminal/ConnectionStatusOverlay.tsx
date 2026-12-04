@@ -27,14 +27,17 @@ export function ConnectionStatusOverlay({
   zIndexClass = "z-30",
 }: ConnectionStatusOverlayProps) {
   const { t } = useI18n();
-  if (status.phase === "disconnected" && status.disconnectCause === "tmux-ended") {
+  if (status.phase === "disconnected" && status.disconnectCause) {
+    const tmuxEnded = status.disconnectCause === "tmux-ended";
     return (
       <div className={`absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 border-t border-border bg-background px-4 py-3 ${zIndexClass}`}>
         <div role="status" className="min-w-0 text-sm">
-          <div className="font-medium">{t("远端后台会话已结束")}</div>
-          <div className="mt-1 text-xs text-muted-foreground">
-            {t("后台模式已关闭。重新连接将打开普通 SSH 会话。")}
-          </div>
+          <div className="font-medium">{tmuxEnded ? t("远端后台会话已结束") : t("已取消 SSH 连接")}</div>
+          {tmuxEnded && (
+            <div className="mt-1 text-xs text-muted-foreground">
+              {t("后台模式已关闭。重新连接将打开普通 SSH 会话。")}
+            </div>
+          )}
         </div>
         {onReconnect && (
           <Button size="sm" variant="outline" onClick={onReconnect}>

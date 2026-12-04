@@ -10,6 +10,11 @@ export interface WorkspaceTemplateSession {
   cwd?: string;
   host?: string;
   config?: SessionConfig;
+  sshBackgroundModeEnabled?: boolean;
+  sshTmux?: {
+    sessionName: string;
+    attachOnly?: boolean;
+  };
 }
 
 export type WorkspaceTemplatePaneNode =

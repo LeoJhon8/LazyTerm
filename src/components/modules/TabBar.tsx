@@ -1,5 +1,5 @@
 import { HoverTooltip } from "@/components/ui/tooltip";
-import { useTabsStore, type TerminalSession } from "@/store/tabs";
+import { useTabsStore, type TabWorkspace, type TerminalSession } from "@/store/tabs";
 import { usePanesStore } from "@/store/panes";
 import { useTmuxTabTags } from "@/hooks/useTmuxTabTags";
 import { logger } from "@/lib/logger";
@@ -30,7 +30,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { X, Plus, Columns, Pencil, XCircle, ArrowLeftToLine, ArrowRightToLine, Copy, Server, Terminal, AppWindow, ScreenShare, Usb, LayoutTemplate, Radio, Upload, Download } from "lucide-react";
+import { X, Plus, Columns, Pencil, Pin, PinOff, XCircle, ArrowLeftToLine, ArrowRightToLine, Copy, Server, Terminal, AppWindow, ScreenShare, Usb, LayoutTemplate, Radio, Upload, Download } from "lucide-react";
 import { useSettingsStore } from "@/store/settings";
 import { getAllLeaves } from "@/lib/pane-utils";
 import { useEffect, useRef, useState, useCallback, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
@@ -41,6 +41,7 @@ import {
   closestCenter,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
   DragOverlay,
@@ -80,6 +81,7 @@ import { emitQuickConnect } from "@/lib/quick-connect-event";
 import { SftpUploadDialog } from "@/components/dialogs/SftpUploadDialog";
 import { SftpDownloadDialog } from "@/components/dialogs/SftpDownloadDialog";
 import type { SessionNode } from "@/store/ssh-profiles";
+import { togglePinnedTab } from "@/lib/pinned-tabs";
 
 interface CloseConfirmationState {
   open: boolean;
@@ -151,6 +153,7 @@ function SortableTab({
   title,
   displayTitle,
   active,
+  pinned,
   canCloseLeft,
   canCloseRight,
   canDuplicate,
@@ -181,6 +184,7 @@ function SortableTab({
   title: string;
   displayTitle: string;
   active: boolean;
+  pinned?: boolean;
   canCloseLeft: boolean;
   canCloseRight: boolean;
   canDuplicate: boolean;
@@ -268,7 +272,7 @@ function SortableTab({
         ? t("后台模式已开启")
         : null;
   const tmuxSessionStatus = tmuxSessionName ? `tmux: ${tmuxSessionName}` : null;
-  const tabTooltip = [title, backgroundStatus, tmuxSessionStatus, ...tmuxTagLines].filter(Boolean).join("\n");
+  const tabTooltip = [title, pinned && t("已固定"), backgroundStatus, tmuxSessionStatus, ...tmuxTagLines].filter(Boolean).join("\n");
 
   return (
     <div
@@ -316,6 +320,7 @@ function SortableTab({
                   )} />
                 )}
                 <span className="min-w-0 flex-1 truncate">{displayTitle}</span>
+                {pinned && <Pin className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />}
                 {backgroundModeEnabled && (
                   <Radio
                     className="h-3 w-3 shrink-0 text-emerald-500"
@@ -375,6 +380,10 @@ function SortableTab({
             <Pencil className="mr-2 h-3.5 w-3.5" />
             {t("重命名标签页")}
           </ContextMenuItem>
+          <ContextMenuItem className="py-1 text-xs" onSelect={() => void togglePinnedTab(id)}>
+            {pinned ? <PinOff className="mr-2 h-3.5 w-3.5" /> : <Pin className="mr-2 h-3.5 w-3.5" />}
+            {pinned ? t("取消固定标签页") : t("固定标签页")}
+          </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem className="py-1 text-xs" onClick={() => onCloseOthers(id)}>
             <XCircle className="mr-2 h-3.5 w-3.5" />
@@ -393,6 +402,13 @@ function SortableTab({
     </div>
   );
 }
+
+const tabCollisionDetection: CollisionDetection = (args) => {
+  const tabs = useTabsStore.getState().tabs;
+  const pinned = Boolean(tabs.find((tab) => tab.id === args.active.id)?.pinned);
+  const groupIds = new Set(tabs.filter((tab) => Boolean(tab.pinned) === pinned).map((tab) => tab.id));
+  return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter(({ id }) => groupIds.has(String(id))) });
+};
 
 export function TabBar({ onTabActivate }: TabBarProps = {}) {
   const { locale, t } = useI18n();
@@ -437,7 +453,11 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
   const [isTabsOverflowing, setIsTabsOverflowing] = useState(false);
   const pendingCloseActionRef = useRef<(() => void) | null>(null);
   const renameInputRef = useRef<HTMLInputElement | null>(null);
+  const pinnedTabsContainerRef = useRef<HTMLDivElement | null>(null);
   const tabsContainerRef = useRef<HTMLDivElement | null>(null);
+  const pinnedTabs = tabs.filter((tab) => tab.pinned);
+  const unpinnedTabs = tabs.filter((tab) => !tab.pinned);
+  const isActiveTabPinned = pinnedTabs.some((tab) => tab.id === activeTabId);
 
   useEffect(() => {
     if (IS_ANDROID) return;
@@ -445,8 +465,6 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
       .then(setShells)
       .catch((err) => logger.error("FE/tab-bar", "Failed to get shells", {err}));
   }, []);
-
-  // 启动时不自动创建默认 Tab，由用户手动新建或从会话列表连接
 
   useEffect(() => {
     if (!renameState.open) {
@@ -498,15 +516,10 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      const container = tabsContainerRef.current;
-      if (!container || !activeTabId || tabDragState.isDragging) {
-        return;
-      }
-
-      const activeTab = container.querySelector<HTMLElement>('[aria-current="page"]');
-      if (!activeTab) {
-        return;
-      }
+      if (!activeTabId || tabDragState.isDragging) return;
+      const container = isActiveTabPinned ? pinnedTabsContainerRef.current : tabsContainerRef.current;
+      const activeTab = container?.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!container || !activeTab) return;
 
       // 只滚动标签栏，保留终端焦点和其他容器的滚动位置。
       const containerRect = container.getBoundingClientRect();
@@ -521,7 +534,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [activeTabId, isTabsOverflowing]);
+  }, [activeTabId, isActiveTabPinned, isTabsOverflowing]);
 
   useEffect(() => {
     let pointerUpFallbackTimer: number | null = null;
@@ -952,8 +965,8 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
 
 
   const handleTabsWheel = (event: WheelEvent<HTMLDivElement>) => {
-    const container = tabsContainerRef.current;
-    if (!container || container.scrollWidth <= container.clientWidth) {
+    const container = event.currentTarget;
+    if (container.scrollWidth <= container.clientWidth) {
       return;
     }
 
@@ -994,92 +1007,102 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
     return [tab.id, { title, displayTitle }];
   }));
 
+  const renderTab = (tab: TabWorkspace) => {
+    const ws = workspaces[tab.id];
+    const leaves = ws?.rootNode ? getAllLeaves(ws.rootNode) : [];
+    const isSplit = leaves.length > 1;
+    const canDuplicate = leaves.length === 1 && !!leaves[0]?.sessionId;
+    const singleSession = !isSplit && leaves[0]?.sessionId
+      ? sessions.find((session) => session.id === leaves[0].sessionId)
+      : undefined;
+    const tabSessions = leaves
+      .map((leaf) => sessions.find((session) => session.id === leaf.sessionId))
+      .filter((session): session is TerminalSession => Boolean(session));
+    const backgroundModeEnabled = tabSessions.some((session) =>
+      session.type === "ssh" && session.sshBackgroundModeEnabled === true
+    );
+    const tmuxPersistenceEnabled = tabSessions.some((session) =>
+      session.type === "ssh" && session.sshTmuxPersistenceEnabled === true
+    );
+    const tmuxPersistenceActive = tabSessions.some((session) =>
+      session.type === "ssh" && session.sshTmuxPersistenceActive === true
+    );
+    const tmuxSessionName = tabSessions.find((session) =>
+      session.type === "ssh"
+      && (session.sshTmuxPersistenceActive === true || session.sshTmuxPersistenceEnabled === true)
+    )?.sshTmuxSessionName;
+    const connectionPhase = tabSessions.find((session) => session.connectionStatus.phase === "failed")?.connectionStatus.phase
+      ?? tabSessions.find((session) => session.connectionStatus.phase === "disconnected")?.connectionStatus.phase
+      ?? tabSessions.find((session) => ["connecting", "authenticating", "reconnecting"].includes(session.connectionStatus.phase))?.connectionStatus.phase
+      ?? tabSessions[0]?.connectionStatus.phase;
+
+    const { title, displayTitle } = tabTitles.get(tab.id)!;
+
+    return (
+      <SortableTab
+        key={tab.id}
+        id={tab.id}
+        title={title}
+        displayTitle={displayTitle}
+        isSplit={isSplit}
+        active={activeTabId === tab.id}
+        pinned={tab.pinned}
+        canCloseLeft={tabs[0]?.id !== tab.id}
+        canCloseRight={tabs[tabs.length - 1]?.id !== tab.id}
+        canDuplicate={canDuplicate}
+        sessionType={singleSession?.type}
+        sessionId={singleSession?.id}
+        backgroundModeEnabled={backgroundModeEnabled}
+        tmuxPersistenceEnabled={tmuxPersistenceEnabled}
+        tmuxPersistenceActive={tmuxPersistenceActive}
+        tmuxSessionName={tmuxSessionName}
+        tabSessions={tabSessions}
+        connectionPhase={connectionPhase}
+        onSwitch={handleTabSwitch}
+        onClose={handleCloseTab}
+        onDuplicate={handleDuplicateSession}
+        onSaveAsTemplate={handleOpenWorkspaceTemplates}
+        onRename={handleRenameOpen}
+        onCloseOthers={handleCloseOthers}
+        onCloseLeft={handleCloseLeft}
+        onCloseRight={handleCloseRight}
+        onSftpUpload={(sessionId) => openSftpDialog("upload", sessionId)}
+        onSftpDownload={(sessionId) => openSftpDialog("download", sessionId)}
+        onRequestSshBackgroundEnable={setSshBackgroundSessionId}
+        onRequestSshEndTmux={setSshEndTmuxSessionId}
+        onRequestSshTmuxTags={setSshTmuxTagsSessionId}
+      />
+    );
+  };
+
   return (
     <div className="tabbar-surface">
-      <div className="min-w-0 flex-1 overflow-hidden">
+      <div className="flex min-w-0 flex-1 overflow-hidden">
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCenter}
+          collisionDetection={tabCollisionDetection}
           onDragStart={handleDragStart}
           onDragEnd={handleDragEnd}
           onDragCancel={handleDragCancel}
         >
-          <SortableContext
-            items={tabs.map((tab) => tab.id)}
-            strategy={horizontalListSortingStrategy}
-          >
+          {pinnedTabs.length > 0 && (
+            <SortableContext items={pinnedTabs.map((tab) => tab.id)} strategy={horizontalListSortingStrategy}>
+              <div
+                ref={pinnedTabsContainerRef}
+                className={cn("tabbar-scroll no-scrollbar flex-none!", unpinnedTabs.length ? "max-w-1/2" : "max-w-[calc(100%_-_3.75rem)]")}
+                onWheel={handleTabsWheel}
+              >
+                {pinnedTabs.map(renderTab)}
+              </div>
+            </SortableContext>
+          )}
+          <SortableContext items={unpinnedTabs.map((tab) => tab.id)} strategy={horizontalListSortingStrategy}>
             <div
               ref={tabsContainerRef}
               className="tabbar-scroll no-scrollbar"
               onWheel={handleTabsWheel}
             >
-              {tabs.map((tab) => {
-                const ws = workspaces[tab.id];
-                const leaves = ws?.rootNode ? getAllLeaves(ws.rootNode) : [];
-                const isSplit = leaves.length > 1;
-                const canDuplicate = leaves.length === 1 && !!leaves[0]?.sessionId;
-                const singleSession = !isSplit && leaves[0]?.sessionId
-                  ? sessions.find((session) => session.id === leaves[0].sessionId)
-                  : undefined;
-                const tabSessions = leaves
-                  .map((leaf) => sessions.find((session) => session.id === leaf.sessionId))
-                  .filter((session): session is TerminalSession => Boolean(session));
-                const backgroundModeEnabled = tabSessions.some((session) =>
-                  session.type === "ssh" && session.sshBackgroundModeEnabled === true
-                );
-                const tmuxPersistenceEnabled = tabSessions.some((session) =>
-                  session.type === "ssh" && session.sshTmuxPersistenceEnabled === true
-                );
-                const tmuxPersistenceActive = tabSessions.some((session) =>
-                  session.type === "ssh" && session.sshTmuxPersistenceActive === true
-                );
-                const tmuxSessionName = tabSessions.find((session) =>
-                  session.type === "ssh"
-                  && (session.sshTmuxPersistenceActive === true || session.sshTmuxPersistenceEnabled === true)
-                )?.sshTmuxSessionName;
-                const connectionPhase = tabSessions.find((session) => session.connectionStatus.phase === "failed")?.connectionStatus.phase
-                  ?? tabSessions.find((session) => session.connectionStatus.phase === "disconnected")?.connectionStatus.phase
-                  ?? tabSessions.find((session) => ["connecting", "authenticating", "reconnecting"].includes(session.connectionStatus.phase))?.connectionStatus.phase
-                  ?? tabSessions[0]?.connectionStatus.phase;
-
-                const { title, displayTitle } = tabTitles.get(tab.id)!;
-
-                return (
-                  <SortableTab
-                    key={tab.id}
-                    id={tab.id}
-                    title={title}
-                    displayTitle={displayTitle}
-                    isSplit={isSplit}
-                    active={activeTabId === tab.id}
-                    canCloseLeft={tabs[0]?.id !== tab.id}
-                    canCloseRight={tabs[tabs.length - 1]?.id !== tab.id}
-                    canDuplicate={canDuplicate}
-                    sessionType={singleSession?.type}
-                    sessionId={singleSession?.id}
-                    backgroundModeEnabled={backgroundModeEnabled}
-                    tmuxPersistenceEnabled={tmuxPersistenceEnabled}
-                    tmuxPersistenceActive={tmuxPersistenceActive}
-                    tmuxSessionName={tmuxSessionName}
-                    tabSessions={tabSessions}
-                    connectionPhase={connectionPhase}
-                    onSwitch={handleTabSwitch}
-                    onClose={handleCloseTab}
-                    onDuplicate={handleDuplicateSession}
-                    onSaveAsTemplate={handleOpenWorkspaceTemplates}
-                    onRename={handleRenameOpen}
-                    onCloseOthers={handleCloseOthers}
-                    onCloseLeft={handleCloseLeft}
-                    onCloseRight={handleCloseRight}
-                    onSftpUpload={(sessionId) => openSftpDialog("upload", sessionId)}
-                    onSftpDownload={(sessionId) => openSftpDialog("download", sessionId)}
-                    onRequestSshBackgroundEnable={setSshBackgroundSessionId}
-                    onRequestSshEndTmux={setSshEndTmuxSessionId}
-                    onRequestSshTmuxTags={setSshTmuxTagsSessionId}
-                  />
-                );
-              })}
-
+              {unpinnedTabs.map(renderTab)}
               {!isTabsOverflowing ? (
                 <div className="tabbar-action tabbar-action-inline relative z-10 shrink-0">
                   {addTabButton}

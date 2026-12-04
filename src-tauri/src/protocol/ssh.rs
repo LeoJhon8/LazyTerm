@@ -20,6 +20,7 @@ use uuid::Uuid;
 const TMUX_CHECK_COMMAND: &str =
     "if command -v tmux >/dev/null 2>&1; then tmux -V 2>/dev/null || printf 'tmux'; exit 0; else exit 127; fi";
 const TMUX_LIST_COMMAND: &str = "tmux list-sessions -F '#{session_name}|#{session_created}|#{session_activity}|#{session_attached}|#{session_windows}' 2>/dev/null || true";
+const TMUX_SESSION_ID_FORMAT: &str = "#{session_name}|#{session_id}";
 const SHELL_PROBE_COMMAND: &str = "printf '\\n__LAZYTERM_SHELL__:%s\\n' \"$SHELL\"";
 const PROBE_OUTPUT_LIMIT: usize = 32 * 1024;
 const BASH_SHELL_INTEGRATION: &str = r#"if [[ $- == *i* && -z ${LAZYTERM_SHELL_INTEGRATION_ACTIVE:-} ]]; then
@@ -529,23 +530,52 @@ fn tmux_session_reservation_key(config: &SshConnectConfig, tmux_session_name: &s
 
 // 调用方先校验名称。通过完整名称解析 ID，兼容不支持 =name 目标语法的 tmux。
 fn tmux_session_id_lookup_command(tmux_session_name: &str) -> String {
+    let filter_command = tmux_session_id_filter_command(tmux_session_name);
+    format!("tmux list-sessions -F '{TMUX_SESSION_ID_FORMAT}' 2>/dev/null | {filter_command}")
+}
+
+fn tmux_session_id_filter_command(tmux_session_name: &str) -> String {
     format!(
-        "tmux list-sessions -F '#{{session_name}}|#{{session_id}}' 2>/dev/null | \
-         while IFS='|' read -r name id; do \
+        "while IFS='|' read -r name id; do \
          if [ \"$name\" = '{tmux_session_name}' ]; then printf '%s' \"$id\"; break; fi; \
          done"
     )
 }
 
-fn tmux_attach_command(tmux_session_name: &str, detach_other_clients: bool) -> String {
+fn ssh_known_hosts_path<R: Runtime>(app: &AppHandle<R>) -> Result<Option<std::path::PathBuf>, String> {
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    return app
+        .path()
+        .app_data_dir()
+        .map(|directory| Some(directory.join("ssh").join("known_hosts")))
+        .map_err(|error| format!("无法确定应用数据目录: {error}"));
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        let _ = app;
+        Ok(None)
+    }
+}
+
+fn tmux_attach_command(
+    tmux_session_name: &str,
+    detach_other_clients: bool,
+    attach_only: bool,
+) -> String {
     let detach_flag = if detach_other_clients { " -d" } else { "" };
     let lookup_command = tmux_session_id_lookup_command(tmux_session_name);
+    let create_command = if attach_only {
+        String::new()
+    } else {
+        format!(
+            "if [ -z \"$tmux_session_id\" ]; then \
+             tmux new-session -d -s {tmux_session_name} || exit $?; \
+             tmux_session_id=$({lookup_command}); \
+             fi; "
+        )
+    };
     format!(
-        "tmux_session_id=$({lookup_command}); \
-         if [ -z \"$tmux_session_id\" ]; then \
-         tmux new-session -d -s {tmux_session_name} || exit $?; \
-         tmux_session_id=$({lookup_command}); \
-         fi; \
+        "tmux_session_id=$({lookup_command}); {create_command}\
          [ -n \"$tmux_session_id\" ] || exit 1; \
          tmux set-option -t \"$tmux_session_id:\" mouse on || exit $?; \
          exec tmux attach-session{detach_flag} -t \"$tmux_session_id\""
@@ -584,6 +614,7 @@ pub async fn create_ssh_session<R: Runtime>(
         ),
     );
 
+    let known_hosts_path = ssh_known_hosts_path(&app)?;
     let requested_tmux_session_name = validated_tmux_session_name(&config)?;
     let tmux_session_key = requested_tmux_session_name
         .as_deref()
@@ -627,17 +658,6 @@ pub async fn create_ssh_session<R: Runtime>(
     let ready_timeout =
         Duration::from_millis(config.ready_timeout.unwrap_or(30_000).clamp(1_000, 120_000));
 
-    #[cfg(any(target_os = "android", target_os = "ios"))]
-    let known_hosts_path = Some(
-        app.path()
-            .app_data_dir()
-            .map_err(|error| format!("无法确定应用数据目录: {error}"))?
-            .join("ssh")
-            .join("known_hosts"),
-    );
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let known_hosts_path = None;
-
     let readiness_result = tokio::time::timeout(ready_timeout, async {
         // 使用 protocol::ssh_auth 中的 connect_and_authenticate 一站式完成连接和认证
         let handle = ssh_auth::connect_and_authenticate_with_known_hosts(&config, known_hosts_path)
@@ -653,13 +673,16 @@ pub async fn create_ssh_session<R: Runtime>(
         let mut tmux_session_restored = false;
         if let Some(tmux_session_name) = tmux_session_name.as_deref() {
             let capability = probe_tmux(&handle).await?;
-            if !capability.available {
-                return Err("远端未安装 tmux，无法创建可恢复 SSH 会话".to_string());
-            }
             let existing_session = capability
                 .sessions
                 .iter()
                 .find(|session| session.name == tmux_session_name);
+            if config.tmux_attach_only && existing_session.is_none() {
+                return Err("SSH_TMUX_SESSION_NOT_FOUND".to_string());
+            }
+            if !capability.available {
+                return Err("远端未安装 tmux，无法创建可恢复 SSH 会话".to_string());
+            }
             if !config.tmux_detach_other_clients
                 && existing_session.is_some_and(|session| session.attached_clients > 0)
             {
@@ -698,7 +721,11 @@ pub async fn create_ssh_session<R: Runtime>(
             channel
                 .exec(
                     true,
-                    tmux_attach_command(tmux_session_name, config.tmux_detach_other_clients),
+                    tmux_attach_command(
+                        tmux_session_name,
+                        config.tmux_detach_other_clients,
+                        config.tmux_attach_only,
+                    ),
                 )
                 .await
                 .map_err(|e| e.to_string())?;
@@ -1116,6 +1143,76 @@ pub async fn check_ssh_tmux_capability(
     Ok(capability)
 }
 
+#[cfg(not(target_os = "ios"))]
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum SshTmuxSessionAction {
+    List,
+    Create { name: String },
+    Delete { name: String },
+}
+
+/// 使用保存的 SSH 配置管理 tmux 会话，无需建立交互式终端。
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub async fn manage_ssh_tmux_sessions<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    config: SshConnectConfig,
+    action: SshTmuxSessionAction,
+) -> Result<Option<SshTmuxCapability>, String> {
+    match &action {
+        SshTmuxSessionAction::Create { name } | SshTmuxSessionAction::Delete { name }
+            if !is_valid_tmux_session_name(name) =>
+        {
+            return Err("tmux 会话名称无效".to_string());
+        }
+        _ => {}
+    }
+
+    let known_hosts_path = ssh_known_hosts_path(&app)?;
+    let ready_timeout =
+        Duration::from_millis(config.ready_timeout.unwrap_or(30_000).clamp(1_000, 120_000));
+    let handle = tokio::time::timeout(
+        ready_timeout,
+        ssh_auth::connect_and_authenticate_with_known_hosts(&config, known_hosts_path),
+    )
+    .await
+    .map_err(|_| format!("SSH 连接准备超时（{} ms）", ready_timeout.as_millis()))??;
+
+    match action {
+        SshTmuxSessionAction::List => return probe_tmux(&handle).await.map(Some),
+        SshTmuxSessionAction::Create { name } => {
+            let (status, output) =
+                execute_probe_command(&handle, &format!("tmux new-session -d -s '{name}'"))
+                    .await?;
+            match status {
+                Some(0) => {}
+                Some(127) => return Err("SSH_TMUX_UNAVAILABLE".to_string()),
+                _ if !output.is_empty() => return Err(output),
+                _ => return Err("SSH_TMUX_CREATE_FAILED".to_string()),
+            }
+        }
+        SshTmuxSessionAction::Delete { name } => {
+            let key = tmux_session_reservation_key(&config, &name);
+            if !state.ssh_tmux_session_keys.lock().await.insert(key.clone()) {
+                return Err("SSH_TMUX_SESSION_IN_USE".to_string());
+            }
+            let result = kill_tmux_session_by_name(&handle, &name).await;
+            state.ssh_tmux_session_keys.lock().await.remove(&key);
+            result?;
+        }
+    }
+
+    match probe_tmux(&handle).await {
+        Ok(capability) => Ok(Some(capability)),
+        Err(error) => {
+            logging::warn("SSH/background", format!("无法刷新 tmux 会话列表: {error}"));
+            Ok(None)
+        }
+    }
+}
+
 /// 退出当前 tmux pane 的浏览模式。用户输入仍由原 PTY 通道发送，避免重复注入。
 #[cfg(not(target_os = "ios"))]
 #[tauri::command]
@@ -1265,22 +1362,8 @@ pub async fn kill_ssh_tmux_session(
         (Arc::clone(&session.handle), tmux_session_name)
     };
 
-    let lookup_command = tmux_session_id_lookup_command(&tmux_session_name);
-    let (exit_status, output) = execute_probe_command(
-        &handle,
-        &format!(
-            "tmux_session_id=$({lookup_command}); \
-             [ -n \"$tmux_session_id\" ] || exit 1; \
-             tmux kill-session -t \"$tmux_session_id\""
-        ),
-    )
-    .await?;
-    if exit_status != Some(0) {
-        return Err(if output.is_empty() {
-            "结束远端 tmux 会话失败".to_string()
-        } else {
-            format!("结束远端 tmux 会话失败: {output}")
-        });
+    if !kill_tmux_session_by_name(&handle, &tmux_session_name).await? {
+        return Err("结束远端 tmux 会话失败".to_string());
     }
 
     logging::info(
@@ -1288,6 +1371,37 @@ pub async fn kill_ssh_tmux_session(
         format!("session {session_id} killed tmux session {tmux_session_name}"),
     );
     Ok(())
+}
+
+#[cfg(not(target_os = "ios"))]
+async fn kill_tmux_session_by_name(
+    handle: &russh::client::Handle<ssh_auth::SshClientHandler>,
+    name: &str,
+) -> Result<bool, String> {
+    let filter_command = tmux_session_id_filter_command(name);
+    let (exit_status, output) = execute_probe_command(
+        handle,
+        &format!(
+            "tmux_sessions=$(LC_ALL=C tmux list-sessions -F '{TMUX_SESSION_ID_FORMAT}' 2>&1) || {{ \
+                 status=$?; \
+                 case \"$tmux_sessions\" in \
+                     'no server running on '*|'error connecting to '*' (No such file or directory)') exit 44 ;; \
+                 esac; \
+                 printf '%s\\n' \"$tmux_sessions\" >&2; exit \"$status\"; \
+             }}; \
+             tmux_session_id=$(printf '%s\\n' \"$tmux_sessions\" | {filter_command}); \
+             [ -n \"$tmux_session_id\" ] || exit 44; \
+             tmux kill-session -t \"$tmux_session_id\""
+        ),
+    )
+    .await?;
+    match exit_status {
+        Some(0) => Ok(true),
+        Some(44) => Ok(false),
+        Some(127) => Err("SSH_TMUX_UNAVAILABLE".to_string()),
+        _ if !output.is_empty() => Err(output),
+        _ => Err("结束远端 tmux 会话失败".to_string()),
+    }
 }
 
 /// 动态启停 SSH 后台保活。

@@ -131,7 +131,11 @@ class DemoTerminalConnector implements ITerminalConnector {
   }
 }
 
-export function createConnector(data: SessionCreationData, _sessionId: string): SessionConnector {
+export function createConnector(
+  data: SessionCreationData,
+  _sessionId: string,
+  _automaticReconnectFrom?: SessionConnector,
+): SessionConnector {
   if (data.type !== 'ssh' && data.type !== 'local') throw new Error('Demo supports SSH and simulated local terminals only.');
   return new DemoTerminalConnector(data);
 }

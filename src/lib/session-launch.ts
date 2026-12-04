@@ -8,6 +8,7 @@ function getReplaceableLocalSession(): { tabId: string; paneId: string; oldSessi
   const panesStore = usePanesStore.getState();
   const currentTabId = tabsStore.activeTabId;
   if (!currentTabId) return null;
+  if (tabsStore.tabs.find((tab) => tab.id === currentTabId)?.pinned) return null;
 
   const workspace = panesStore.getWorkspace(currentTabId);
   if (!workspace.rootNode) return null;

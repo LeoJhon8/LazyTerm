@@ -31,6 +31,7 @@ import { readTextFile } from "@tauri-apps/plugin-fs";
 import { ChevronDown, Eye, EyeOff, KeyRound, Settings } from "lucide-react";
 import { invokeTauri } from "@/services/tauri";
 import { logger } from "@/lib/logger";
+import { isReusableCredential } from "@/lib/credential-vault";
 import { useI18n } from "@/i18n";
 import { useCredentialsStore } from "@/store/credentials";
 import { useSettingsStore } from "@/store/settings";
@@ -82,13 +83,17 @@ export function FormField({
 }
 
 function PasswordInput({
+  id,
   value,
   onChange,
   placeholder,
+  autoFocus,
 }: {
+  id?: string;
   value: string;
   onChange: React.ChangeEventHandler<HTMLInputElement>;
   placeholder?: string;
+  autoFocus?: boolean;
 }) {
   const { t } = useI18n();
   const [visible, setVisible] = useState(false);
@@ -98,11 +103,13 @@ function PasswordInput({
   return (
     <div className="relative">
       <Input
+        id={id}
         type={visible ? "text" : "password"}
         value={value}
         onChange={onChange}
         placeholder={placeholder}
         autoComplete="off"
+        autoFocus={autoFocus}
         className="password-input-native-reveal-hidden pr-10"
       />
       <HoverTooltip content={label}>
@@ -122,33 +129,40 @@ function PasswordInput({
   );
 }
 
-function CredentialDropdownInput({
+export function CredentialDropdownInput({
+  id,
   inputType = "text",
   value,
   selectedCredentialId,
   credentialTypes,
   placeholder,
+  autoFocus,
   onManualChange,
   onCredentialChange,
   trailing,
 }: {
+  id?: string;
   inputType?: "text" | "password";
   value: string;
   selectedCredentialId?: string;
   credentialTypes: CredentialType[];
   placeholder?: string;
+  autoFocus?: boolean;
   onManualChange: (value: string) => void;
   onCredentialChange: (credential: Credential | null) => void;
   trailing?: React.ReactNode;
 }) {
+  const { t } = useI18n();
   const credentials = useCredentialsStore((state) => state.credentials);
   const openSettings = useSettingsDialogStore((state) => state.openSettings);
-  const filteredCredentials = credentials.filter((credential) => credentialTypes.includes(credential.type));
+  const filteredCredentials = credentials.filter(
+    (credential) => isReusableCredential(credential) && credentialTypes.includes(credential.type),
+  );
   const selectedCredential = selectedCredentialId
     ? filteredCredentials.find((credential) => credential.id === selectedCredentialId)
     : undefined;
   const displayPlaceholder = selectedCredential
-    ? `使用凭据：${selectedCredential.name}`
+    ? t("已选凭据 {name}", { name: selectedCredential.name })
     : placeholder;
 
   const handleInputChange: React.ChangeEventHandler<HTMLInputElement> = (event) => {
@@ -159,47 +173,50 @@ function CredentialDropdownInput({
   const input = inputType === "password"
     ? (
       <PasswordInput
+        id={id}
         value={selectedCredential ? "" : value}
         onChange={handleInputChange}
         placeholder={displayPlaceholder}
+        autoFocus={autoFocus}
       />
     )
     : (
       <Input
+        id={id}
         value={selectedCredential ? "" : value}
         onChange={handleInputChange}
         placeholder={displayPlaceholder}
+        autoFocus={autoFocus}
         className="flex-1"
       />
     );
 
   return (
-    <div className="flex items-center gap-2">
-      <div className="min-w-0 flex-1">{input}</div>
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="min-w-32 flex-1">{input}</div>
       {trailing}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <HoverTooltip content="选择凭据">
-            <Button type="button" variant="outline" size="icon" className="h-9 w-9 shrink-0" aria-label="选择凭据">
-              <ChevronDown className="h-4 w-4" />
-            </Button>
-          </HoverTooltip>
+          <Button type="button" variant="outline" className="shrink-0">
+            {t("选择凭据")}
+            <ChevronDown className="h-4 w-4" />
+          </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <DropdownMenuItem onClick={() => onCredentialChange(null)}>
-            手动输入
+        <DropdownMenuContent align="end" className="max-h-[var(--radix-dropdown-menu-content-available-height)] w-56 overflow-y-auto">
+          <DropdownMenuItem onSelect={() => onCredentialChange(null)}>
+            {t("手动输入")}
           </DropdownMenuItem>
           {filteredCredentials.length > 0 && <DropdownMenuSeparator />}
           {filteredCredentials.map((credential) => (
-            <DropdownMenuItem key={credential.id} onClick={() => onCredentialChange(credential)}>
+            <DropdownMenuItem key={credential.id} onSelect={() => onCredentialChange(credential)}>
               <KeyRound className="mr-2 h-4 w-4" />
               <span className="truncate">{credential.name}</span>
             </DropdownMenuItem>
           ))}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => openSettings("credentials")}>
+          <DropdownMenuItem onSelect={() => openSettings("credentials")}>
             <Settings className="mr-2 h-4 w-4" />
-            管理凭据
+            {t("凭据管理")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

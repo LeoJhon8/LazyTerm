@@ -20,6 +20,8 @@ pub struct SshConnectConfig {
     pub port: u16,
     pub username: String,
     pub password: Option<String>,
+    #[serde(default)]
+    pub authenticate_without_password: bool,
     pub private_key_path: Option<String>,
     pub private_key: Option<String>,
     pub private_key_passphrase: Option<String>,
@@ -35,6 +37,8 @@ pub struct SshConnectConfig {
     #[serde(default)]
     pub tmux_persistence: bool,
     pub tmux_session_name: Option<String>,
+    #[serde(default)]
+    pub tmux_attach_only: bool,
     #[serde(default)]
     pub tmux_detach_other_clients: bool,
 }

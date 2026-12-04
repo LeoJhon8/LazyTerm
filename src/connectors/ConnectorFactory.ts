@@ -24,6 +24,7 @@ export interface SessionCreationData {
   sshBackgroundModeEnabled?: boolean;
   sshTmuxPersistenceEnabled?: boolean;
   sshTmuxSessionName?: string;
+  sshTmuxAttachOnly?: boolean;
   cwd?: string;
   title?: string;
   host?: string;
@@ -58,6 +59,7 @@ function getCurrentFontConfig(): PtyFontConfig {
 export function createConnector(
   sessionData: SessionCreationData,
   sessionId: string,
+  automaticReconnectFrom?: SessionConnector,
 ): SessionConnector {
   switch (sessionData.type) {
     case "local":
@@ -76,11 +78,15 @@ export function createConnector(
         const config = resolveSshCredential(sessionData.config.sshConfig);
         return new SshConnector({
           config,
+          temporaryLogin: automaticReconnectFrom instanceof SshConnector
+            ? automaticReconnectFrom.getTemporaryLoginFor(config)
+            : undefined,
           fontConfig: getCurrentFontConfig(),
           backgroundModeEnabled: sessionData.sshBackgroundModeEnabled,
           tmuxPersistenceEnabled: sessionData.sshTmuxPersistenceEnabled,
           logicalSessionKey: sessionId,
           tmuxSessionName: sessionData.sshTmuxSessionName ?? sessionId,
+          tmuxAttachOnly: sessionData.sshTmuxAttachOnly,
         });
       }
     case "rdp":

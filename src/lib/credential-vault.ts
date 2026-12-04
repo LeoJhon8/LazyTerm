@@ -14,6 +14,7 @@ export const CREDENTIAL_VAULT_STORAGE_KEY = "lazy-term-credentials";
 const DEFAULT_KEY_MATERIAL = "LazyTerm credential vault default key v1";
 const MASTER_KEY_ITERATIONS = 310_000;
 const VERIFIER_TEXT = "LazyTerm credential vault verifier v1";
+const LEGACY_SESSION_CREDENTIAL_NOTE = "由会话配置自动创建";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -110,11 +111,22 @@ function getSecret(credential: Credential | CredentialInput): CredentialSecret {
   };
 }
 
+export function isSessionCredential(credential: CredentialMetadata): boolean {
+  // Older vaults marked automatically saved session credentials with this note.
+  return credential.scope === "session"
+    || (credential.scope === undefined && credential.note === LEGACY_SESSION_CREDENTIAL_NOTE);
+}
+
+export function isReusableCredential(credential: CredentialMetadata): boolean {
+  return credential.type !== "api-key" && !isSessionCredential(credential);
+}
+
 function getMetadata(credential: Credential): CredentialMetadata {
   return {
     id: credential.id,
     name: credential.name,
     type: credential.type,
+    scope: isSessionCredential(credential) ? "session" : "shared",
     username: credential.username || undefined,
     privateKeyPath: credential.privateKeyPath || undefined,
     note: credential.note || undefined,

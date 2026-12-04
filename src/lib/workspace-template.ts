@@ -13,6 +13,7 @@ import { usePanesStore } from "@/store/panes";
 import {
   useTabsStore,
   type SessionConfig,
+  type TabWorkspace,
   type TerminalSession,
 } from "@/store/tabs";
 import type {
@@ -71,7 +72,7 @@ function assertSessionConfig(
   return session.config;
 }
 
-async function secureRemoteSessionConfig(
+export async function secureRemoteSessionConfig(
   session: TerminalSession,
   includeStartupCommands: boolean,
 ): Promise<SessionConfig> {
@@ -184,10 +185,7 @@ async function captureSession(
   };
 }
 
-export async function captureWorkspaceTemplate(
-  tabId: string,
-  options: CaptureWorkspaceTemplateOptions = {},
-): Promise<WorkspaceTemplateDefinition> {
+export function captureWorkspaceLayout(tabId: string, requireSplit = false) {
   const tabsState = useTabsStore.getState();
   const panesState = usePanesStore.getState();
   const tab = tabsState.tabs.find((candidate) => candidate.id === tabId);
@@ -197,16 +195,19 @@ export async function captureWorkspaceTemplate(
 
   const workspace = panesState.getWorkspace(tabId);
   const leaves = getAllLeaves(workspace.rootNode);
-  if (leaves.length < 2) {
+  if (requireSplit && leaves.length < 2) {
     throw new WorkspaceTemplateError(
       "Workspaces can only be created from split tabs.",
       "workspace-not-split",
     );
   }
 
+  if (!workspace.rootNode) {
+    throw new WorkspaceTemplateError("Workspace layout is empty.", "invalid-template");
+  }
+
   const sessionKeyById = new Map<string, string>();
-  const sessions: WorkspaceTemplateSession[] = [];
-  for (const [index, leaf] of leaves.entries()) {
+  const entries = leaves.map((leaf, index) => {
     const session = tabsState.sessions.find((candidate) => candidate.id === leaf.sessionId);
     if (!session) {
       throw new WorkspaceTemplateError(
@@ -216,16 +217,8 @@ export async function captureWorkspaceTemplate(
     }
     const key = `session-${index + 1}`;
     sessionKeyById.set(session.id, key);
-    sessions.push(await captureSession(
-      session,
-      key,
-      options.includeStartupCommands === true,
-    ));
-  }
-
-  if (!workspace.rootNode) {
-    throw new WorkspaceTemplateError("Workspace layout is empty.", "invalid-template");
-  }
+    return { key, session };
+  });
 
   const captureNode = (node: PaneNode): WorkspaceTemplatePaneNode => {
     if (node.type === "leaf") {
@@ -253,12 +246,24 @@ export async function captureWorkspaceTemplate(
 
   const focusedLeaf = leaves.find((leaf) => leaf.id === workspace.focusedPaneId);
   return {
-    sessions,
+    entries,
     rootNode: captureNode(workspace.rootNode),
     focusedSessionKey: focusedLeaf
       ? sessionKeyById.get(focusedLeaf.sessionId) ?? null
-      : sessions[0]?.key ?? null,
+      : entries[0]?.key ?? null,
   };
+}
+
+export async function captureWorkspaceTemplate(
+  tabId: string,
+  options: CaptureWorkspaceTemplateOptions = {},
+): Promise<WorkspaceTemplateDefinition> {
+  const { entries, ...layout } = captureWorkspaceLayout(tabId, true);
+  const sessions: WorkspaceTemplateSession[] = [];
+  for (const { key, session } of entries) {
+    sessions.push(await captureSession(session, key, options.includeStartupCommands === true));
+  }
+  return { ...layout, sessions };
 }
 
 function toSessionData(session: WorkspaceTemplateSession): NewTerminalSession {
@@ -268,10 +273,16 @@ function toSessionData(session: WorkspaceTemplateSession): NewTerminalSession {
     cwd: session.cwd,
     host: session.host,
     config: cloneValue(session.config),
+    ...(session.type === "ssh" && session.sshBackgroundModeEnabled ? { sshBackgroundModeEnabled: true } : {}),
+    ...(session.type === "ssh" && session.sshTmux ? {
+      sshTmuxPersistenceEnabled: true,
+      sshTmuxSessionName: session.sshTmux.sessionName,
+      sshTmuxAttachOnly: session.sshTmux.attachOnly,
+    } : {}),
   };
 }
 
-function getCredentialId(session: WorkspaceTemplateSession): string | undefined {
+export function getSessionCredentialId(session: Pick<WorkspaceTemplateSession, "type" | "config">): string | undefined {
   if (session.type === "ssh") return session.config?.sshConfig?.credentialId;
   if (session.type === "rdp") return session.config?.rdpConfig?.credentialId;
   if (session.type === "vnc") return session.config?.vncConfig?.credentialId;
@@ -281,6 +292,7 @@ function getCredentialId(session: WorkspaceTemplateSession): string | undefined 
 export function launchWorkspaceTemplate(
   name: string,
   template: WorkspaceTemplateDefinition,
+  tab?: Pick<TabWorkspace, "id" | "pinned">,
 ): LaunchWorkspaceTemplateResult {
   const tabsStore = useTabsStore.getState();
   const panesStore = usePanesStore.getState();
@@ -290,7 +302,7 @@ export function launchWorkspaceTemplate(
   const credentialsState = useCredentialsStore.getState();
   const missingCredentialSessionTitles = template.sessions
     .filter((session) => {
-      const credentialId = getCredentialId(session);
+      const credentialId = getSessionCredentialId(session);
       return Boolean(credentialId)
         && (
           credentialsState.status !== "unlocked"
@@ -299,7 +311,7 @@ export function launchWorkspaceTemplate(
     })
     .map((session) => session.title);
 
-  const tabId = tabsStore.addTab({ title: name });
+  const tabId = tabsStore.addTab({ ...tab, title: name });
   tabsStore.setActiveTabId(tabId);
 
   try {

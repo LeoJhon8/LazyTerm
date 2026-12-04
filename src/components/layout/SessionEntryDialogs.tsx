@@ -5,7 +5,7 @@ import { useDialogState } from "@/hooks/useDialogState";
 import { useI18n } from "@/i18n";
 import { logger } from "@/lib/logger";
 import { onNewConnection, onQuickConnect, type QuickConnectType } from "@/lib/quick-connect-event";
-import { launchWorkspaceWithSession, type NewTerminalSession } from "@/lib/session-launch";
+import { launchWorkspaceWithSession } from "@/lib/session-launch";
 import { secureConnectionConfig } from "@/store/credentials";
 import { useSshProfilesStore } from "@/store/ssh-profiles";
 import type { RDPConfig, SSHConfig, VNCConfig } from "@/types/terminal";
@@ -58,9 +58,7 @@ export function SessionEntryDialogs() {
           dialog.close();
         }}
         initialType={initialQuickConnectType ?? undefined}
-        onConnect={(sessionData) => {
-          launchWorkspaceWithSession(sessionData as NewTerminalSession);
-        }}
+        onConnect={launchWorkspaceWithSession}
       />
 
       <NewConnectionDialog

@@ -1,0 +1,103 @@
+import { create } from "zustand";
+import { createJSONStorage, persist } from "zustand/middleware";
+import { appStorage } from "@/services/appStorage";
+import { logger } from "@/lib/logger";
+import type { SSHConfig, SshTmuxCapability } from "@/types/terminal";
+
+export function getSshTmuxTargetKey({ host, port, username }: Pick<SSHConfig, "host" | "port" | "username">): string {
+  return JSON.stringify([host.trim().toLowerCase(), port, username]);
+}
+
+interface SshTmuxSessionsState {
+  sessionsByTarget: Record<string, string[] | undefined>;
+  manuallySortedTargets: Record<string, true | undefined>;
+  setSessions: (target: string, names: string[]) => void;
+  moveSession: (target: string, name: string, overName: string, position: "before" | "after") => void;
+}
+
+let revision = 0;
+const lastUpdateByTarget = new Map<string, number>();
+
+export async function cacheSshTmuxSessions(
+  target: string,
+  load: () => Promise<SshTmuxCapability>,
+): Promise<SshTmuxCapability> {
+  const requestRevision = ++revision;
+  const capability = await load();
+  if (requestRevision > (lastUpdateByTarget.get(target) ?? 0)) {
+    lastUpdateByTarget.set(target, requestRevision);
+    updateCache(() => useSshTmuxSessionsStore.getState().setSessions(target, capability.sessions.map(({ name }) => name)));
+  }
+  return capability;
+}
+
+export function removeCachedSshTmuxSession(target: string, name: string): void {
+  updateCachedSshTmuxSessions(target, (names) => names.filter((candidate) => candidate !== name));
+}
+
+export function updateCachedSshTmuxSessions(target: string, update: (names: string[]) => string[]): void {
+  lastUpdateByTarget.set(target, ++revision);
+  updateCache(() => {
+    const { sessionsByTarget, setSessions } = useSshTmuxSessionsStore.getState();
+    setSessions(target, update(sessionsByTarget[target] ?? []));
+  });
+}
+
+export function moveCachedSshTmuxSession(target: string, name: string, overName: string, position: "before" | "after"): void {
+  updateCache(() => useSshTmuxSessionsStore.getState().moveSession(target, name, overName, position));
+}
+
+function updateCache(update: () => void): void {
+  try {
+    update();
+  } catch (error) {
+    logger.warn("FE/ssh/tmux-cache", "无法保存 tmux 会话列表", { error });
+  }
+}
+
+export const useSshTmuxSessionsStore = create<SshTmuxSessionsState>()(
+  persist(
+    (set) => ({
+      sessionsByTarget: {},
+      manuallySortedTargets: {},
+      setSessions: (target, names) => set(({ sessionsByTarget, manuallySortedTargets }) => {
+        if (names.length > 0) {
+          if (!manuallySortedTargets[target]) {
+            return { sessionsByTarget: { ...sessionsByTarget, [target]: names } };
+          }
+          const unplacedNames = new Set(names);
+          const existingOrder = (sessionsByTarget[target] ?? []).filter((name) => unplacedNames.delete(name));
+          return { sessionsByTarget: { ...sessionsByTarget, [target]: [...existingOrder, ...unplacedNames] } };
+        }
+
+        const nextSessions = { ...sessionsByTarget };
+        const nextSortedTargets = { ...manuallySortedTargets };
+        delete nextSessions[target];
+        delete nextSortedTargets[target];
+        return { sessionsByTarget: nextSessions, manuallySortedTargets: nextSortedTargets };
+      }),
+      moveSession: (target, name, overName, position) => set((state) => {
+        const names = state.sessionsByTarget[target];
+        if (!names || name === overName) return state;
+        const from = names.indexOf(name);
+        const over = names.indexOf(overName);
+        if (from < 0 || over < 0) return state;
+
+        const insertionIndex = over + (position === "after" ? 1 : 0) - (from < over ? 1 : 0);
+        if (insertionIndex === from) return state;
+        const reordered = [...names];
+        reordered.splice(from, 1);
+        reordered.splice(insertionIndex, 0, name);
+        return {
+          sessionsByTarget: { ...state.sessionsByTarget, [target]: reordered },
+          manuallySortedTargets: { ...state.manuallySortedTargets, [target]: true },
+        };
+      }),
+    }),
+    {
+      name: "lazy-term-ssh-tmux-sessions",
+      storage: createJSONStorage(() => appStorage),
+      partialize: ({ sessionsByTarget, manuallySortedTargets }) => ({ sessionsByTarget, manuallySortedTargets }),
+    },
+  ),
+);

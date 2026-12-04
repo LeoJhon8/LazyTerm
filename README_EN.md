@@ -191,7 +191,7 @@ See the full [architecture design](./docs/en/developer/architecture.md) and the 
 
 ## Data and Security Boundaries
 
-- Tabs, active sessions, Connectors, and the current pane tree exist only in runtime memory and are not restored automatically after restart.
+- Pin a tab from its context menu to save its connection settings and pane layout and reconnect when the app restarts. Unpinned tabs close when the app exits.
 - Settings, the session tree, workspace templates, quick commands, and other user configuration are stored in WebView localStorage.
 - Git sync treats localStorage as the source of truth and reads or writes `lazy-term-config.json` in the repository root only when requested by the user.
 - The credential vault stores an encrypted document; master-password mode derives its key with PBKDF2-SHA-256.

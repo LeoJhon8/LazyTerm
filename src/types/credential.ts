@@ -4,6 +4,7 @@ export interface CredentialMetadata {
   id: string;
   name: string;
   type: CredentialType;
+  scope?: "shared" | "session";
   username?: string;
   privateKeyPath?: string;
   note?: string;

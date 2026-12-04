@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { cn } from "@/lib/utils";
+import { isReusableCredential } from "@/lib/credential-vault";
 import { logger } from "@/lib/logger";
 import { useCredentialsStore } from "@/store/credentials";
 import type { Credential, CredentialInput, CredentialType } from "@/types/credential";
@@ -84,7 +85,7 @@ export function CredentialSettings() {
     disableMasterPassword,
   } = useCredentialsStore();
   const visibleCredentials = useMemo(
-    () => credentials.filter((credential) => credential.type !== "api-key"),
+    () => credentials.filter(isReusableCredential),
     [credentials],
   );
   const [selectedId, setSelectedId] = useState<string | null>(visibleCredentials[0]?.id ?? null);

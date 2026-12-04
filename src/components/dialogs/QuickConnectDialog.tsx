@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
 import { ConnectionTypeList, type ConnectionTypeOption } from "./ConnectionTypeList";
 import { getAvailableShells } from "@/services/shellService";
 import { logger } from "@/lib/logger";
+import type { NewTerminalSession } from "@/lib/session-launch";
 import type { ShellInfo } from "@/types/shell";
 import {
   SshForm,
@@ -72,12 +73,7 @@ interface QuickConnectDialogProps {
   /** 初始连接类型（可选） */
   initialType?: QuickConnectType;
   /** 连接回调 */
-  onConnect: (sessionData: {
-    title: string;
-    type: string;
-    host?: string;
-    config: Record<string, unknown>;
-  }) => void;
+  onConnect: (sessionData: NewTerminalSession) => void;
 }
 
 export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect }: QuickConnectDialogProps) {
