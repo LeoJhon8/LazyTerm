@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { Slider } from "@/components/ui/slider";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
@@ -22,6 +23,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -145,7 +148,6 @@ export function CredentialDropdownInput({
   autoFocus,
   onManualChange,
   onCredentialChange,
-  trailing,
 }: {
   id?: string;
   inputType?: "text" | "password";
@@ -156,7 +158,6 @@ export function CredentialDropdownInput({
   autoFocus?: boolean;
   onManualChange: (value: string) => void;
   onCredentialChange: (credential: Credential | null) => void;
-  trailing?: React.ReactNode;
 }) {
   const { t } = useI18n();
   const credentials = useCredentialsStore((state) => state.credentials);
@@ -200,7 +201,6 @@ export function CredentialDropdownInput({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="min-w-32 flex-1">{input}</div>
-      {trailing}
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button type="button" variant="outline" className="shrink-0">
@@ -428,17 +428,21 @@ export function LocalForm({
 }
 
 /* ==================== SSH 表单 ==================== */
+const SSH_AUTH_OPTIONS = [
+  { value: "credential", label: "已存凭据" },
+  { value: "password", label: "密码" },
+  { value: "privateKey", label: "私钥" },
+  { value: "prompt", label: "连接时输入" },
+] as const;
+
+type SshAuthMethod = (typeof SSH_AUTH_OPTIONS)[number]["value"];
+
 type SshPrivateKeyDraft = {
-  method: "privateKey";
   path: string;
   content: string;
   retainedContent?: string;
   passphrase: string;
 };
-
-type SshAuthDraft = SshPrivateKeyDraft
-  | { method: "password"; value: string }
-  | { method: "credential"; id: string; authType: SSHConfig["authType"] };
 
 export function SshForm({ initialConfig, onSubmit, submitLabel, onCancel }: {
   initialConfig?: SSHConfig;
@@ -453,32 +457,43 @@ export function SshForm({ initialConfig, onSubmit, submitLabel, onCancel }: {
   const [username, setUsername] = useState(initialConfig?.username ?? "");
   const [nickname, setNickname] = useState(initialConfig?.nickname ?? "");
   const [startupCommand, setStartupCommand] = useState(initialConfig?.startupCommand ?? "");
-  const [authDraft, setAuthDraft] = useState<SshAuthDraft>();
+  const [authMethod, setAuthMethod] = useState<SshAuthMethod>(() => {
+    if (initialConfig?.credentialId) return "credential";
+    if (initialConfig?.authType === "privateKey") return "privateKey";
+    return initialConfig?.password ? "password" : "prompt";
+  });
+  const [selectedId, setSelectedId] = useState(initialConfig?.credentialId);
+  const [password, setPassword] = useState(initialConfig?.authType === "password" ? initialConfig.password ?? "" : "");
+  const [keyDraft, setKeyDraft] = useState<SshPrivateKeyDraft>();
 
-  const unchangedAuth = authDraft ? undefined : initialConfig;
-  const selection = authDraft?.method === "credential" ? authDraft : undefined;
-  const selectedId = selection?.id ?? unchangedAuth?.credentialId;
-  const selectedCredential = useCredentialsStore((state) => state.getCredential(selectedId));
-  const selectedAuthType = selectedCredential?.type === "ssh-key" ? "privateKey"
-    : selectedCredential?.type === "password" ? "password"
-      : selection?.authType ?? unchangedAuth?.authType;
-  const storedKey = selectedCredential?.type === "ssh-key" ? selectedCredential : undefined;
-  const password = authDraft?.method === "password" ? authDraft.value : unchangedAuth?.password ?? "";
-  const privateKey: SshPrivateKeyDraft = authDraft?.method === "privateKey" ? authDraft : {
-    method: "privateKey",
-    path: storedKey?.privateKeyPath ?? unchangedAuth?.privateKeyPath ?? "",
+  const credentials = useCredentialsStore((state) => state.credentials);
+  const openSettings = useSettingsDialogStore((state) => state.openSettings);
+  const initialCredential = credentials.find((credential) => credential.id === initialConfig?.credentialId);
+  const sshCredentials = credentials.filter((credential) => credential.type !== "api-key"
+    && (credential === initialCredential || isReusableCredential(credential)));
+  const selectedCredential = sshCredentials.find((credential) => credential.id === selectedId);
+  const storedKey = initialCredential?.type === "ssh-key" ? initialCredential : undefined;
+  const privateKey = keyDraft ?? {
+    path: storedKey?.privateKeyPath ?? initialConfig?.privateKeyPath ?? "",
     content: "",
-    retainedContent: storedKey?.privateKey ?? unchangedAuth?.privateKey,
+    retainedContent: storedKey?.privateKey ?? initialConfig?.privateKey,
     passphrase: (storedKey && isSessionCredential(storedKey)
       ? storedKey.privateKeyPassphrase
-      : unchangedAuth?.privateKeyPassphrase) ?? "",
+      : initialConfig?.privateKeyPassphrase) ?? "",
   };
-  const keyContent = privateKey.content.trim() ? privateKey.content : privateKey.retainedContent;
-  const missingKey = authDraft?.method === "privateKey" && Boolean(privateKey.passphrase && !privateKey.path && !keyContent);
-  const credentialPlaceholder = selectedId && !selectedCredential ? t("所选凭据不可用，请重新选择。") : undefined;
+  const typedKey = privateKey.content.trim() ? privateKey.content : undefined;
+  const keyContent = typedKey ?? privateKey.retainedContent;
+  const credentialUnavailable = Boolean(selectedId && !selectedCredential);
+  const missingCredential = authMethod === "credential" && !selectedCredential
+    && (!selectedId || selectedId !== initialConfig?.credentialId);
+  const missingKey = authMethod === "privateKey" && Boolean(privateKey.passphrase) && !privateKey.path && !keyContent
+    && (Boolean(keyDraft) || Boolean(initialConfig?.credentialId));
+  const canSubmit = Boolean(host && port && username) && !missingCredential && !missingKey;
 
-  const selectCredential = (credential: Credential) => {
-    setAuthDraft({ method: "credential", id: credential.id, authType: credential.type === "ssh-key" ? "privateKey" : "password" });
+  const selectCredential = (id: string) => {
+    const credential = sshCredentials.find((item) => item.id === id);
+    if (!credential) return;
+    setSelectedId(id);
     if (credential.username) setUsername(credential.username);
   };
 
@@ -492,47 +507,20 @@ export function SshForm({ initialConfig, onSubmit, submitLabel, onCancel }: {
       });
       if (!selected || typeof selected !== "string") return;
       const retainedContent = IS_ANDROID ? await readTextFile(selected) : undefined;
-      setAuthDraft({ ...privateKey, path: selected, content: "", retainedContent });
+      setKeyDraft({ ...privateKey, path: selected, content: "", retainedContent });
     } catch (err) {
       logger.error("FE/dialog/connection-forms/ssh", "选择私钥文件失败", { err });
     }
   };
 
   const handleSubmit = () => {
-    if (!host || !port || !username || missingKey) return;
+    if (!canSubmit) return;
     const parsedPort = parseInt(port, 10);
-    let auth: Pick<SSHConfig, "authType" | "credentialId" | "password" | "privateKeyPath" | "privateKey" | "privateKeyPassphrase">;
-    if (!authDraft) {
-      auth = {
-        authType: initialConfig?.authType ?? "password",
-        credentialId: initialConfig?.credentialId,
-        password: initialConfig?.password,
-        privateKeyPath: initialConfig?.privateKeyPath,
-        privateKey: initialConfig?.privateKey,
-        privateKeyPassphrase: initialConfig?.privateKeyPassphrase,
-      };
-    } else if (authDraft.method === "credential") {
-      auth = { authType: selectedAuthType ?? authDraft.authType, credentialId: authDraft.id };
-    } else if (authDraft.method === "privateKey" && (privateKey.path || keyContent)) {
-      auth = {
-        authType: "privateKey",
-        credentialId: keyContent || privateKey.passphrase ? initialConfig?.credentialId : undefined,
-        privateKeyPath: privateKey.content.trim() || (IS_ANDROID && keyContent) ? undefined : privateKey.path || undefined,
-        privateKey: keyContent,
-        privateKeyPassphrase: privateKey.passphrase || undefined,
-      };
-    } else {
-      auth = {
-        authType: "password",
-        credentialId: password ? initialConfig?.credentialId : undefined,
-        password: password || undefined,
-      };
-    }
     onSubmit({
+      ...getAuthentication(),
       host,
       port: parsedPort,
       username,
-      ...auth,
       nickname: nickname || undefined,
       startupCommand: startupCommand.trim() ? startupCommand : undefined,
       keepAlive: parsedPort === 2222 ? undefined : true,
@@ -540,6 +528,33 @@ export function SshForm({ initialConfig, onSubmit, submitLabel, onCancel }: {
       readyTimeout: 30000,
     });
   };
+
+  function getAuthentication(): Pick<SSHConfig, "authType" | "credentialId" | "password" | "privateKeyPath" | "privateKey" | "privateKeyPassphrase"> {
+    if (initialConfig && (
+      (authMethod === "credential" && selectedId === initialConfig.credentialId)
+      || (authMethod === "privateKey" && initialConfig.authType === "privateKey" && !initialConfig.credentialId && !keyDraft)
+    )) {
+      const { authType, credentialId, password, privateKeyPath, privateKey, privateKeyPassphrase } = initialConfig;
+      return { authType, credentialId, password, privateKeyPath, privateKey, privateKeyPassphrase };
+    }
+    switch (authMethod) {
+      case "credential":
+        return { authType: selectedCredential?.type === "ssh-key" ? "privateKey" : "password", credentialId: selectedId };
+      case "privateKey":
+        if (!privateKey.path && !keyContent) return { authType: "password" };
+        return {
+          authType: "privateKey",
+          credentialId: keyContent || privateKey.passphrase ? initialConfig?.credentialId : undefined,
+          privateKeyPath: typedKey || (IS_ANDROID && keyContent) ? undefined : privateKey.path || undefined,
+          privateKey: keyContent,
+          privateKeyPassphrase: privateKey.passphrase || undefined,
+        };
+      case "password":
+        return { authType: "password", credentialId: password ? initialConfig?.credentialId : undefined, password: password || undefined };
+      case "prompt":
+        return { authType: "password" };
+    }
+  }
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }} className="grid gap-4">
@@ -555,61 +570,104 @@ export function SshForm({ initialConfig, onSubmit, submitLabel, onCancel }: {
       <FormField label={t("用户名")} htmlFor={`${formId}-username`} required>
         <Input id={`${formId}-username`} value={username} onChange={(e) => setUsername(e.target.value)} required />
       </FormField>
-      <Separator />
-      <FormField
-        label={t("密码")}
-        htmlFor={`${formId}-password`}
-        description={t("清空密码、私钥和已选凭据后，连接时会打开 SSH 登录窗口。")}
-      >
-        <CredentialDropdownInput
-          id={`${formId}-password`}
-          inputType="password"
-          value={password}
-          selectedCredentialId={selectedAuthType === "password" ? selectedId : undefined}
-          credentialTypes={["password"]}
-          placeholder={selectedAuthType === "password" ? credentialPlaceholder : undefined}
-          onManualChange={(value) => setAuthDraft({ method: "password", value })}
-          onCredentialChange={(credential) => {
-            if (credential) selectCredential(credential);
-            else setAuthDraft({ method: "password", value: "" });
-          }}
-        />
-      </FormField>
-      <FormField label={t("私钥路径")} htmlFor={`${formId}-key-path`}>
-        <CredentialDropdownInput
-          id={`${formId}-key-path`}
-          value={privateKey.path}
-          selectedCredentialId={selectedAuthType === "privateKey" ? selectedId : undefined}
-          credentialTypes={["ssh-key"]}
-          placeholder={selectedAuthType === "privateKey" ? credentialPlaceholder : undefined}
-          onManualChange={(path) => setAuthDraft({ ...privateKey, path, content: "", retainedContent: undefined })}
-          onCredentialChange={(credential) => {
-            if (credential) selectCredential(credential);
-            else setAuthDraft({ method: "privateKey", path: "", content: "", passphrase: "" });
-          }}
-          trailing={<Button type="button" variant="outline" size="sm" onClick={handleSelectKey}>{t("浏览")}</Button>}
-        />
-      </FormField>
-      <FormField label={t("私钥内容")} htmlFor={`${formId}-key-content`}>
-        <Textarea
-          id={`${formId}-key-content`}
-          value={privateKey.content}
-          placeholder={privateKey.retainedContent ? t("留空以保留已保存的私钥") : undefined}
-          onChange={(event) => setAuthDraft({ ...privateKey, content: event.target.value })}
-          rows={3}
-          className="font-mono text-xs"
-        />
-      </FormField>
-      <FormField label={t("私钥口令")} htmlFor={`${formId}-key-passphrase`}>
-        <Input
-          id={`${formId}-key-passphrase`}
-          type="password"
-          value={privateKey.passphrase}
-          onChange={(event) => setAuthDraft({ ...privateKey, passphrase: event.target.value })}
-          autoComplete="off"
-        />
-      </FormField>
-      <Separator />
+      <section className="grid min-w-0 gap-2.5 rounded-xl border border-border/70 bg-muted/15 p-3 sm:p-4">
+        <h3 id={`${formId}-auth`} className="text-sm font-semibold">{t("SSH 认证")}</h3>
+        <Tabs value={authMethod} onValueChange={(method) => setAuthMethod(method as SshAuthMethod)} className="@container min-w-0">
+          <TabsList aria-labelledby={`${formId}-auth`} className="grid h-auto w-full grid-cols-2 items-stretch gap-1 @xs:grid-cols-4">
+            {SSH_AUTH_OPTIONS.map(({ value, label }) => (
+              <TabsTrigger key={value} value={value} className="min-h-8 min-w-0 px-2 text-center text-xs whitespace-normal sm:text-sm pointer-coarse:min-h-10">
+                {t(label)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <TabsContent value="credential" className="mt-3 space-y-2">
+            <Label htmlFor={`${formId}-credential`}>{t("凭据")}</Label>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  id={`${formId}-credential`}
+                  type="button"
+                  variant="outline"
+                  className="w-full min-w-0 justify-start gap-2 px-3 font-normal"
+                  aria-describedby={credentialUnavailable ? `${formId}-credential-error` : undefined}
+                >
+                  <span className="min-w-0 flex-1 truncate text-left">{selectedCredential?.name ?? t("选择凭据")}</span>
+                  {selectedCredential && (
+                    <span className="text-xs text-muted-foreground">{t(selectedCredential.type === "ssh-key" ? "私钥" : "密码")}</span>
+                  )}
+                  <ChevronDown aria-hidden="true" className="text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="max-h-(--radix-dropdown-menu-content-available-height) w-(--radix-dropdown-menu-trigger-width) overflow-y-auto">
+                <DropdownMenuRadioGroup value={selectedCredential?.id} onValueChange={selectCredential}>
+                  {sshCredentials.map((credential) => (
+                    <DropdownMenuRadioItem key={credential.id} value={credential.id} textValue={credential.name} className="gap-2 pr-2.5">
+                      <span className="min-w-0 flex-1 truncate">{credential.name}</span>
+                      <span className="text-xs text-muted-foreground">{t(credential.type === "ssh-key" ? "私钥" : "密码")}</span>
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+                {sshCredentials.length > 0 && <DropdownMenuSeparator />}
+                <DropdownMenuItem onSelect={() => openSettings("credentials")}>
+                  <Settings className="mr-2 h-4 w-4" />
+                  {t("凭据管理")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {credentialUnavailable && (
+              <p id={`${formId}-credential-error`} className="text-xs text-destructive" role="alert">
+                {t("所选凭据不可用，请重新选择。")}
+              </p>
+            )}
+          </TabsContent>
+          <TabsContent value="password" className="mt-3 space-y-2">
+            <Label htmlFor={`${formId}-password`}>{t("密码")}</Label>
+            <PasswordInput id={`${formId}-password`} value={password} onChange={(event) => setPassword(event.target.value)} />
+          </TabsContent>
+          <TabsContent value="privateKey" className="mt-3 space-y-2">
+            <Label htmlFor={`${formId}-key-path`}>{t("私钥路径")}</Label>
+            <div className="flex items-center gap-2">
+              <Input
+                id={`${formId}-key-path`}
+                className="min-w-0 flex-1"
+                value={privateKey.path}
+                placeholder={t(keyContent ? "已填写私钥内容" : "选择或输入私钥路径")}
+                onChange={(event) => setKeyDraft({ ...privateKey, path: event.target.value, content: "", retainedContent: undefined })}
+              />
+              <Button type="button" variant="ghost" className="shrink-0 px-3" onClick={handleSelectKey}>{t("浏览")}</Button>
+            </div>
+            <details className="text-sm">
+              <summary className="w-fit rounded-sm px-1 py-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+                {t("私钥内容和口令")}
+              </summary>
+              <div className="mt-2 grid gap-2">
+                <Label htmlFor={`${formId}-key-content`}>{t("私钥内容")}</Label>
+                <Textarea
+                  id={`${formId}-key-content`}
+                  value={privateKey.content}
+                  placeholder={privateKey.retainedContent ? t("留空以保留已保存的私钥") : undefined}
+                  onChange={(event) => setKeyDraft({ ...privateKey, content: event.target.value })}
+                  rows={3}
+                  spellCheck={false}
+                  className="font-mono text-xs"
+                />
+                <Label htmlFor={`${formId}-key-passphrase`}>{t("私钥口令")}</Label>
+                <Input
+                  id={`${formId}-key-passphrase`}
+                  type="password"
+                  value={privateKey.passphrase}
+                  onChange={(event) => setKeyDraft({ ...privateKey, passphrase: event.target.value })}
+                  autoComplete="off"
+                />
+              </div>
+            </details>
+            {missingKey && <p className="text-xs text-destructive" role="alert">{t("请填写私钥路径或私钥内容。")}</p>}
+          </TabsContent>
+          <TabsContent value="prompt" className="mt-3">
+            <p className="text-sm text-muted-foreground">{t("连接时可输入密码或选择凭据。")}</p>
+          </TabsContent>
+        </Tabs>
+      </section>
       <FormField label={t("启动命令")} htmlFor={`${formId}-startup-command`} description={t("连接成功后自动执行，支持多行命令。")}>
         <Textarea
           id={`${formId}-startup-command`}
@@ -622,7 +680,7 @@ export function SshForm({ initialConfig, onSubmit, submitLabel, onCancel }: {
       </FormField>
       <DialogFooter className="pt-2">
         {onCancel && <Button type="button" variant="outline" onClick={onCancel}>{t("取消")}</Button>}
-        <Button type="submit" disabled={!host || !port || !username || missingKey}>{t(submitLabel)}</Button>
+        <Button type="submit" disabled={!canSubmit}>{t(submitLabel)}</Button>
       </DialogFooter>
     </form>
   );
