@@ -109,7 +109,7 @@ export function ConnectionTypeList<T extends ConnectionTypeId>({
     <div className={cn(
       "shrink-0 border-border/60",
       compact
-        ? "border-b bg-muted/35 p-2 dark:bg-background/30 min-[560px]:w-41 min-[560px]:overflow-y-auto min-[560px]:border-r min-[560px]:border-b-0"
+        ? "max-h-[35dvh] overflow-y-auto border-b bg-muted/35 p-2 dark:bg-background/30 min-[560px]:max-h-none min-[560px]:w-41 min-[560px]:border-r min-[560px]:border-b-0"
         : "w-44 border-r bg-muted/20 px-2 py-2",
     )}>
       <div className={cn(

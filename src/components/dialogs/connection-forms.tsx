@@ -3,7 +3,7 @@ import { HoverTooltip } from "@/components/ui/tooltip";
  * 连接配置表单组件 — 供新建、临时连接和编辑弹窗共享
  * 包含本地终端、SSH、RDP、VNC、串口和 Telnet 表单
  */
-import { useState, useEffect, useId, type ComponentProps } from "react";
+import { useState, useEffect, useId, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,10 +28,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { DialogFooter } from "@/components/ui/dialog";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { readTextFile } from "@tauri-apps/plugin-fs";
-import { ChevronDown, Eye, EyeOff, KeyRound, Settings } from "lucide-react";
+import { Check, ChevronDown, Eye, EyeOff, KeyRound, PencilLine, Settings } from "lucide-react";
 import { invokeTauri } from "@/services/tauri";
 import { logger } from "@/lib/logger";
 import { isReusableCredential, isSessionCredential } from "@/lib/credential-vault";
@@ -60,9 +59,9 @@ import type {
 } from "@/types/terminal";
 import type { ShellInfo } from "@/types/shell";
 import { IS_ANDROID } from "@/lib/platform";
-
-/** 表单提交按钮的文案 key */
-export type SubmitLabel = "立即创建" | "连接" | "保存" | "保存修改";
+import { ConnectionFormLayout, type SubmitLabel } from "./connection-dialog-layout";
+import { LocalAdminOption } from "./LocalAdminOption";
+import { ShellPicker } from "./ShellPicker";
 
 /* ==================== 通用表单字段布局 ==================== */
 export function FormField({
@@ -159,6 +158,7 @@ function PasswordInput({
   autoFocus,
   readOnly = false,
   allowReveal = true,
+  joined = false,
 }: {
   id?: string;
   value: string;
@@ -167,6 +167,7 @@ function PasswordInput({
   autoFocus?: boolean;
   readOnly?: boolean;
   allowReveal?: boolean;
+  joined?: boolean;
 }) {
   const { t } = useI18n();
   const [visible, setVisible] = useState(false);
@@ -177,7 +178,7 @@ function PasswordInput({
   const label = revealed ? t("隐藏密码") : t("显示密码");
 
   return (
-    <div className="relative">
+    <div className={cn("relative", joined && "h-full min-w-0 flex-1")}>
       <Input
         id={id}
         type={revealed ? "text" : "password"}
@@ -188,7 +189,12 @@ function PasswordInput({
         spellCheck={false}
         autoFocus={autoFocus}
         readOnly={readOnly}
-        className={cn("password-input-native-reveal-hidden", allowReveal && "pr-10")}
+        className={cn(
+          "password-input-native-reveal-hidden",
+          joined && "h-full border-0 bg-transparent focus-visible:ring-0",
+          joined && !allowReveal && "placeholder:font-medium placeholder:text-foreground",
+          allowReveal && "pr-10",
+        )}
       />
       {allowReveal && (
         <HoverTooltip content={label}>
@@ -302,15 +308,132 @@ export function CredentialDropdownInput({
   );
 }
 
+function RemoteCredentialInput({
+  id,
+  value,
+  selectedCredentialId,
+  placeholder,
+  showUsername = false,
+  onManualChange,
+  onCredentialChange,
+}: {
+  id: string;
+  value: string;
+  selectedCredentialId?: string;
+  placeholder: string;
+  showUsername?: boolean;
+  onManualChange: (value: string) => void;
+  onCredentialChange: (credential: Credential | null) => void;
+}) {
+  const { t } = useI18n();
+  const credentials = useCredentialsStore((state) => state.credentials);
+  const openSettings = useSettingsDialogStore((state) => state.openSettings);
+  const controlRef = useRef<HTMLDivElement>(null);
+  const [menuWidth, setMenuWidth] = useState<number>();
+  const availableCredentials = credentials.filter(
+    (credential) => credential.type === "password" && isReusableCredential(credential),
+  );
+  const selectedCredential = credentials.find(
+    (credential) => credential.type === "password" && credential.id === selectedCredentialId,
+  );
+
+  useLayoutEffect(() => {
+    const control = controlRef.current;
+    if (!control) return;
+
+    // Radix anchors the menu to the small trigger. Size it against the full input instead.
+    const updateMenuWidth = () => setMenuWidth(control.offsetWidth);
+    updateMenuWidth();
+    const observer = new ResizeObserver(updateMenuWidth);
+    observer.observe(control);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={controlRef}
+      className="flex h-10 min-w-0 items-center rounded-md border border-input bg-background/65 transition-colors focus-within:border-primary/70 focus-within:ring-2 focus-within:ring-ring"
+    >
+      <PasswordInput
+        id={id}
+        value={selectedCredential ? "" : value}
+        placeholder={selectedCredential?.name ?? placeholder}
+        onChange={(event) => onManualChange(event.target.value)}
+        allowReveal={!selectedCredential}
+        joined
+      />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 shrink-0 gap-1.5 rounded-none border-0 border-l border-border/70 px-2.5 text-muted-foreground hover:bg-transparent hover:text-foreground data-[state=open]:text-primary [&_svg]:size-3.5"
+            aria-label={selectedCredential ? t("更换凭据") : t("选择凭据")}
+          >
+            <KeyRound aria-hidden="true" />
+            {selectedCredential ? t("更换") : t("选择凭据")}
+            <ChevronDown aria-hidden="true" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="max-h-(--radix-dropdown-menu-content-available-height) w-56 min-w-0 max-w-(--radix-dropdown-menu-content-available-width) overflow-y-auto"
+          style={menuWidth ? { width: menuWidth } : undefined}
+        >
+          <DropdownMenuItem className="gap-2 py-1.5" onSelect={() => onCredentialChange(null)}>
+            <PencilLine className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {t("手动输入")}
+          </DropdownMenuItem>
+          {availableCredentials.length > 0 && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuRadioGroup value={selectedCredential?.id ?? ""}>
+                {availableCredentials.map((credential) => (
+                  <DropdownMenuRadioItem
+                    key={credential.id}
+                    value={credential.id}
+                    textValue={credential.name}
+                    className="gap-2 rounded-md px-2.5 data-[state=checked]:bg-primary/10 [&>span:first-child]:hidden"
+                    onSelect={() => onCredentialChange(credential)}
+                  >
+                    <KeyRound className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{credential.name}</span>
+                      {showUsername && credential.username && (
+                        <span className="block truncate text-xs text-muted-foreground">{credential.username}</span>
+                      )}
+                    </span>
+                    {credential.id === selectedCredential?.id && (
+                      <Check className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                    )}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem className="gap-2 py-1.5" onSelect={() => openSettings("credentials")}>
+            <Settings className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {t("凭据管理")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
 /* ==================== 本地终端表单 ==================== */
 export function LocalForm({
   onSubmit,
   submitLabel,
   initialConfig,
+  beforeFields,
 }: {
   onSubmit: (config: LocalConfig) => void;
   submitLabel: SubmitLabel;
   initialConfig?: LocalConfig;
+  beforeFields?: ReactNode;
 }) {
   const { t } = useI18n();
   const defaultShell = useSettingsStore((state) => state.defaultShell);
@@ -430,26 +553,12 @@ export function LocalForm({
     : [{ name: shell, path: shell, icon_type: "terminal" }, ...availableShells];
 
   return (
-    <form onSubmit={(event) => { event.preventDefault(); handleSubmit(); }} className="grid min-w-0 gap-3">
+    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!shell || directoryMismatch}>
+      {beforeFields}
+      <ShellPicker shells={shellOptions} value={shell} onChange={handleShellChange} showLabel />
+      <LocalAdminOption checked={admin} onCheckedChange={setAdmin} />
       <ConnectionField label={t("名称")} description={t("留空时使用 Shell 名称")}>
         <Input value={nickname} onChange={(event) => setNickname(event.target.value)} />
-      </ConnectionField>
-      <ConnectionField label="Shell" required>
-        <Select value={shell} onValueChange={handleShellChange}>
-          <SelectTrigger>
-            <SelectValue placeholder={t("选择终端类型")} />
-          </SelectTrigger>
-          <SelectContent>
-            {shellOptions.map((item) => (
-              <SelectItem key={item.path} value={item.path}>
-                {item.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {shellOptions.length === 0 && (
-          <p className="text-xs text-muted-foreground">{t("未检测到可用的终端")}</p>
-        )}
       </ConnectionField>
       <ConnectionField label={t("工作目录")} description={isWsl ? t("可填写 Linux 路径，例如 /home/user/project。") : undefined}>
         <div className="flex gap-2">
@@ -488,15 +597,7 @@ export function LocalForm({
           </div>
         )}
       </ConnectionField>
-      <ConnectionField label={t("以管理员身份运行")}>
-        <div className="flex h-9 items-center">
-          <Checkbox checked={admin} onCheckedChange={(checked) => setAdmin(checked === true)} />
-        </div>
-      </ConnectionField>
-      <DialogFooter className="flex-row justify-end pt-1">
-        <Button type="submit" disabled={!shell || directoryMismatch}>{t(submitLabel)}</Button>
-      </DialogFooter>
-    </form>
+    </ConnectionFormLayout>
   );
 }
 
@@ -517,11 +618,10 @@ type SshPrivateKeyDraft = {
   passphrase: string;
 };
 
-export function SshForm({ initialConfig, onSubmit, submitLabel, onCancel }: {
+export function SshForm({ initialConfig, onSubmit, submitLabel }: {
   initialConfig?: SSHConfig;
   onSubmit: (config: SSHConfig) => void;
   submitLabel: SubmitLabel;
-  onCancel?: () => void;
 }) {
   const { t } = useI18n();
   const formId = useId();
@@ -659,7 +759,7 @@ export function SshForm({ initialConfig, onSubmit, submitLabel, onCancel }: {
   }
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }} className="grid min-w-0 gap-3">
+    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!canSubmit}>
       <NetworkAddressFields
         id={formId}
         host={host}
@@ -801,11 +901,7 @@ export function SshForm({ initialConfig, onSubmit, submitLabel, onCancel }: {
           className="min-h-16 resize-y py-2 font-mono text-xs leading-5"
         />
       </ConnectionField>
-      <DialogFooter className="flex-row justify-end pt-1">
-        {onCancel && <Button type="button" variant="outline" onClick={onCancel}>{t("取消")}</Button>}
-        <Button type="submit" disabled={!canSubmit}>{t(submitLabel)}</Button>
-      </DialogFooter>
-    </form>
+    </ConnectionFormLayout>
   );
 }
 
@@ -839,7 +935,7 @@ export function RdpForm({ onSubmit, submitLabel }: { onSubmit: (config: RDPConfi
   };
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }} className="grid min-w-0 gap-3">
+    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!host || !username}>
       <NetworkAddressFields
         id={formId}
         host={host}
@@ -859,12 +955,12 @@ export function RdpForm({ onSubmit, submitLabel }: { onSubmit: (config: RDPConfi
           </ConnectionField>
         </div>
         <ConnectionField label={t("密码")} htmlFor={`${formId}-password`}>
-          <CredentialDropdownInput
+          <RemoteCredentialInput
             id={`${formId}-password`}
-            inputType="password"
             value={password}
             selectedCredentialId={credentialId}
-            credentialTypes={["password"]}
+            placeholder={t("输入密码")}
+            showUsername
             onManualChange={(nextPassword) => {
               setCredentialId(undefined);
               setPassword(nextPassword);
@@ -880,10 +976,7 @@ export function RdpForm({ onSubmit, submitLabel }: { onSubmit: (config: RDPConfi
       <p className="text-xs text-muted-foreground">
         {t("远程桌面尺寸将在连接时按当前窗口锁定；调整到期望大小后重连即可更新。")}
       </p>
-      <DialogFooter className="flex-row justify-end pt-1">
-        <Button type="submit" disabled={!host || !username}>{t(submitLabel)}</Button>
-      </DialogFooter>
-    </form>
+    </ConnectionFormLayout>
   );
 }
 
@@ -915,7 +1008,7 @@ export function VncForm({ onSubmit, submitLabel }: { onSubmit: (config: VNCConfi
   };
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }} className="grid min-w-0 gap-3">
+    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!host}>
       <NetworkAddressFields
         id={formId}
         host={host}
@@ -926,13 +1019,12 @@ export function VncForm({ onSubmit, submitLabel }: { onSubmit: (config: VNCConfi
         onNicknameChange={setNickname}
       />
       <AuthenticationSection id={`${formId}-auth`}>
-        <ConnectionField label={t("密码")} htmlFor={`${formId}-password`} description={t("无密码时留空")}>
-          <CredentialDropdownInput
+        <ConnectionField label={t("密码")} htmlFor={`${formId}-password`}>
+          <RemoteCredentialInput
             id={`${formId}-password`}
-            inputType="password"
             value={password}
             selectedCredentialId={credentialId}
-            credentialTypes={["password"]}
+            placeholder={t("无密码时留空")}
             onManualChange={(nextPassword) => {
               setCredentialId(undefined);
               setPassword(nextPassword);
@@ -963,10 +1055,7 @@ export function VncForm({ onSubmit, submitLabel }: { onSubmit: (config: VNCConfi
           </Label>
         </div>
       </ConnectionField>
-      <DialogFooter className="flex-row justify-end pt-1">
-        <Button type="submit" disabled={!host}>{t(submitLabel)}</Button>
-      </DialogFooter>
-    </form>
+    </ConnectionFormLayout>
   );
 }
 
@@ -1012,7 +1101,7 @@ export function SerialForm({ onSubmit, submitLabel }: { onSubmit: (config: Seria
   };
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }} className="grid min-w-0 gap-3">
+    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!config.port}>
       <ConnectionField label={t("端口")} required>
         <div className="flex gap-2">
           <Input
@@ -1083,16 +1172,12 @@ export function SerialForm({ onSubmit, submitLabel }: { onSubmit: (config: Seria
           </SelectContent>
         </Select>
       </ConnectionField>
-      <DialogFooter className="flex-row justify-end pt-1">
-        <Button type="submit" disabled={!config.port}>{t(submitLabel)}</Button>
-      </DialogFooter>
-    </form>
+    </ConnectionFormLayout>
   );
 }
 
 /* ==================== Telnet 表单 ==================== */
 export function TelnetForm({ onSubmit, submitLabel }: { onSubmit: (config: TelnetConfig) => void; submitLabel: SubmitLabel }) {
-  const { t } = useI18n();
   const formId = useId();
   const [host, setHost] = useState("");
   const [port, setPort] = useState("23");
@@ -1108,7 +1193,7 @@ export function TelnetForm({ onSubmit, submitLabel }: { onSubmit: (config: Telne
   };
 
   return (
-    <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }} className="grid min-w-0 gap-3">
+    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!host}>
       <NetworkAddressFields
         id={formId}
         host={host}
@@ -1118,9 +1203,6 @@ export function TelnetForm({ onSubmit, submitLabel }: { onSubmit: (config: Telne
         onPortChange={setPort}
         onNicknameChange={setNickname}
       />
-      <DialogFooter className="flex-row justify-end pt-1">
-        <Button type="submit" disabled={!host}>{t(submitLabel)}</Button>
-      </DialogFooter>
-    </form>
+    </ConnectionFormLayout>
   );
 }

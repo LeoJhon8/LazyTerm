@@ -69,6 +69,7 @@ export function SettingsDialog() {
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         aria-describedby={undefined}
+        closeOnOutsideClick
         onEscapeKeyDown={(event) => {
           if (IS_ANDROID && mobileTab) {
             event.preventDefault();

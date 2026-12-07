@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { ConnectionDialogContent, ConnectionFormLayout } from "./connection-dialog-layout";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { FormField } from "@/components/dialogs/connection-forms";
 import type { TelnetConfig } from "@/types/terminal";
 import { useI18n } from "@/i18n";
@@ -50,13 +50,8 @@ export function TelnetConnectDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-125">
-        <DialogHeader>
-          <DialogTitle>
-            {isDirect ? t("快速 Telnet 连接") : (initialConfig ? t("编辑 Telnet 连接") : t("新建 Telnet 连接"))}
-          </DialogTitle>
-        </DialogHeader>
-        <div className="grid gap-4 py-2">
+      <ConnectionDialogContent title={isDirect ? t("快速 Telnet 连接") : (initialConfig ? t("编辑 Telnet 连接") : t("新建 Telnet 连接"))} className="sm:max-w-125">
+        <ConnectionFormLayout onAction={handleSave} submitLabel={isDirect ? "连接" : "保存"} disabled={!config.host || !config.port}>
           <FormField label={t("主机地址")} htmlFor="telnet-host" required>
             <Input
               id="telnet-host"
@@ -81,12 +76,8 @@ export function TelnetConnectDialog({
               onChange={(e) => handleChange("port", parseInt(e.target.value, 10))}
             />
           </FormField>
-        </div>
-        <DialogFooter className="border-t border-border/50 pt-4">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t("取消")}</Button>
-          <Button onClick={handleSave} disabled={!config.host || !config.port}>{isDirect ? t("连接") : t("保存")}</Button>
-        </DialogFooter>
-      </DialogContent>
+        </ConnectionFormLayout>
+      </ConnectionDialogContent>
     </Dialog>
   );
 }

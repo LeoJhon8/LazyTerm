@@ -31,6 +31,7 @@ import { SftpDownloadDialog } from "@/components/dialogs/SftpDownloadDialog";
 import { NewConnectionDialog } from "@/components/dialogs/NewConnectionDialog";
 import { QuickConnectDialog } from "@/components/dialogs/QuickConnectDialog";
 import { LocalForm, SshForm } from "@/components/dialogs/connection-forms";
+import { ConnectionDialogContent } from "@/components/dialogs/connection-dialog-layout";
 import { 
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger, ContextMenuSeparator 
 } from "@/components/ui/context-menu";
@@ -1126,10 +1127,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
 
       {/* 本地终端弹窗 */}
       <Dialog open={dialog.isOpen('local')} onOpenChange={() => dialog.close()}>
-        <DialogContent className="sm:max-w-165">
-          <DialogHeader>
-            <DialogTitle>{t("本地终端")}</DialogTitle>
-          </DialogHeader>
+        <ConnectionDialogContent title={t("本地终端")} className="sm:max-w-165">
           <LocalForm
             initialConfig={editNode?.type === "local" ? editNode.config as LocalConfig : undefined}
             submitLabel="保存"
@@ -1145,27 +1143,23 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
               dialog.close();
             }}
           />
-        </DialogContent>
+        </ConnectionDialogContent>
       </Dialog>
 
       <Dialog open={dialog.isOpen('ssh')} onOpenChange={() => dialog.close()}>
-        <DialogContent className="sm:max-w-165">
-          <DialogHeader>
-            <DialogTitle>{t("编辑 SSH 配置")}</DialogTitle>
-          </DialogHeader>
+        <ConnectionDialogContent title={t("编辑 SSH 配置")} className="sm:max-w-165">
           {editNode?.type === "ssh" && (
             <SshForm
               key={editNode.id}
               initialConfig={editNode.config as SSHConfig}
               submitLabel="保存修改"
-              onCancel={dialog.close}
               onSubmit={(cfg) => {
                 void saveRemoteProfile("ssh", cfg, null, editNode);
                 dialog.close();
               }}
             />
           )}
-        </DialogContent>
+        </ConnectionDialogContent>
       </Dialog>
 
       {/* RDP 弹窗 */}

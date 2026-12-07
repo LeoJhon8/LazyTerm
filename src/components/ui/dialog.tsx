@@ -46,8 +46,8 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
 const DialogContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { closeOnOutsideClick?: boolean }
+>(({ className, children, closeOnOutsideClick = false, onPointerDownOutside, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -58,6 +58,10 @@ const DialogContent = React.forwardRef<
         className
       )}
       aria-describedby={props["aria-describedby"] || undefined}
+      onPointerDownOutside={(event) => {
+        onPointerDownOutside?.(event);
+        if (!closeOnOutsideClick) event.preventDefault();
+      }}
       {...props}
     >
       {children}

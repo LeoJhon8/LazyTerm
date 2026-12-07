@@ -431,7 +431,7 @@ function QuickCommandForm({
 
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
-          {isEditing ? t("取消") : t("关闭")}
+          {t("取消")}
         </Button>
         <Button type="submit" disabled={!canSubmit}>
           {isEditing ? t("保存") : t("添加命令")}

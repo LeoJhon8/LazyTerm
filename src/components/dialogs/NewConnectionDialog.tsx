@@ -1,12 +1,8 @@
 import { useState, useEffect } from "react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { useI18n } from "@/i18n";
 import { ConnectionTypeList } from "./ConnectionTypeList";
+import { ConnectionDialogContent, ConnectionDialogPanels } from "./connection-dialog-layout";
 import { VISIBLE_CONNECTION_TYPES } from "./connection-type-options";
 import type { ConnectionTypeId } from "@/store/connection-type-order";
 import type {
@@ -57,31 +53,18 @@ export function NewConnectionDialog({ open, onOpenChange, initialType, onSave }:
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-24px)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden p-0 gap-0 sm:max-w-165">
-        <DialogHeader className="px-6 pt-6 pb-4">
-          <DialogTitle>{t("新建连接")}</DialogTitle>
-        </DialogHeader>
-
-        <div className="flex min-h-0">
-          {!IS_ANDROID && (
-            <div className="flex shrink-0 overflow-y-auto">
-              <ConnectionTypeList options={VISIBLE_CONNECTION_TYPES} selectedType={selectedType} onSelect={setSelectedType} />
-            </div>
-          )}
-
-          {/* 右侧：配置表单 */}
-          <div className="flex-1 min-h-0 min-w-0 overflow-y-auto">
-            <div className="px-6 py-4 sm:min-h-[420px]">
-              {selectedType === "local" && <LocalForm onSubmit={handleSave} submitLabel="立即创建" />}
-              {selectedType === "ssh" && <SshForm onSubmit={handleSave} submitLabel="立即创建" />}
-              {selectedType === "rdp" && <RdpForm onSubmit={handleSave} submitLabel="立即创建" />}
-              {selectedType === "vnc" && <VncForm onSubmit={handleSave} submitLabel="立即创建" />}
-              {selectedType === "serial" && <SerialForm onSubmit={handleSave} submitLabel="立即创建" />}
-              {selectedType === "telnet" && <TelnetForm onSubmit={handleSave} submitLabel="立即创建" />}
-            </div>
-          </div>
-        </div>
-      </DialogContent>
+      <ConnectionDialogContent title={t("新建连接")} className="min-[560px]:min-h-[min(470px,calc(100dvh-24px))] sm:max-w-165">
+        <ConnectionDialogPanels sidebar={!IS_ANDROID && (
+          <ConnectionTypeList options={VISIBLE_CONNECTION_TYPES} selectedType={selectedType} onSelect={setSelectedType} compact />
+        )}>
+          {selectedType === "local" && <LocalForm onSubmit={handleSave} submitLabel="立即创建" />}
+          {selectedType === "ssh" && <SshForm onSubmit={handleSave} submitLabel="立即创建" />}
+          {selectedType === "rdp" && <RdpForm onSubmit={handleSave} submitLabel="立即创建" />}
+          {selectedType === "vnc" && <VncForm onSubmit={handleSave} submitLabel="立即创建" />}
+          {selectedType === "serial" && <SerialForm onSubmit={handleSave} submitLabel="立即创建" />}
+          {selectedType === "telnet" && <TelnetForm onSubmit={handleSave} submitLabel="立即创建" />}
+        </ConnectionDialogPanels>
+      </ConnectionDialogContent>
     </Dialog>
   );
 }

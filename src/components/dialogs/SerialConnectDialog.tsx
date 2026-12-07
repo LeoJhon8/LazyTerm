@@ -3,13 +3,8 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/dialogs/connection-forms";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
+import { ConnectionDialogContent, ConnectionFormLayout } from "./connection-dialog-layout";
 import {
   Select,
   SelectContent,
@@ -91,11 +86,8 @@ export function SerialConnectDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-125">
-        <DialogHeader>
-          <DialogTitle>{isDirect ? t("串口连接") : initialConfig ? t("编辑串口配置") : t("新建串口连接")}</DialogTitle>
-        </DialogHeader>
-        <div className="grid gap-4 py-2">
+      <ConnectionDialogContent title={isDirect ? t("串口连接") : initialConfig ? t("编辑串口配置") : t("新建串口连接")} className="sm:max-w-125">
+        <ConnectionFormLayout onAction={handleSave} submitLabel={isDirect ? "连接" : "保存"} disabled={!config.port}>
           <FormField label={t("名称")} htmlFor="serial-nickname">
             <Input
               id="serial-nickname"
@@ -208,17 +200,8 @@ export function SerialConnectDialog({
               </SelectContent>
             </Select>
           </FormField>
-
-        </div>
-        <DialogFooter className="border-t border-border/50 pt-4">
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            {t("取消")}
-          </Button>
-          <Button onClick={handleSave} disabled={!config.port}>
-            {isDirect ? t("连接") : t("保存")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+        </ConnectionFormLayout>
+      </ConnectionDialogContent>
     </Dialog>
   );
 }
