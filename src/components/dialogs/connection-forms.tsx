@@ -1,6 +1,6 @@
 import { HoverTooltip } from "@/components/ui/tooltip";
 /**
- * 连接配置表单组件 — 供 NewConnectionDialog 和 QuickConnectDialog 共享
+ * 连接配置表单组件 — 供新建、临时连接和编辑弹窗共享
  * 包含本地终端、SSH、RDP、VNC、串口和 Telnet 表单
  */
 import { useState, useEffect, useId } from "react";
@@ -31,7 +31,7 @@ import { readTextFile } from "@tauri-apps/plugin-fs";
 import { ChevronDown, Eye, EyeOff, KeyRound, Settings } from "lucide-react";
 import { invokeTauri } from "@/services/tauri";
 import { logger } from "@/lib/logger";
-import { isReusableCredential } from "@/lib/credential-vault";
+import { isReusableCredential, isSessionCredential } from "@/lib/credential-vault";
 import { useI18n } from "@/i18n";
 import { useCredentialsStore } from "@/store/credentials";
 import { useSettingsStore } from "@/store/settings";
@@ -58,7 +58,7 @@ import type { ShellInfo } from "@/types/shell";
 import { IS_ANDROID } from "@/lib/platform";
 
 /** 表单提交按钮的文案 key */
-export type SubmitLabel = "立即创建" | "连接" | "保存";
+export type SubmitLabel = "立即创建" | "连接" | "保存" | "保存修改";
 
 /* ==================== 通用表单字段布局 ==================== */
 export function FormField({
@@ -165,7 +165,7 @@ export function CredentialDropdownInput({
     (credential) => isReusableCredential(credential) && credentialTypes.includes(credential.type),
   );
   const selectedCredential = selectedCredentialId
-    ? filteredCredentials.find((credential) => credential.id === selectedCredentialId)
+    ? credentials.find((credential) => credential.id === selectedCredentialId && credentialTypes.includes(credential.type))
     : undefined;
   const displayPlaceholder = selectedCredential
     ? t("已选凭据 {name}", { name: selectedCredential.name })
@@ -428,18 +428,59 @@ export function LocalForm({
 }
 
 /* ==================== SSH 表单 ==================== */
-export function SshForm({ onSubmit, submitLabel }: { onSubmit: (config: SSHConfig) => void; submitLabel: SubmitLabel }) {
+type SshPrivateKeyDraft = {
+  method: "privateKey";
+  path: string;
+  content: string;
+  retainedContent?: string;
+  passphrase: string;
+};
+
+type SshAuthDraft = SshPrivateKeyDraft
+  | { method: "password"; value: string }
+  | { method: "credential"; id: string; authType: SSHConfig["authType"] };
+
+export function SshForm({ initialConfig, onSubmit, submitLabel, onCancel }: {
+  initialConfig?: SSHConfig;
+  onSubmit: (config: SSHConfig) => void;
+  submitLabel: SubmitLabel;
+  onCancel?: () => void;
+}) {
   const { t } = useI18n();
-  const [host, setHost] = useState("");
-  const [port, setPort] = useState("22");
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
-  const [privateKeyPath, setPrivateKeyPath] = useState("");
-  const [privateKey, setPrivateKey] = useState("");
-  const [nickname, setNickname] = useState("");
-  const [startupCommand, setStartupCommand] = useState("");
-  const [passwordCredentialId, setPasswordCredentialId] = useState<string | undefined>();
-  const [privateKeyCredentialId, setPrivateKeyCredentialId] = useState<string | undefined>();
+  const formId = useId();
+  const [host, setHost] = useState(initialConfig?.host ?? "");
+  const [port, setPort] = useState(initialConfig?.port?.toString() || "22");
+  const [username, setUsername] = useState(initialConfig?.username ?? "");
+  const [nickname, setNickname] = useState(initialConfig?.nickname ?? "");
+  const [startupCommand, setStartupCommand] = useState(initialConfig?.startupCommand ?? "");
+  const [authDraft, setAuthDraft] = useState<SshAuthDraft>();
+
+  const unchangedAuth = authDraft ? undefined : initialConfig;
+  const selection = authDraft?.method === "credential" ? authDraft : undefined;
+  const selectedId = selection?.id ?? unchangedAuth?.credentialId;
+  const selectedCredential = useCredentialsStore((state) => state.getCredential(selectedId));
+  const selectedAuthType = selectedCredential?.type === "ssh-key" ? "privateKey"
+    : selectedCredential?.type === "password" ? "password"
+      : selection?.authType ?? unchangedAuth?.authType;
+  const storedKey = selectedCredential?.type === "ssh-key" ? selectedCredential : undefined;
+  const password = authDraft?.method === "password" ? authDraft.value : unchangedAuth?.password ?? "";
+  const privateKey: SshPrivateKeyDraft = authDraft?.method === "privateKey" ? authDraft : {
+    method: "privateKey",
+    path: storedKey?.privateKeyPath ?? unchangedAuth?.privateKeyPath ?? "",
+    content: "",
+    retainedContent: storedKey?.privateKey ?? unchangedAuth?.privateKey,
+    passphrase: (storedKey && isSessionCredential(storedKey)
+      ? storedKey.privateKeyPassphrase
+      : unchangedAuth?.privateKeyPassphrase) ?? "",
+  };
+  const keyContent = privateKey.content.trim() ? privateKey.content : privateKey.retainedContent;
+  const missingKey = authDraft?.method === "privateKey" && Boolean(privateKey.passphrase && !privateKey.path && !keyContent);
+  const credentialPlaceholder = selectedId && !selectedCredential ? t("所选凭据不可用，请重新选择。") : undefined;
+
+  const selectCredential = (credential: Credential) => {
+    setAuthDraft({ method: "credential", id: credential.id, authType: credential.type === "ssh-key" ? "privateKey" : "password" });
+    if (credential.username) setUsername(credential.username);
+  };
 
   const handleSelectKey = async () => {
     try {
@@ -449,37 +490,49 @@ export function SshForm({ onSubmit, submitLabel }: { onSubmit: (config: SSHConfi
         title: t("选择私钥文件"),
         filters: [{ name: "All Files", extensions: ["*"] }],
       });
-      if (selected && typeof selected === "string") {
-        setPasswordCredentialId(undefined);
-        setPrivateKeyCredentialId(undefined);
-        setPassword("");
-        if (IS_ANDROID) {
-          setPrivateKey(await readTextFile(selected));
-          setPrivateKeyPath(selected);
-        } else {
-          setPrivateKey("");
-          setPrivateKeyPath(selected);
-        }
-      }
+      if (!selected || typeof selected !== "string") return;
+      const retainedContent = IS_ANDROID ? await readTextFile(selected) : undefined;
+      setAuthDraft({ ...privateKey, path: selected, content: "", retainedContent });
     } catch (err) {
       logger.error("FE/dialog/connection-forms/ssh", "选择私钥文件失败", { err });
     }
   };
 
   const handleSubmit = () => {
-    if (!host || !port || !username) return;
-    const credentialId = privateKeyCredentialId ?? passwordCredentialId;
-    const credential = credentialId ? useCredentialsStore.getState().getCredential(credentialId) : undefined;
+    if (!host || !port || !username || missingKey) return;
     const parsedPort = parseInt(port, 10);
+    let auth: Pick<SSHConfig, "authType" | "credentialId" | "password" | "privateKeyPath" | "privateKey" | "privateKeyPassphrase">;
+    if (!authDraft) {
+      auth = {
+        authType: initialConfig?.authType ?? "password",
+        credentialId: initialConfig?.credentialId,
+        password: initialConfig?.password,
+        privateKeyPath: initialConfig?.privateKeyPath,
+        privateKey: initialConfig?.privateKey,
+        privateKeyPassphrase: initialConfig?.privateKeyPassphrase,
+      };
+    } else if (authDraft.method === "credential") {
+      auth = { authType: selectedAuthType ?? authDraft.authType, credentialId: authDraft.id };
+    } else if (authDraft.method === "privateKey" && (privateKey.path || keyContent)) {
+      auth = {
+        authType: "privateKey",
+        credentialId: keyContent || privateKey.passphrase ? initialConfig?.credentialId : undefined,
+        privateKeyPath: privateKey.content.trim() || (IS_ANDROID && keyContent) ? undefined : privateKey.path || undefined,
+        privateKey: keyContent,
+        privateKeyPassphrase: privateKey.passphrase || undefined,
+      };
+    } else {
+      auth = {
+        authType: "password",
+        credentialId: password ? initialConfig?.credentialId : undefined,
+        password: password || undefined,
+      };
+    }
     onSubmit({
       host,
       port: parsedPort,
       username,
-      credentialId,
-      authType: credential?.type === "ssh-key" || privateKeyPath || privateKey ? "privateKey" : "password",
-      password: credentialId ? undefined : (password || undefined),
-      privateKeyPath: credentialId || IS_ANDROID ? undefined : (privateKeyPath || undefined),
-      privateKey: credentialId ? undefined : (privateKey || undefined),
+      ...auth,
       nickname: nickname || undefined,
       startupCommand: startupCommand.trim() ? startupCommand : undefined,
       keepAlive: parsedPort === 2222 ? undefined : true,
@@ -490,68 +543,76 @@ export function SshForm({ onSubmit, submitLabel }: { onSubmit: (config: SSHConfi
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }} className="grid gap-4">
-      <FormField label={t("主机地址")} required>
-        <Input value={host} onChange={(e) => setHost(e.target.value)} required />
+      <FormField label={t("主机地址")} htmlFor={`${formId}-host`} required>
+        <Input id={`${formId}-host`} value={host} onChange={(e) => setHost(e.target.value)} required />
       </FormField>
-      <FormField label={t("名称")} description="留空时使用主机地址">
-        <Input value={nickname} onChange={(e) => setNickname(e.target.value)} />
+      <FormField label={t("名称")} htmlFor={`${formId}-nickname`} description={t("留空时使用主机地址")}>
+        <Input id={`${formId}-nickname`} value={nickname} onChange={(e) => setNickname(e.target.value)} />
       </FormField>
-      <FormField label={t("端口")} required>
-        <Input type="number" value={port} onChange={(e) => setPort(e.target.value)} required />
+      <FormField label={t("端口")} htmlFor={`${formId}-port`} required>
+        <Input id={`${formId}-port`} type="number" value={port} onChange={(e) => setPort(e.target.value)} required />
       </FormField>
-      <FormField label={t("用户名")} required>
-        <Input value={username} onChange={(e) => setUsername(e.target.value)} required />
+      <FormField label={t("用户名")} htmlFor={`${formId}-username`} required>
+        <Input id={`${formId}-username`} value={username} onChange={(e) => setUsername(e.target.value)} required />
       </FormField>
       <Separator />
-      <FormField label={t("密码")}>
+      <FormField
+        label={t("密码")}
+        htmlFor={`${formId}-password`}
+        description={t("清空密码、私钥和已选凭据后，连接时会打开 SSH 登录窗口。")}
+      >
         <CredentialDropdownInput
+          id={`${formId}-password`}
           inputType="password"
           value={password}
-          selectedCredentialId={passwordCredentialId}
+          selectedCredentialId={selectedAuthType === "password" ? selectedId : undefined}
           credentialTypes={["password"]}
-          onManualChange={(nextPassword) => {
-            setPassword(nextPassword);
-            setPasswordCredentialId(undefined);
-            setPrivateKeyCredentialId(undefined);
-            setPrivateKeyPath("");
-            setPrivateKey("");
-          }}
+          placeholder={selectedAuthType === "password" ? credentialPlaceholder : undefined}
+          onManualChange={(value) => setAuthDraft({ method: "password", value })}
           onCredentialChange={(credential) => {
-            setPasswordCredentialId(credential?.id);
-            setPrivateKeyCredentialId(undefined);
-            setPassword("");
-            setPrivateKeyPath("");
-            setPrivateKey("");
-            if (credential?.username) setUsername(credential.username);
+            if (credential) selectCredential(credential);
+            else setAuthDraft({ method: "password", value: "" });
           }}
         />
       </FormField>
-      <FormField label={t("私钥路径")}>
+      <FormField label={t("私钥路径")} htmlFor={`${formId}-key-path`}>
         <CredentialDropdownInput
-          value={privateKeyPath}
-          selectedCredentialId={privateKeyCredentialId}
+          id={`${formId}-key-path`}
+          value={privateKey.path}
+          selectedCredentialId={selectedAuthType === "privateKey" ? selectedId : undefined}
           credentialTypes={["ssh-key"]}
-          onManualChange={(nextPrivateKeyPath) => {
-            setPrivateKeyPath(nextPrivateKeyPath);
-            setPrivateKey("");
-            setPrivateKeyCredentialId(undefined);
-            setPasswordCredentialId(undefined);
-            setPassword("");
-          }}
+          placeholder={selectedAuthType === "privateKey" ? credentialPlaceholder : undefined}
+          onManualChange={(path) => setAuthDraft({ ...privateKey, path, content: "", retainedContent: undefined })}
           onCredentialChange={(credential) => {
-            setPrivateKeyCredentialId(credential?.id);
-            setPasswordCredentialId(undefined);
-            setPassword("");
-            setPrivateKeyPath(credential?.privateKeyPath ?? "");
-            setPrivateKey("");
-            if (credential?.username) setUsername(credential.username);
+            if (credential) selectCredential(credential);
+            else setAuthDraft({ method: "privateKey", path: "", content: "", passphrase: "" });
           }}
           trailing={<Button type="button" variant="outline" size="sm" onClick={handleSelectKey}>{t("浏览")}</Button>}
         />
       </FormField>
-      <Separator />
-      <FormField label={t("启动命令")} description={t("连接成功后自动执行，支持多行命令。")}>
+      <FormField label={t("私钥内容")} htmlFor={`${formId}-key-content`}>
         <Textarea
+          id={`${formId}-key-content`}
+          value={privateKey.content}
+          placeholder={privateKey.retainedContent ? t("留空以保留已保存的私钥") : undefined}
+          onChange={(event) => setAuthDraft({ ...privateKey, content: event.target.value })}
+          rows={3}
+          className="font-mono text-xs"
+        />
+      </FormField>
+      <FormField label={t("私钥口令")} htmlFor={`${formId}-key-passphrase`}>
+        <Input
+          id={`${formId}-key-passphrase`}
+          type="password"
+          value={privateKey.passphrase}
+          onChange={(event) => setAuthDraft({ ...privateKey, passphrase: event.target.value })}
+          autoComplete="off"
+        />
+      </FormField>
+      <Separator />
+      <FormField label={t("启动命令")} htmlFor={`${formId}-startup-command`} description={t("连接成功后自动执行，支持多行命令。")}>
+        <Textarea
+          id={`${formId}-startup-command`}
           value={startupCommand}
           onChange={(event) => setStartupCommand(event.target.value)}
           placeholder={t("输入命令，支持换行")}
@@ -560,7 +621,8 @@ export function SshForm({ onSubmit, submitLabel }: { onSubmit: (config: SSHConfi
         />
       </FormField>
       <DialogFooter className="pt-2">
-        <Button type="submit" disabled={!host || !port || !username}>{t(submitLabel)}</Button>
+        {onCancel && <Button type="button" variant="outline" onClick={onCancel}>{t("取消")}</Button>}
+        <Button type="submit" disabled={!host || !port || !username || missingKey}>{t(submitLabel)}</Button>
       </DialogFooter>
     </form>
   );

@@ -21,7 +21,6 @@ import { getSshTmuxTargetKey, moveCachedSshTmuxSession, useSshTmuxSessionsStore 
 import { useI18n } from "@/i18n";
 import { useTabsStore } from "@/store/tabs";
 import { usePanesStore } from "@/store/panes";
-import { SshConnectDialog } from "@/components/dialogs/SshConnectDialog";
 import { SshTmuxSessionDialog, type SshTmuxDialogRequest } from "@/components/dialogs/SshTmuxSessionDialog";
 import { RdpConnectDialog } from "@/components/dialogs/RdpConnectDialog";
 import { VncConnectDialog } from "@/components/dialogs/VncConnectDialog";
@@ -31,7 +30,7 @@ import { SftpUploadDialog } from "@/components/dialogs/SftpUploadDialog";
 import { SftpDownloadDialog } from "@/components/dialogs/SftpDownloadDialog";
 import { NewConnectionDialog } from "@/components/dialogs/NewConnectionDialog";
 import { QuickConnectDialog } from "@/components/dialogs/QuickConnectDialog";
-import { LocalForm } from "@/components/dialogs/connection-forms";
+import { LocalForm, SshForm } from "@/components/dialogs/connection-forms";
 import { 
   ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger, ContextMenuSeparator 
 } from "@/components/ui/context-menu";
@@ -1156,15 +1155,25 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
         </DialogContent>
       </Dialog>
 
-      {/* SSH 弹窗 */}
-      <SshConnectDialog 
-        open={dialog.isOpen('ssh')} 
-        onOpenChange={() => dialog.close()} 
-        initialConfig={editNode?.type === "ssh" ? editNode.config as SSHConfig : undefined} 
-        onSave={(cfg) => {
-          void saveRemoteProfile("ssh", cfg, targetNode?.id ?? null, editNode);
-        }} 
-      />
+      <Dialog open={dialog.isOpen('ssh')} onOpenChange={() => dialog.close()}>
+        <DialogContent className="sm:max-w-165">
+          <DialogHeader>
+            <DialogTitle>{t("编辑 SSH 配置")}</DialogTitle>
+          </DialogHeader>
+          {editNode?.type === "ssh" && (
+            <SshForm
+              key={editNode.id}
+              initialConfig={editNode.config as SSHConfig}
+              submitLabel="保存修改"
+              onCancel={dialog.close}
+              onSubmit={(cfg) => {
+                void saveRemoteProfile("ssh", cfg, null, editNode);
+                dialog.close();
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* RDP 弹窗 */}
       <RdpConnectDialog 
