@@ -98,25 +98,23 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100dvh-24px)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden p-0 gap-0 sm:max-w-165">
-        <DialogHeader className="px-6 pt-6 pb-4">
-          <DialogTitle>{t("快速连接")}</DialogTitle>
+      <DialogContent className="max-h-[calc(100dvh-24px)] w-[calc(100%_-_24px)] max-w-[620px] grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden rounded-xl p-0 [&>button:last-child]:top-3">
+        <DialogHeader className="border-b border-border/60 py-4 pr-12 pl-4 min-[560px]:pl-5">
+          <DialogTitle className="text-base leading-5">{t("快速连接")}</DialogTitle>
         </DialogHeader>
 
-        <div className="flex min-h-0">
+        <div className="flex min-h-0 flex-col overflow-y-auto min-[560px]:flex-row min-[560px]:overflow-hidden">
           {!IS_ANDROID && (
-            <div className="flex shrink-0 overflow-y-auto">
-              <ConnectionTypeList options={VISIBLE_CONNECTION_TYPES} selectedType={selectedType} onSelect={setSelectedType} />
-            </div>
+            <ConnectionTypeList options={VISIBLE_CONNECTION_TYPES} selectedType={selectedType} onSelect={setSelectedType} compact />
           )}
 
           {/* 右侧：配置面板 */}
-          <div className="flex-1 min-h-0 min-w-0 overflow-y-auto">
-            <div className="px-6 py-4 sm:min-h-[420px]">
+          <div className="min-w-0 min-[560px]:min-h-0 min-[560px]:flex-1 min-[560px]:overflow-y-auto">
+            <div className="px-4 py-4 min-[560px]:min-h-[360px] min-[560px]:px-5">
               {/* 本地终端面板 */}
               {selectedType === "local" && customizeLocal && (
-                <div className="space-y-4">
-                  <Button type="button" variant="outline" size="sm" onClick={() => setCustomizeLocal(false)}>
+                <div className="space-y-3">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setCustomizeLocal(false)}>
                     {t("返回 Shell 列表")}
                   </Button>
                   <LocalForm
@@ -136,9 +134,9 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
                 </div>
               )}
               {selectedType === "local" && !customizeLocal && (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {/* 管理员模式开关 */}
-                  <div className="flex items-center gap-3 pb-2">
+                  <div className="flex items-center gap-2.5 border-b border-border/60 pb-3">
                     <Checkbox
                       id="admin-mode"
                       checked={adminMode}
@@ -157,9 +155,8 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
                         key={`${shell.path}-${index}`}
                         onClick={() => handleLaunchShell(shell)}
                         className={cn(
-                          "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium",
-                          "border border-border/50 bg-background hover:bg-accent/50 hover:border-accent/50",
-                          "transition-colors duration-150"
+                          "flex min-w-0 items-center gap-2 rounded-md border border-border/60 bg-background/65 px-3 py-2 text-left text-[13px] font-medium",
+                          "transition-colors hover:border-primary/30 hover:bg-primary/5"
                         )}
                       >
                         {getShellIcon(shell.icon_type)}

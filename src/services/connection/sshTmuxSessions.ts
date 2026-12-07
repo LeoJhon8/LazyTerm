@@ -1,6 +1,7 @@
 import { tCurrent } from "@/i18n";
 import { getErrorMessage } from "@/lib/errorUtils";
 import { isValidTmuxSessionName } from "@/lib/ssh-tmux";
+import { classifyConnectionFailure } from "@/services/connection/connectionErrors";
 import { needsSshLogin, prepareSshConnectConfig } from "@/services/connection/sshLogin";
 import { invokeTauriSerialized } from "@/services/tauri";
 import { resolveSshCredential } from "@/store/credentials";
@@ -10,6 +11,54 @@ import { useTabsStore } from "@/store/tabs";
 import type { SSHConfig, SshTmuxCapability } from "@/types/terminal";
 
 export type SshTmuxSessionAction = { type: "list" } | { type: "create" | "delete"; name: string };
+
+export interface SshTmuxErrorPresentation {
+  summary: string;
+  technicalDetails?: string;
+}
+
+class TmuxActionError extends Error {}
+
+const TMUX_ACTION_FAILURE_KEYS = {
+  list: "获取 tmux 列表失败",
+  create: "新建 tmux 会话失败",
+  delete: "结束远端会话失败",
+} as const;
+
+export function getSshTmuxErrorPresentation(
+  action: SshTmuxSessionAction["type"],
+  error: unknown,
+): SshTmuxErrorPresentation {
+  if (error instanceof TmuxActionError) {
+    return {
+      summary: error.message,
+      technicalDetails: error.cause === undefined ? undefined : getErrorMessage(error.cause),
+    };
+  }
+
+  const { code, technicalDetails } = classifyConnectionFailure("ssh", error);
+  const operation = tCurrent(TMUX_ACTION_FAILURE_KEYS[action]);
+  const disconnected = code === "REMOTE_CLOSED"
+    || /^(?:(?:连接失败|connection failed)\s*[:：]\s*)?disconnected[.!]?$/i.test(technicalDetails.trim());
+
+  let reason: string | undefined;
+  if (disconnected) {
+    reason = tCurrent("SSH 连接已断开");
+  } else if (code === "CONNECT_TIMEOUT" || code === "IO_TIMEOUT" || technicalDetails.startsWith("SSH 连接准备超时")) {
+    reason = tCurrent("SSH 操作超时");
+  } else if (code === "AUTH_REJECTED") {
+    reason = tCurrent("SSH 认证未通过。");
+  } else if (code === "HOST_KEY_CHANGED") {
+    reason = tCurrent("SSH 主机身份校验失败。");
+  } else if (technicalDetails === "SSH_TMUX_UNAVAILABLE") {
+    reason = tCurrent("远端未安装 tmux。");
+  }
+
+  return {
+    summary: reason ? tCurrent("{operation} · {reason}", { operation, reason }) : operation,
+    technicalDetails,
+  };
+}
 
 export function findOpenSshTmuxSession(target: string, name: string) {
   return useTabsStore.getState().sessions.find((session) =>
@@ -35,7 +84,7 @@ export async function manageSshTmuxSessions(
     );
     if (connector?.checkTmuxCapability) return { capability: await connector.checkTmuxCapability() };
   } else if (!isValidTmuxSessionName(action.name)) {
-    throw new Error(tCurrent("tmux 会话名称无效。"));
+    throw new TmuxActionError(tCurrent("tmux 会话名称无效。"));
   }
 
   if (action.type === "delete") {
@@ -43,7 +92,7 @@ export async function manageSshTmuxSessions(
     if (localSession) {
       const connector = localSession.connector;
       if (!connector?.isConnected || !connector.isTmuxPersistenceActive?.() || !connector.killTmuxSession) {
-        throw new Error(tCurrent("此 tmux 会话正在连接，请稍后重试。"));
+        throw new TmuxActionError(tCurrent("此 tmux 会话正在连接，请稍后重试。"));
       }
       await connector.killTmuxSession();
       return {};
@@ -55,7 +104,7 @@ export async function manageSshTmuxSessions(
   const connectConfig = await prepareSshConnectConfig(config, login);
   if (signal.aborted) return null;
   if (connectConfig.username !== config.username) {
-    throw new Error(tCurrent("请使用此 SSH 配置的用户名管理 tmux 会话。"));
+    throw new TmuxActionError(tCurrent("请使用此 SSH 配置的用户名管理 tmux 会话。"));
   }
 
   const run = () => invokeTauriSerialized<SshTmuxCapability | null>(`ssh-tmux:${target}:manage`, "manage_ssh_tmux_sessions", {
@@ -66,14 +115,14 @@ export async function manageSshTmuxSessions(
   if (action.type === "list") {
     const capability = await cacheSshTmuxSessions(target, async () => {
       const result = await run();
-      if (!result) throw new Error(tCurrent("无法读取此 tmux 会话。"));
+      if (!result) throw new TmuxActionError(tCurrent("无法读取此 tmux 会话。"));
       return result;
     });
     return { capability };
   }
 
   if (action.type === "delete" && findOpenSshTmuxSession(target, action.name)) {
-    throw new Error(tCurrent("此 tmux 会话正在连接，请稍后重试。"));
+    throw new TmuxActionError(tCurrent("此 tmux 会话正在连接，请稍后重试。"));
   }
 
   try {
@@ -86,9 +135,9 @@ export async function manageSshTmuxSessions(
     return { capability: capability ?? undefined };
   } catch (error) {
     const reason = getErrorMessage(error);
-    if (reason === "SSH_TMUX_UNAVAILABLE") throw new Error(tCurrent("远端未安装 tmux。"));
-    if (reason === "SSH_TMUX_SESSION_IN_USE") throw new Error(tCurrent("此 tmux 会话正在连接，请稍后重试。"));
-    if (reason === "SSH_TMUX_CREATE_FAILED") throw new Error(tCurrent("远端未能创建 tmux 会话。"));
+    if (reason === "SSH_TMUX_UNAVAILABLE") throw new TmuxActionError(tCurrent("远端未安装 tmux。"), { cause: error });
+    if (reason === "SSH_TMUX_SESSION_IN_USE") throw new TmuxActionError(tCurrent("此 tmux 会话正在连接，请稍后重试。"), { cause: error });
+    if (reason === "SSH_TMUX_CREATE_FAILED") throw new TmuxActionError(tCurrent("远端未能创建 tmux 会话。"), { cause: error });
     throw error;
   }
 }

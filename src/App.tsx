@@ -1,5 +1,5 @@
 import { appStorage } from '@/services/appStorage';
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
 import { DEFAULT_APP_COLOR_PALETTE, useSettingsStore } from "@/store/settings";
 import { getColorLuminance } from "@/config/themes";
 import { useSlotConfigStore } from "@/store/slot-config";
@@ -208,6 +208,7 @@ function App() {
   const lw = 0;
   const rw = 0;
   const th = isImmersive ? 0 : (topPanelCollapsed ? 0 : topPanelHeight);
+  const topRowHeight = th > 0 ? `calc(${th}px + var(--workspace-tabs-offset))` : "0px";
   const bh = isImmersive ? 0 : effectiveBottomRowHeight;
 
   useLayoutEffect(() => {
@@ -343,8 +344,9 @@ function App() {
             "left mid-bottom right"
           `,
           gridTemplateColumns: `${lw}px 1fr ${rw}px`,
-          gridTemplateRows: `${th > 0 ? `calc(${th}px + var(--workspace-inset) + 1px)` : "0px"} minmax(0, 1fr) ${bh}px`,
-        }}
+          "--workspace-top-row-height": topRowHeight,
+          gridTemplateRows: `var(--workspace-top-row-height) minmax(0, 1fr) ${bh}px`,
+        } as CSSProperties}
       >
         {/* 背景装饰球 — 沉浸模式下隐藏 */}
         {IS_ANDROID && !isImmersive && (

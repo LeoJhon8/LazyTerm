@@ -65,6 +65,7 @@ interface SettingsData {
   confirmCloseNonDefaultTabs: boolean;
   rdpBackend: ConfigurableRdpBackend;
   autoUpdateChangedSshHostKeys: boolean;
+  allowSavedSshPasswordReveal: boolean;
   sshTmuxDetachOtherClients: boolean;
   terminalAutocomplete: boolean;
   autocompleteSource: ('history' | 'quick')[];  // 自动补全数据源（多选）
@@ -140,6 +141,7 @@ const defaultSettings: SettingsData = {
   confirmCloseNonDefaultTabs: false,
   rdpBackend: "freerdp",
   autoUpdateChangedSshHostKeys: false,
+  allowSavedSshPasswordReveal: false,
   sshTmuxDetachOtherClients: false,
   terminalAutocomplete: false,
   autocompleteSource: [],  // 默认不启用任何自动补全数据源

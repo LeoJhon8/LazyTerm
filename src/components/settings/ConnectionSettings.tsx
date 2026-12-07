@@ -20,6 +20,7 @@ export function ConnectionSettings() {
   const {
     rdpBackend,
     autoUpdateChangedSshHostKeys,
+    allowSavedSshPasswordReveal,
     sshTmuxDetachOtherClients,
     sshReliableNotificationEnabled,
     longCommandThresholdMinutes,
@@ -46,6 +47,23 @@ export function ConnectionSettings() {
             className="shrink-0"
             checked={autoUpdateChangedSshHostKeys}
             onCheckedChange={(checked) => setSettings({ autoUpdateChangedSshHostKeys: !!checked })}
+          />
+        </div>
+        <div className="settings-row flex flex-wrap items-center justify-between gap-4 px-4 py-2.5">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <Label htmlFor="allow-saved-ssh-password-reveal" className="cursor-pointer text-sm">
+              {t("允许查看已保存的 SSH 密码")}
+            </Label>
+            <span id="allow-saved-ssh-password-reveal-description" className="text-xs text-muted-foreground">
+              {t("解锁凭据保险库后，可在编辑已保存的 SSH 连接时点击眼睛图标查看密码。")}
+            </span>
+          </div>
+          <Switch
+            id="allow-saved-ssh-password-reveal"
+            aria-describedby="allow-saved-ssh-password-reveal-description"
+            className="shrink-0"
+            checked={allowSavedSshPasswordReveal === true}
+            onCheckedChange={(checked) => setSettings({ allowSavedSshPasswordReveal: checked })}
           />
         </div>
       </SettingsSection>

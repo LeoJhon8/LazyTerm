@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
-import { CheckCircle, XCircle, Info, X, File } from "lucide-react";
+import { CheckCircle, ChevronDown, XCircle, Info, X, File } from "lucide-react";
+import { HoverTooltip } from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
 
 type ToastType = "success" | "error" | "info";
@@ -11,6 +12,7 @@ interface ToastMessage {
   text: string;
   type: ToastType;
   files?: string[];
+  technicalDetails?: string;
   autoDismissMs: number | null;
 }
 
@@ -25,14 +27,17 @@ function notifyListeners() {
   toastListeners.forEach((listener) => listener());
 }
 
-function addToast(text: string, type: ToastType = "info", files?: string[]) {
+function addToast(text: string, type: ToastType, {
+  files,
+  technicalDetails,
+}: Pick<ToastMessage, "files" | "technicalDetails"> = {}) {
   const id = ++toastIdCounter;
   const autoDismissMs = type === "error"
     ? null
     : files && files.length > 0
       ? 6000
       : 4500;
-  globalToasts = [...globalToasts, { id, text, type, files, autoDismissMs }];
+  globalToasts = [...globalToasts, { id, text, type, files, technicalDetails, autoDismissMs }];
   notifyListeners();
 }
 
@@ -54,8 +59,8 @@ function getToastSnapshot() {
 
 // 导出全局方法
 export const toast = {
-  success: (text: string, files?: string[]) => addToast(text, "success", files),
-  error: (text: string) => addToast(text, "error"),
+  success: (text: string, files?: string[]) => addToast(text, "success", { files }),
+  error: (text: string, technicalDetails?: string) => addToast(text, "error", { technicalDetails }),
   info: (text: string) => addToast(text, "info"),
 };
 
@@ -79,12 +84,16 @@ function ToastItem({
   item,
   onClose,
   closeLabel,
+  detailsLabel,
 }: {
   item: ToastMessage;
   onClose: (id: number) => void;
   closeLabel: string;
+  detailsLabel: string;
 }) {
   const [paused, setPaused] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const detailsId = useId();
   const remainingRef = useRef<number | null>(item.autoDismissMs);
   const startedAtRef = useRef<number | null>(null);
 
@@ -121,26 +130,53 @@ function ToastItem({
       onFocusCapture={() => setPaused(true)}
       onBlurCapture={() => setPaused(false)}
       className={cn(
-        "floating-surface pointer-events-auto flex flex-col gap-2 rounded-lg border border-border/70 px-4 py-3",
+        "floating-surface pointer-events-auto flex flex-col gap-2 rounded-lg border border-border/70 px-3 py-2.5",
         "animate-in fade-in-0 slide-in-from-right-2 duration-150 motion-reduce:animate-none"
       )}
     >
-      <div className="flex items-start gap-3">
-        <Icon className={cn("mt-0.5 h-5 w-5 shrink-0", config.className)} />
-        <span className="min-w-0 flex-1 break-words text-sm font-medium leading-6">{item.text}</span>
-        <button
-          type="button"
-          onClick={() => onClose(item.id)}
-          className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label={closeLabel}
-        >
-          <X className="h-4 w-4" />
-        </button>
+      <div className="flex items-start gap-2">
+        <Icon className={cn("mt-0.5 size-5 shrink-0", config.className)} aria-hidden="true" />
+        <span className="min-w-0 flex-1 self-center break-words text-pretty text-sm font-medium leading-5">{item.text}</span>
+        <div className="flex shrink-0 items-center gap-0.5 text-muted-foreground">
+          {item.technicalDetails && (
+            <HoverTooltip content={detailsLabel}>
+              <button
+                type="button"
+                aria-label={detailsLabel}
+                aria-expanded={detailsOpen}
+                aria-controls={detailsId}
+                onClick={() => setDetailsOpen((open) => !open)}
+                className="grid size-6 place-items-center rounded-md transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <ChevronDown className={cn("size-4", detailsOpen && "rotate-180")} aria-hidden="true" />
+              </button>
+            </HoverTooltip>
+          )}
+          <button
+            type="button"
+            onClick={() => onClose(item.id)}
+            className="grid size-6 place-items-center rounded-md transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            aria-label={closeLabel}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
+
+      {item.technicalDetails && (
+        <div
+          id={detailsId}
+          hidden={!detailsOpen}
+          className="ml-7 min-w-0 rounded-md border border-border/60 bg-background/50 px-2.5 py-2 text-xs text-muted-foreground"
+        >
+          <p className="font-medium text-foreground">{detailsLabel}</p>
+          <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono">{item.technicalDetails}</pre>
+        </div>
+      )}
 
       {/* 文件列表 */}
       {item.files && item.files.length > 0 && (
-        <div className="ml-8 flex flex-col gap-1 max-h-32 overflow-y-auto">
+        <div className="ml-7 flex max-h-32 flex-col gap-1 overflow-y-auto">
           {item.files.map((file, index) => (
             <div key={index} className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
               <File className="h-3 w-3 shrink-0" />
@@ -175,6 +211,7 @@ export function ToastContainer() {
           item={item}
           onClose={handleClose}
           closeLabel={t("关闭")}
+          detailsLabel={t("技术详情")}
         />
       ))}
     </div>,

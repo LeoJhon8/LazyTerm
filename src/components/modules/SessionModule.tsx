@@ -42,14 +42,12 @@ import type { RDPConfig, SSHConfig, VNCConfig, SerialConfig, TelnetConfig, Local
 
 import { useDialogState } from "@/hooks/useDialogState";
 import { resolveRdpBackend } from "@/lib/rdp-backend";
-import { getErrorMessage } from "@/lib/errorUtils";
 import { useSettingsStore } from "@/store/settings";
 import { logger } from "@/lib/logger";
 import { getSessionCredentialId, launchWorkspaceTemplate } from "@/lib/workspace-template";
 import { launchWorkspaceWithSession, type NewTerminalSession } from "@/lib/session-launch";
 import { hasInlineProfileCredential, migrateProfileCredentials } from "@/services/credentialProfileMigration";
-import { isConnectionFailure } from "@/services/connection/connectionErrors";
-import { findOpenSshTmuxSession, manageSshTmuxSessions, type SshTmuxSessionAction } from "@/services/connection/sshTmuxSessions";
+import { findOpenSshTmuxSession, getSshTmuxErrorPresentation, manageSshTmuxSessions, type SshTmuxSessionAction } from "@/services/connection/sshTmuxSessions";
 import type { WorkspaceTemplateDefinition } from "@/types/workspace-template";
 import { toast } from "@/components/ui/toast";
 import { ModuleSearchHeader } from "./ModuleSearchHeader";
@@ -870,13 +868,8 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
         toast.success(t("已移除 tmux 会话 {name}。", { name: action.name }));
       }
     } catch (error) {
-      const details = { error: isConnectionFailure(error) ? error.technicalDetails : getErrorMessage(error) };
-      const message = action.type === "list"
-        ? t("获取 tmux 列表失败（{error}）", details)
-        : action.type === "create"
-          ? t("新建 tmux 会话失败（{error}）", details)
-          : t("结束远端会话失败：{error}", details);
-      toast.error(message);
+      const { summary, technicalDetails } = getSshTmuxErrorPresentation(action.type, error);
+      toast.error(summary, technicalDetails);
     } finally {
       tmuxOperation.current = null;
       if (!operation.signal.aborted) setTmuxBusyNodeId(null);

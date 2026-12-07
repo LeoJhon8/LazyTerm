@@ -27,9 +27,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  Clock3,
   GripVertical,
-  ListChecks,
   Pencil,
   Plus,
   Search,
@@ -52,7 +50,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -75,9 +72,49 @@ type EditorState =
 type SortKey = "name" | "createdAt";
 type SortDirection = "asc" | "desc";
 
+const LIST_COLUMNS = "grid min-w-0 grid-cols-[1rem_1.25rem_minmax(0,1fr)_minmax(4.5rem,22%)_3.5rem] items-center gap-1.5 px-2";
+
+function ManagerSortButton({
+  label,
+  description,
+  direction,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  description: string;
+  direction?: SortDirection;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  const Icon = direction === "asc" ? ArrowUp : direction === "desc" ? ArrowDown : ArrowUpDown;
+
+  return (
+    <HoverTooltip content={description}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className={cn(
+          "h-7 w-fit max-w-full justify-start gap-1 border-0 px-0.5 text-xs [&_svg]:size-3",
+          direction ? "text-primary" : "text-muted-foreground",
+        )}
+        disabled={disabled}
+        aria-pressed={direction !== undefined}
+        aria-label={description}
+        onClick={onClick}
+      >
+        {label}
+        <Icon aria-hidden="true" />
+      </Button>
+    </HoverTooltip>
+  );
+}
+
 function SortableManagerRow({
   command,
   selected,
+  editing,
   createdAtLabel,
   onSelect,
   onEdit,
@@ -85,6 +122,7 @@ function SortableManagerRow({
 }: {
   command: QuickCommand;
   selected: boolean;
+  editing: boolean;
   createdAtLabel: string;
   onSelect: () => void;
   onEdit: () => void;
@@ -110,53 +148,56 @@ function SortableManagerRow({
     <div
       ref={setNodeRef}
       style={style}
-      data-selected={selected}
-      className="group flex min-h-15 items-center gap-2 border-b border-border/55 px-3 py-2.5 transition-colors last:border-b-0 hover:bg-accent/45 data-[selected=true]:bg-primary/8"
+      className={cn(
+        LIST_COLUMNS,
+        "relative min-h-12 border-b border-border/45 py-1 transition-colors",
+        editing ? "bg-primary/10 shadow-[inset_2px_0_0_var(--primary)]"
+          : selected ? "bg-primary/6" : "hover:bg-accent/35",
+      )}
     >
       <Checkbox
         checked={selected}
         onCheckedChange={onSelect}
+        className="rounded-sm"
         aria-label={t("选择 {name}", { name: command.label })}
       />
       <HoverTooltip content={t("拖动排序")}>
         <button
           type="button"
-          className="flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-muted-foreground/60 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+          className="flex h-7 w-5 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground/65 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
           aria-label={t("拖动排序")}
           {...attributes}
           {...listeners}
         >
-          <GripVertical className="h-4 w-4" />
+          <GripVertical className="size-3.5" aria-hidden="true" />
         </button>
       </HoverTooltip>
       <button
         type="button"
-        className="min-w-0 flex-1 rounded-lg px-1 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="min-w-0 rounded-sm px-0.5 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={onEdit}
       >
-        <span className="block truncate text-sm font-medium text-foreground">
+        <span className="block truncate text-[13px] leading-4 font-medium text-foreground">
           {command.label}
         </span>
-        <code className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground">
+        <code className="mt-0.5 block truncate font-mono text-xs leading-4 text-muted-foreground">
           {command.command.replace(/\r?\n/g, " · ")}
         </code>
       </button>
       <HoverTooltip content={`${t("创建时间")}：${createdAtLabel}`}>
         <time
           dateTime={new Date(command.createdAt).toISOString()}
-          className="hidden w-24 shrink-0 items-center gap-1 text-[10px] text-muted-foreground/75 min-[820px]:flex"
+          className="min-w-0 px-0.5 text-[11px] leading-4 break-words text-muted-foreground tabular-nums"
         >
-          <Clock3 className="h-3 w-3" />
-          <span className="truncate">{createdAtLabel}</span>
+          {createdAtLabel}
         </time>
       </HoverTooltip>
-      <div className="flex shrink-0 items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+      <div className="flex items-center text-muted-foreground">
         <HoverTooltip content={t("编辑")}>
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-lg"
+            size="icon-sm"
             onClick={onEdit}
             aria-label={t("编辑")}
           >
@@ -167,8 +208,8 @@ function SortableManagerRow({
           <Button
             type="button"
             variant="ghost"
-            size="icon"
-            className="h-8 w-8 rounded-lg hover:bg-destructive/12 hover:text-destructive"
+            size="icon-sm"
+            className="hover:bg-destructive/12 hover:text-destructive"
             onClick={onDelete}
             aria-label={t("删除")}
           >
@@ -203,49 +244,37 @@ function CommandEditor({
   };
 
   return (
-    <form className="flex min-h-full flex-col p-5" onSubmit={handleSubmit}>
-      <div>
-        <div className="mb-1 flex items-center gap-2 text-sm font-semibold">
-          {mode === "new" ? (
-            <Plus className="h-4 w-4 text-primary" />
-          ) : (
-            <Pencil className="h-4 w-4 text-primary" />
-          )}
-          {mode === "new" ? t("新建命令") : t("编辑快捷命令")}
-        </div>
-        <p className="text-xs leading-5 text-muted-foreground">
-          {mode === "new"
-            ? t("填写名称和命令内容，保存后会显示在快捷命令栏末尾。")
-            : t("修改会立即同步到快捷命令栏。")}
-        </p>
-      </div>
+    <form className="flex min-h-full flex-col gap-4 px-4 py-4" onSubmit={handleSubmit}>
+      <h3 className="text-sm font-semibold">{mode === "new" ? t("新建命令") : t("编辑快捷命令")}</h3>
 
-      <div className="mt-6 space-y-5">
-        <div className="space-y-2">
-          <Label htmlFor="quick-command-manager-label">{t("命令名称")}</Label>
+      <div className="grid gap-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor="quick-command-manager-label" className="text-[13px] text-muted-foreground">{t("命令名称")}</Label>
           <Input
             id="quick-command-manager-label"
             value={label}
             onChange={(event) => setLabel(event.target.value)}
             placeholder={t("输入便于识别的名称")}
+            className="h-9"
             autoFocus
           />
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="quick-command-manager-command">{t("命令")}</Label>
+        <div className="grid gap-1.5">
+          <Label htmlFor="quick-command-manager-command" className="text-[13px] text-muted-foreground">{t("命令")}</Label>
           <Textarea
             id="quick-command-manager-command"
             value={commandText}
             onChange={(event) => setCommandText(event.target.value)}
             placeholder={t("输入命令，支持换行")}
-            rows={9}
-            className="resize-none font-mono text-xs leading-5"
+            rows={6}
+            spellCheck={false}
+            className="min-h-36 resize-y py-2.5 font-mono text-[13px] leading-5 md:text-[13px]"
           />
         </div>
       </div>
 
-      <div className="mt-auto flex justify-end gap-2 pt-6">
-        <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+      <div className="mt-auto flex justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
           {t("取消")}
         </Button>
         <Button type="submit" size="sm" disabled={!canSave}>
@@ -404,41 +433,37 @@ export function QuickCommandManagerDialog({
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className={cn(
-          "grid h-[min(680px,calc(100vh-32px))] w-[min(940px,calc(100vw-32px))] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0",
+          "grid h-[min(480px,calc(100dvh-32px))] w-[min(760px,calc(100vw-32px))] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 [&>button:last-child]:top-3",
           IS_ANDROID && "h-[calc(100dvh-16px)] w-[calc(100vw-16px)]",
         )}>
-          <DialogHeader className={cn("border-b border-border/65 px-6 py-5 pr-14", IS_ANDROID && "px-4 py-4 pr-12")}>
-            <div className="flex items-start gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-primary/20 bg-primary/10 text-primary">
-                <ListChecks className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <DialogTitle>{t("管理快捷命令")}</DialogTitle>
-                <DialogDescription className="mt-1.5">
-                  {t("在一处搜索、排序和批量整理你的常用命令。")}
-                </DialogDescription>
-              </div>
-            </div>
+          <DialogHeader className="border-b border-border/65 px-4 py-4 pr-12">
+            <DialogTitle className="text-base leading-5">{t("管理快捷命令")}</DialogTitle>
+            <DialogDescription className="sr-only">
+              {t("在一处搜索、排序和批量整理你的常用命令。")}
+            </DialogDescription>
           </DialogHeader>
 
           <div className={cn(
-            "grid min-h-0 grid-cols-[minmax(0,1fr)_minmax(280px,36%)]",
-            IS_ANDROID && "grid-cols-1 grid-rows-[minmax(0,1fr)_minmax(240px,45%)]",
+            "grid min-h-0 grid-cols-1",
+            IS_ANDROID
+              ? "grid-rows-[minmax(0,1fr)_minmax(240px,45%)]"
+              : "auto-rows-max overflow-y-auto min-[640px]:grid-cols-[minmax(0,1.55fr)_minmax(240px,1fr)] min-[640px]:grid-rows-[minmax(0,1fr)] min-[640px]:overflow-hidden",
           )}>
-            <section className="grid min-h-0 grid-rows-[auto_auto_minmax(0,1fr)]">
-              <div className="flex items-center gap-3 border-b border-border/55 px-4 py-3">
+            <section className="grid min-h-0 min-w-0 grid-rows-[auto_auto_minmax(0,1fr)_auto] px-3 sm:px-4">
+              <div className="flex items-center gap-2 pt-3 pb-2">
                 <div className="relative min-w-0 flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
                   <Input
                     value={searchQuery}
                     onChange={(event) => setSearchQuery(event.target.value)}
                     placeholder={t("搜索名称或命令...")}
                     aria-label={t("搜索名称或命令...")}
-                    className="h-9 pl-9 text-xs"
+                    className="h-8 pl-8 text-[13px] md:text-[13px]"
                   />
                 </div>
                 <Button
                   type="button"
+                  variant="outline"
                   size="sm"
                   onClick={showFreshNewEditor}
                 >
@@ -447,63 +472,35 @@ export function QuickCommandManagerDialog({
                 </Button>
               </div>
 
-              <div className="flex h-10 items-center gap-2 border-b border-border/55 bg-muted/25 px-3 text-[11px] text-muted-foreground">
+              <div className={cn(LIST_COLUMNS, "min-h-8 border-b border-border/65")}>
                 <Checkbox
                   checked={allFilteredSelected ? true : someFilteredSelected ? "indeterminate" : false}
                   onCheckedChange={toggleAllFiltered}
                   disabled={filteredCommands.length === 0}
+                  className="rounded-sm"
                   aria-label={t("全选当前列表")}
                 />
-                <span className="ml-8 flex-1">
-                  {t("{count} 条命令", { count: filteredCommands.length })}
-                </span>
-                <div className="flex items-center gap-1">
-                  <HoverTooltip content={t("按名称排序")}>
-                    <Button
-                      type="button"
-                      variant={sortState?.key === "name" ? "secondary" : "ghost"}
-                      size="sm"
-                      className="h-7 rounded-lg px-2 text-[11px]"
-                      disabled={commands.length < 2}
-                      aria-pressed={sortState?.key === "name"}
-                      aria-label={t("按名称排序")}
-                      onClick={() => handleQuickSort("name")}
-                    >
-                      {t("名称")}
-                      {sortState?.key === "name" ? (
-                        sortState.direction === "asc"
-                          ? <ArrowUp className="h-3 w-3" />
-                          : <ArrowDown className="h-3 w-3" />
-                      ) : (
-                        <ArrowUpDown className="h-3 w-3" />
-                      )}
-                    </Button>
-                  </HoverTooltip>
-                  <HoverTooltip content={t("按创建时间排序")}>
-                    <Button
-                      type="button"
-                      variant={sortState?.key === "createdAt" ? "secondary" : "ghost"}
-                      size="sm"
-                      className="h-7 rounded-lg px-2 text-[11px]"
-                      disabled={commands.length < 2}
-                      aria-pressed={sortState?.key === "createdAt"}
-                      aria-label={t("按创建时间排序")}
-                      onClick={() => handleQuickSort("createdAt")}
-                    >
-                      {t("创建时间")}
-                      {sortState?.key === "createdAt" ? (
-                        sortState.direction === "asc"
-                          ? <ArrowUp className="h-3 w-3" />
-                          : <ArrowDown className="h-3 w-3" />
-                      ) : (
-                        <ArrowUpDown className="h-3 w-3" />
-                      )}
-                    </Button>
-                  </HoverTooltip>
-                </div>
+                <span aria-hidden="true" />
+                <ManagerSortButton
+                  label={t("名称")}
+                  description={t("按名称排序")}
+                  direction={sortState?.key === "name" ? sortState.direction : undefined}
+                  disabled={commands.length < 2}
+                  onClick={() => handleQuickSort("name")}
+                />
+                <ManagerSortButton
+                  label={t("创建时间")}
+                  description={t("按创建时间排序")}
+                  direction={sortState?.key === "createdAt" ? sortState.direction : undefined}
+                  disabled={commands.length < 2}
+                  onClick={() => handleQuickSort("createdAt")}
+                />
               </div>
 
-              <ScrollArea className="min-h-0">
+              <ScrollArea className={cn(
+                "min-h-0 min-w-0 [&_[data-radix-scroll-area-viewport]>div]:block!",
+                !IS_ANDROID && "max-[639px]:max-h-60",
+              )}>
                 {filteredCommands.length > 0 ? (
                   <DndContext
                     sensors={sensors}
@@ -520,6 +517,7 @@ export function QuickCommandManagerDialog({
                             key={command.id}
                             command={command}
                             selected={selectedIds.has(command.id)}
+                            editing={editingCommand?.id === command.id}
                             createdAtLabel={createdAtFormatter.format(command.createdAt)}
                             onSelect={() => toggleSelected(command.id)}
                             onEdit={() => setEditorState({ mode: "edit", commandId: command.id })}
@@ -530,8 +528,8 @@ export function QuickCommandManagerDialog({
                     </SortableContext>
                   </DndContext>
                 ) : (
-                  <div className="flex h-full min-h-64 flex-col items-center justify-center px-8 text-center">
-                    <Search className="mb-3 h-8 w-8 text-muted-foreground/45" />
+                  <div className="flex h-full min-h-24 flex-col items-center justify-center px-4 py-4 text-center">
+                    <Search className="mb-2 size-6 text-muted-foreground/55" aria-hidden="true" />
                     <p className="text-sm font-medium">
                       {commands.length === 0
                         ? t("还没有快捷命令")
@@ -545,9 +543,32 @@ export function QuickCommandManagerDialog({
                   </div>
                 )}
               </ScrollArea>
+
+              <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 border-t border-border/55 px-1 py-1">
+                <span className={cn("text-xs text-muted-foreground", selectedIds.size > 0 && "font-medium text-foreground")} aria-live="polite">
+                  {selectedIds.size > 0
+                    ? t("已选择 {count} 项", { count: selectedIds.size })
+                    : t("{count} 条命令", { count: filteredCommands.length })}
+                </span>
+                {selectedIds.size > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    onClick={() => setPendingDeleteIds([...selectedIds])}
+                  >
+                    <Trash2 className="size-4" aria-hidden="true" />
+                    {t("删除所选")}
+                  </Button>
+                )}
+              </div>
             </section>
 
-            <aside className={cn("min-h-0 border-l border-border/65 bg-muted/18", IS_ANDROID && "border-l-0 border-t")}>
+            <aside className={cn(
+              "min-h-0 min-w-0 border-t border-border/65 bg-muted/20",
+              !IS_ANDROID && "min-[640px]:border-t-0 min-[640px]:border-l",
+            )}>
               <ScrollArea className="h-full">
                 <CommandEditor
                   key={editorState.mode === "new" ? `new-${editorState.revision}` : editorState.commandId}
@@ -567,34 +588,6 @@ export function QuickCommandManagerDialog({
               </ScrollArea>
             </aside>
           </div>
-
-          <DialogFooter className={cn(
-            "flex-row items-center justify-between border-t border-border/65 bg-background/55 px-5 py-3 sm:justify-between sm:space-x-0",
-            IS_ANDROID && "flex-wrap gap-2 px-3 py-2",
-          )}>
-            <div className="flex items-center gap-3">
-              <span className={cn(
-                "text-xs text-muted-foreground",
-                selectedIds.size > 0 && "font-medium text-foreground",
-              )}>
-                {t("已选择 {count} 项", { count: selectedIds.size })}
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                disabled={selectedIds.size === 0}
-                onClick={() => setPendingDeleteIds([...selectedIds])}
-              >
-                <Trash2 className="h-4 w-4" />
-                {t("删除所选")}
-              </Button>
-            </div>
-            <Button type="button" variant="outline" size="sm" onClick={() => handleOpenChange(false)}>
-              {t("关闭")}
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 

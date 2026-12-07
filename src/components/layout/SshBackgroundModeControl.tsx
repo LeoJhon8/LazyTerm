@@ -33,6 +33,7 @@ import {
   type TmuxSessionTagTarget,
 } from "@/store/tmux-session-tags";
 import { getErrorMessage } from "@/lib/errorUtils";
+import { getSshTmuxErrorPresentation, type SshTmuxErrorPresentation } from "@/services/connection/sshTmuxSessions";
 import type { SshTmuxSessionInfo } from "@/types/terminal";
 
 const NEW_TMUX_SESSION = null;
@@ -579,7 +580,7 @@ export function SshEndTmuxSessionDialog({
   const sessions = useTabsStore((state) => state.sessions);
   const updateSession = useTabsStore((state) => state.updateSession);
   const [ending, setEnding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<SshTmuxErrorPresentation | null>(null);
 
   const session = sessionId
     ? sessions.find((candidate) => candidate.id === sessionId)
@@ -630,7 +631,7 @@ export function SshEndTmuxSessionDialog({
         sshTmuxPersistenceEnabled: previousTmuxEnabled,
         sshTmuxPersistenceActive: connector.isTmuxPersistenceActive?.() === true,
       });
-      setError(getErrorMessage(killError));
+      setError(getSshTmuxErrorPresentation("delete", killError));
       setEnding(false);
     }
   };
@@ -655,12 +656,18 @@ export function SshEndTmuxSessionDialog({
             <span className="block">
               {t("当前终端连接也会断开，并关闭此标签页的后台模式和 tmux 自动恢复。")}
             </span>
-            {error && (
-              <span className="block rounded-md border border-destructive/40 bg-destructive/10 p-3 text-destructive">
-                {t("结束远端会话失败：{error}", { error })}
-              </span>
-            )}
           </AlertDialogDescription>
+          {error && (
+            <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-left text-sm">
+              <p role="alert" className="font-medium text-destructive">{error.summary}</p>
+              {error.technicalDetails && (
+                <details className="mt-2 text-xs text-muted-foreground">
+                  <summary className="w-fit cursor-pointer">{t("技术详情")}</summary>
+                  <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono">{error.technicalDetails}</pre>
+                </details>
+              )}
+            </div>
+          )}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={ending}>{t("取消")}</AlertDialogCancel>

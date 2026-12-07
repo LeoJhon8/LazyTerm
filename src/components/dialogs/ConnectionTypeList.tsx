@@ -1,6 +1,7 @@
 import {
   DndContext,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   closestCenter,
   useSensor,
   useSensors,
@@ -9,11 +10,11 @@ import {
 import {
   SortableContext,
   arrayMove,
+  rectSortingStrategy,
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { useConnectionTypeOrderStore, type ConnectionTypeId } from "@/store/connection-type-order";
@@ -23,14 +24,15 @@ function SortableConnectionTypeButton<T extends ConnectionTypeId>({
   option,
   selected,
   onSelect,
+  compact,
 }: {
   option: ConnectionTypeOption<T>;
   selected: boolean;
   onSelect: (type: T) => void;
+  compact: boolean;
 }) {
   const { t } = useI18n();
   const {
-    attributes,
     listeners,
     setNodeRef,
     transform,
@@ -42,11 +44,14 @@ function SortableConnectionTypeButton<T extends ConnectionTypeId>({
     <button
       ref={setNodeRef}
       type="button"
+      aria-pressed={selected}
       onClick={() => onSelect(option.type)}
+      {...listeners}
       className={cn(
-        "flex items-center gap-2.5 w-full rounded-md px-2 py-2 text-[13px] font-medium transition-colors",
+        "flex w-full min-w-0 cursor-grab select-none items-center rounded-md px-2 text-[13px] font-medium transition-colors active:cursor-grabbing [&>svg]:shrink-0",
+        compact ? "min-h-9 gap-2 py-1.5 pointer-coarse:min-h-11" : "gap-2.5 py-2",
         selected
-          ? "bg-accent/80 text-accent-foreground"
+          ? (compact ? "bg-primary/10 text-foreground" : "bg-accent/80 text-accent-foreground")
           : "text-muted-foreground hover:bg-accent/30 hover:text-foreground",
         isDragging && "opacity-70 shadow-sm",
       )}
@@ -55,15 +60,8 @@ function SortableConnectionTypeButton<T extends ConnectionTypeId>({
         transition,
       }}
     >
-      <span
-        className="flex h-5 w-4 shrink-0 cursor-grab items-center justify-center text-muted-foreground/60 active:cursor-grabbing"
-        {...attributes}
-        {...listeners}
-      >
-        <GripVertical className="h-3.5 w-3.5" />
-      </span>
       {option.icon}
-      <span className="truncate">{t(option.labelKey)}</span>
+      <span className={compact ? "min-w-0 text-left leading-4" : "truncate"}>{t(option.labelKey)}</span>
     </button>
   );
 }
@@ -72,15 +70,20 @@ export function ConnectionTypeList<T extends ConnectionTypeId>({
   options,
   selectedType,
   onSelect,
+  compact = false,
 }: {
   options: Array<ConnectionTypeOption<T>>;
   selectedType: T;
   onSelect: (type: T) => void;
+  compact?: boolean;
 }) {
   const { t } = useI18n();
   const connectionTypeOrder = useConnectionTypeOrderStore((state) => state.connectionTypeOrder);
   const reorderConnectionTypes = useConnectionTypeOrderStore((state) => state.reorderConnectionTypes);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+  );
   const optionMap = new Map(options.map((option) => [option.type, option]));
   const orderedOptions = connectionTypeOrder
     .filter((type): type is T => optionMap.has(type as T))
@@ -103,19 +106,28 @@ export function ConnectionTypeList<T extends ConnectionTypeId>({
   };
 
   return (
-    <div className="w-44 shrink-0 border-r border-border/50 bg-muted/20 px-2 py-2">
-      <div className="text-[11px] font-semibold text-muted-foreground/70 uppercase tracking-wider px-2 py-1.5">
+    <div className={cn(
+      "shrink-0 border-border/60",
+      compact
+        ? "border-b bg-muted/35 p-2 dark:bg-background/30 min-[560px]:w-41 min-[560px]:overflow-y-auto min-[560px]:border-r min-[560px]:border-b-0"
+        : "w-44 border-r bg-muted/20 px-2 py-2",
+    )}>
+      <div className={cn(
+        "px-2 py-1.5 text-muted-foreground",
+        compact ? "text-xs font-medium" : "text-[11px] font-semibold uppercase tracking-wider",
+      )}>
         {t("连接类型")}
       </div>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <SortableContext items={orderedIds} strategy={verticalListSortingStrategy}>
-          <div className="space-y-1">
+        <SortableContext items={orderedIds} strategy={compact ? rectSortingStrategy : verticalListSortingStrategy}>
+          <div className={compact ? "grid grid-cols-2 gap-1 min-[430px]:grid-cols-3 min-[560px]:grid-cols-1" : "space-y-1"}>
             {orderedOptions.map((option) => (
               <SortableConnectionTypeButton
                 key={option.type}
                 option={option}
                 selected={selectedType === option.type}
                 onSelect={onSelect}
+                compact={compact}
               />
             ))}
           </div>

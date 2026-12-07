@@ -1,7 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronDown, Search, X, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { HoverTooltip } from "@/components/ui/tooltip";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -46,7 +45,7 @@ export function ModuleSearchHeader({
 
   return (
     <>
-      <div className={cn("module-header shrink-0", className)}>
+      <div className={cn("module-header shrink-0", searchOpen && "border-b-transparent bg-transparent", className)}>
         <HoverTooltip content={searchOpen ? closeLabel : searchLabel}>
           <button
             type="button"
@@ -72,29 +71,39 @@ export function ModuleSearchHeader({
       </div>
 
       {searchOpen && (
-        <div id={searchId} className="history-search-bar shrink-0" onKeyDown={handleSearchKeyDown}>
-          <Search className="history-search-icon" aria-hidden="true" />
-          <Input
-            type="text"
-            placeholder={searchLabel}
-            aria-label={searchLabel}
-            autoFocus
-            autoComplete="off"
-            spellCheck={false}
-            value={query}
-            onChange={(event) => onQueryChange(event.target.value)}
-            className="history-search-input"
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="h-5 w-5 shrink-0 text-muted-foreground hover:text-foreground"
-            aria-label={closeLabel}
-            onClick={closeSearch}
-          >
-            <X className="h-3 w-3" />
-          </Button>
+        <div
+          id={searchId}
+          role="search"
+          aria-label={searchLabel}
+          className="mx-3 mt-0.5 mb-1 flex min-w-0 shrink-0 items-center gap-1"
+          onKeyDown={handleSearchKeyDown}
+        >
+          <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-input/70 bg-card/65 px-2.5 text-muted-foreground transition-colors focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-ring pointer-coarse:h-11">
+            <Search className="size-3.5 shrink-0" aria-hidden="true" />
+            <input
+              type="text"
+              placeholder={searchLabel}
+              aria-label={searchLabel}
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              value={query}
+              onChange={(event) => onQueryChange(event.target.value)}
+              className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground pointer-coarse:text-base"
+            />
+          </div>
+          <HoverTooltip content={closeLabel}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="size-8 text-muted-foreground hover:bg-accent/55 hover:text-foreground pointer-coarse:size-11"
+              aria-label={closeLabel}
+              onClick={closeSearch}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </HoverTooltip>
         </div>
       )}
     </>

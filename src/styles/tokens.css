@@ -24,12 +24,12 @@
   --font-weight-bold: var(--app-font-weight-bold);
 
   /* 圆角层级：微件 sm → 控件 md → 卡片/浮层 lg → 弹窗 xl；更大档位统一收敛到 xl。 */
-  --radius-sm: 2px;
-  --radius-md: 4px;
-  --radius-lg: 6px;
-  --radius-xl: 8px;
-  --radius-2xl: 8px;
-  --radius-3xl: 8px;
+  --radius-sm: 4px;
+  --radius-md: 7px;
+  --radius-lg: 9px;
+  --radius-xl: 12px;
+  --radius-2xl: 12px;
+  --radius-3xl: 12px;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -57,7 +57,6 @@
     --app-font-weight-normal: 400;
     --app-font-weight-medium: 475;
     --app-font-weight-bold: 550;
-    --radius: 4px;
     --titlebar-height: 42px;
     --background: oklch(0.978 0.002 255);
     --foreground: oklch(0.24 0.012 255);
