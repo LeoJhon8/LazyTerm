@@ -1,16 +1,14 @@
-## 26.120.6332 更新 / Changes
+## 26.120.11043 更新 / Changes
 
-- 重启后可恢复并重新连接固定标签页，改进 SSH 凭据处理和 tmux 会话恢复。
-- 桌面标题栏可直接展开或收起会话、历史命令和 AI 助手面板。点击会话或历史命令的面板标题即可展开搜索。
-- 首页区分新建连接与临时连接。支持保存本地终端配置，改进 Windows 上 Git Bash 的识别和 WSL 工作目录处理。
-- 重新组织界面、终端与连接设置，改进快捷命令编辑和通知显示。
-- 移除独立的 AI CLI 会话入口。可继续在本地终端运行 CLI 工具，或使用内置 AI 助手。
+- 统一新建、临时连接和编辑的表单布局，操作按钮固定在右下角。连接表单点击外侧时保持打开，系统设置可点击外侧关闭。
+- 统一 SSH 认证选项和 Windows 远程、VNC 的凭据选择样式。启用对应设置并解锁凭据保险库后，可在编辑连接时查看已保存的 SSH 密码。
+- 统一本地终端的 Shell 选择和管理员开关。临时连接先选 Shell，再点击连接。
+- 改进会话搜索、快捷命令管理和错误通知的布局。
 
-- Restore and reconnect pinned tabs after restarting. SSH credential handling and tmux session restoration have also improved.
-- Open or collapse the Sessions, Command History, and AI Assistant panels from the desktop title bar. Click the Sessions or Command History panel title to open its search box.
-- The home screen has separate actions for saved and temporary connections. Save local terminal profiles and use improved Git Bash detection and WSL working directory handling on Windows.
-- Interface, terminal, and connection settings are easier to find. Quick command editing and notification display have also been updated.
-- The dedicated AI CLI session entry has been removed. CLI tools can still run in a local terminal, and the built-in AI Assistant is still available.
+- Connection creation, quick connect, and editing use a consistent layout with actions fixed at the bottom right. Clicking outside keeps connection forms open and closes System Settings.
+- Updated the SSH authentication options and the credential picker shared by Windows Remote Desktop and VNC. Enable password viewing in settings and unlock the credential vault to reveal a saved SSH password while editing a connection.
+- Local terminal dialogs share a shell picker and a run-as-administrator switch. In Quick Connect, select a shell before clicking Connect.
+- Improved the layout of session search, quick command management, and error notifications.
 
 ## 下载 / Downloads
 
