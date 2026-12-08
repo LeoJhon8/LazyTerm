@@ -10,7 +10,7 @@ This directory contains LazyTerm user guides and maintainer documentation. See t
 | --- | --- |
 | [Getting started](./user/getting-started.md) | Obtaining the app, running from source, first use, and data boundaries |
 | [Features](./user/features.md) | Protocols, workspaces, terminals, transfers, AI, and configuration sync |
-| [Shortcuts](./user/shortcuts.md) | Global, tab, and terminal keyboard operations |
+| [Shortcuts](./user/shortcuts.md) | Global and terminal keyboard operations |
 | [Troubleshooting](./user/troubleshooting.md) | Connections, credentials, SFTP, native dependencies, and development setup |
 
 ## Developer Documentation

@@ -10,7 +10,7 @@
 | --- | --- |
 | [快速开始](./user/getting-started.md) | 获取应用、源码运行、首次使用和数据边界 |
 | [功能说明](./user/features.md) | 协议、工作区、终端、文件传输、AI 和配置同步 |
-| [快捷键](./user/shortcuts.md) | 全局、标签页和终端快捷操作 |
+| [快捷键](./user/shortcuts.md) | 全局和终端快捷操作 |
 | [常见问题](./user/troubleshooting.md) | 连接、凭据、SFTP、原生依赖和开发环境排查 |
 
 ## 开发者文档
