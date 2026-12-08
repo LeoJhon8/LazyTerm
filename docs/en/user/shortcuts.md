@@ -6,10 +6,6 @@
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl + T` | Create a new tab |
-| `Ctrl + W` | Close the current tab |
-| `Ctrl + Tab` | Switch to the next tab |
-| `Ctrl + Shift + Tab` | Switch to the previous tab |
 | `Ctrl + Shift + F` | Toggle focus mode |
 | `F11` | Toggle immersive mode |
 

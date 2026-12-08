@@ -177,10 +177,6 @@ cargo check --manifest-path .\src-tauri\Cargo.toml
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl + T` | Create a new tab |
-| `Ctrl + W` | Close the current tab |
-| `Ctrl + Tab` | Switch to the next tab |
-| `Ctrl + Shift + Tab` | Switch to the previous tab |
 | `Ctrl + F` | Search the current terminal buffer |
 | `Ctrl + mouse wheel` | Change the current terminal font size |
 | `Ctrl + Shift + C` | Copy selected terminal text |

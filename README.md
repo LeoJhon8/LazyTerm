@@ -177,10 +177,6 @@ cargo check --manifest-path .\src-tauri\Cargo.toml
 
 | 快捷键 | 功能 |
 | --- | --- |
-| `Ctrl + T` | 新建标签页 |
-| `Ctrl + W` | 关闭当前标签页 |
-| `Ctrl + Tab` | 切换到下一个标签页 |
-| `Ctrl + Shift + Tab` | 切换到上一个标签页 |
 | `Ctrl + F` | 搜索当前终端缓冲区 |
 | `Ctrl + 鼠标滚轮` | 调整当前终端字体大小 |
 | `Ctrl + Shift + C` | 复制终端选中内容 |
