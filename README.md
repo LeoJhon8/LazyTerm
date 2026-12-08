@@ -14,6 +14,28 @@ LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把�
 
 它适合同时管理多台主机、混合使用字符终端与远程桌面，或为不同项目保存可重复打开的连接与布局模板。
 
+## 演示
+
+以下画面录自仓库内置的安全演示模式，统一使用英文界面；所有会话和文件都在内存中模拟，不会连接真实服务器或写入本机文件。
+
+### 终端与快捷命令
+
+<p align="center">
+  <img src="./docs/assets/demo/terminal-workflow.gif" width="960" alt="LazyTerm 模拟终端与快捷命令演示">
+</p>
+
+### 拖拽分屏工作区
+
+<p align="center">
+  <img src="./docs/assets/demo/split-workspace.gif" width="960" alt="LazyTerm 拖拽标签页创建分屏工作区演示">
+</p>
+
+### 自动重连
+
+<p align="center">
+  <img src="./docs/assets/demo/automatic-reconnect.gif" width="960" alt="LazyTerm 连接中断后自动重连演示">
+</p>
+
 ## 核心能力
 
 - **统一多协议工作区**：本地终端、SSH、Telnet、串口、RDP 和 VNC 使用相同的标签页与分屏模型。

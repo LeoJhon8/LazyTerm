@@ -14,6 +14,28 @@ LazyTerm is built with Tauri 2, React 19, TypeScript, and Rust. The desktop appl
 
 It is designed for managing multiple hosts, mixing text terminals with remote desktops, and saving reusable connection and layout templates for different projects.
 
+## Demo
+
+These recordings use the repository's safe demo mode with a consistent English interface. Sessions and files are simulated entirely in memory, so no real server is contacted and no local files are written.
+
+### Terminal and Quick Commands
+
+<p align="center">
+  <img src="./docs/assets/demo/terminal-workflow.gif" width="960" alt="LazyTerm simulated terminal and quick commands demo">
+</p>
+
+### Drag-to-Split Workspace
+
+<p align="center">
+  <img src="./docs/assets/demo/split-workspace.gif" width="960" alt="LazyTerm drag a tab to create a split workspace demo">
+</p>
+
+### Automatic Reconnect
+
+<p align="center">
+  <img src="./docs/assets/demo/automatic-reconnect.gif" width="960" alt="LazyTerm reconnects automatically after an interrupted connection demo">
+</p>
+
 ## Highlights
 
 - **One workspace for multiple protocols**: local terminals, SSH, Telnet, serial, RDP, and VNC share the same tab and pane model.
