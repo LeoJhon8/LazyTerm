@@ -6,6 +6,9 @@ import { nodePolyfills } from 'vite-plugin-node-polyfills'
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   base: './',
+  server: process.env.TAURI_ENV_PLATFORM === 'ios' && process.env.TAURI_DEV_HOST
+    ? { host: process.env.TAURI_DEV_HOST, strictPort: true }
+    : undefined,
   plugins: [
     ...(mode === 'demo' ? [{
       name: 'lazyterm-demo-entry',

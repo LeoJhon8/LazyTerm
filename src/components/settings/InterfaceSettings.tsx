@@ -6,7 +6,7 @@ import { Slider } from "@/components/ui/slider";
 import { HoverTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { logger } from "@/lib/logger";
-import { IS_ANDROID } from "@/lib/platform";
+import { IS_MOBILE } from "@/lib/platform";
 import { DEFAULT_APP_COLOR_PALETTE, useSettingsStore, type AppBackgroundColor } from "@/store/settings";
 import { APP_LANGUAGE_OPTIONS, useI18n } from "@/i18n";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
@@ -260,7 +260,7 @@ export function InterfaceSettings() {
         </div>
       </SettingsSection>
 
-      {IS_ANDROID && (
+      {IS_MOBILE && (
         <SettingsSection title={t("底部导航")}>
           <div className="settings-row flex flex-wrap items-center justify-between gap-4 px-4 py-2.5">
             <Label htmlFor="mobile-history-visible" className="cursor-pointer text-sm">

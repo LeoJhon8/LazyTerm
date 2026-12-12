@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { AppWindow, ScreenShare, Server, Terminal, Usb } from "lucide-react";
-import { IS_ANDROID, isAndroidConnectionType } from "@/lib/platform";
+import { IS_MOBILE, isMobileConnectionType } from "@/lib/platform";
 import type { ConnectionTypeId } from "@/store/connection-type-order";
 import type { TranslationKey } from "@/i18n";
 
@@ -19,6 +19,6 @@ export const ALL_CONNECTION_TYPES: Array<ConnectionTypeOption<ConnectionTypeId>>
   { type: "serial", icon: <Usb className="h-4 w-4 connection-icon connection-icon-device" />, labelKey: "串口" },
 ];
 
-export const VISIBLE_CONNECTION_TYPES: Array<ConnectionTypeOption<ConnectionTypeId>> = IS_ANDROID
-  ? ALL_CONNECTION_TYPES.filter((item) => isAndroidConnectionType(item.type))
+export const VISIBLE_CONNECTION_TYPES: Array<ConnectionTypeOption<ConnectionTypeId>> = IS_MOBILE
+  ? ALL_CONNECTION_TYPES.filter((item) => isMobileConnectionType(item.type))
   : ALL_CONNECTION_TYPES;

@@ -21,6 +21,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useI18n } from "@/i18n";
 import { useAndroidBackHandler } from "@/hooks/useAndroidBackHandler";
 import { ANDROID_BACK_PRIORITY } from "@/lib/android-back";
+import { IS_IOS } from "@/lib/platform";
 import { emitTerminalCommandSubmitted } from "@/lib/terminal-command-events";
 import { cn } from "@/lib/utils";
 import { useQuickCommandsStore } from "@/store/quick-commands";
@@ -74,6 +75,11 @@ export function MobileAppShell() {
         "--mobile-app-viewport-height",
         `${Math.max(1, Math.round(viewportHeight))}px`,
       );
+      if (IS_IOS) {
+        const root = document.documentElement;
+        root.style.setProperty("--ios-visible-top", `${visualViewport?.offsetTop ?? 0}px`);
+        root.style.setProperty("--ios-visible-height", `${viewportHeight}px`);
+      }
     };
 
     const scheduleViewportHeightUpdate = () => {
@@ -92,6 +98,10 @@ export function MobileAppShell() {
       visualViewport?.removeEventListener("resize", scheduleViewportHeightUpdate);
       visualViewport?.removeEventListener("scroll", scheduleViewportHeightUpdate);
       shell.style.removeProperty("--mobile-app-viewport-height");
+      if (IS_IOS) {
+        document.documentElement.style.removeProperty("--ios-visible-top");
+        document.documentElement.style.removeProperty("--ios-visible-height");
+      }
     };
   }, []);
 
@@ -162,7 +172,7 @@ export function MobileAppShell() {
     <div
       ref={shellRef}
       className={cn(
-        "mobile-app-shell android-app",
+        "mobile-app-shell",
         !mobileTerminalKeysVisible && "mobile-terminal-keys-hidden",
       )}
     >

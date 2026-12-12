@@ -76,7 +76,7 @@ import {
   SshEndTmuxSessionDialog,
   SshActiveTmuxTagsDialog,
 } from "@/components/layout/SshBackgroundModeControl";
-import { IS_ANDROID } from "@/lib/platform";
+import { IS_MOBILE } from "@/lib/platform";
 import { emitQuickConnect } from "@/lib/quick-connect-event";
 import { togglePinnedTab } from "@/lib/pinned-tabs";
 import { useSftpPanelStore, type SftpPanelMode } from "@/store/sftp-panel";
@@ -451,7 +451,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
   const isActiveTabPinned = pinnedTabs.some((tab) => tab.id === activeTabId);
 
   useEffect(() => {
-    if (IS_ANDROID) return;
+    if (IS_MOBILE) return;
     getAvailableShells()
       .then(setShells)
       .catch((err) => logger.error("FE/tab-bar", "Failed to get shells", {err}));
@@ -662,7 +662,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
   }, []);
 
   const handleAddTab = () => {
-    if (IS_ANDROID) {
+    if (IS_MOBILE) {
       emitQuickConnect("ssh");
       return;
     }

@@ -5,7 +5,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
+import { readTextFile } from "@tauri-apps/plugin-fs";
+import { IS_IOS } from "@/lib/platform";
+import { selectPrivateKeyFile } from "@/services/connection/privateKeyFile";
 import { cn } from "@/lib/utils";
 import { isReusableCredential } from "@/lib/credential-vault";
 import { logger } from "@/lib/logger";
@@ -119,13 +121,12 @@ export function CredentialSettings() {
 
   const handleSelectPrivateKey = async () => {
     try {
-      const selected = await openFileDialog({
-        multiple: false,
-        directory: false,
-        title: "选择私钥文件",
-        filters: [{ name: "All Files", extensions: ["*"] }],
-      });
-      if (selected && typeof selected === "string") {
+      const selected = await selectPrivateKeyFile(IS_IOS ? t("选择私钥文件") : "选择私钥文件");
+      if (!selected || typeof selected !== "string") return;
+      if (IS_IOS) {
+        const privateKey = await readTextFile(selected);
+        setForm((current) => ({ ...current, privateKeyPath: "", privateKey }));
+      } else {
         setField("privateKeyPath", selected);
       }
     } catch (error) {

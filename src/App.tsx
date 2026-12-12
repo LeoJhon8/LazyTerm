@@ -36,7 +36,7 @@ import type { AppColorPalette } from "@/store/settings";
 import { windowResizeCoordinator } from "@/services/windowResizeCoordinator";
 import { MobileAppShell } from "@/components/layout/MobileAppShell";
 import { installAndroidBackDispatcher } from "@/lib/android-back";
-import { IS_ANDROID } from "@/lib/platform";
+import { IS_ANDROID, IS_MOBILE } from "@/lib/platform";
 import { managePinnedTabs } from "@/lib/pinned-tabs";
 import { useActivitySlotConfig } from "@/components/layout/activity-registry";
 
@@ -327,16 +327,16 @@ function App() {
   }, [uiOpacity, shouldDisableUiBlur, normalFontWeight, boldFontWeight]);
 
   return (
-    <div className={`app-frame relative h-screen w-screen overflow-hidden text-foreground ${IS_ANDROID ? "bg-background" : "desktop-frame"}`}>
+    <div className={`app-frame relative h-screen w-screen overflow-hidden text-foreground ${IS_MOBILE ? "bg-background" : "desktop-frame"}`}>
       {/* 正常/专注模式：固定标题栏；沉浸模式：隐藏 */}
-      {!IS_ANDROID && !isImmersive && <CustomTitleBar />}
+      {!IS_MOBILE && !isImmersive && <CustomTitleBar />}
       {/* 沉浸模式：悬浮标题栏 */}
-      {!IS_ANDROID && isImmersive && <ImmersiveHoverBar />}
+      {!IS_MOBILE && isImmersive && <ImmersiveHoverBar />}
       <div
         id="lazy-term-root"
-        className={`app-shell relative min-h-0 flex-1 overflow-hidden text-foreground ${IS_ANDROID ? "bg-background" : isImmersive ? "desktop-immersive bg-background" : "desktop-shell"}`}
+        className={`app-shell relative min-h-0 flex-1 overflow-hidden text-foreground ${IS_MOBILE ? "bg-background" : isImmersive ? "desktop-immersive bg-background" : "desktop-shell"}`}
         data-tabs-collapsed={th === 0 ? "true" : "false"}
-        style={IS_ANDROID ? {
+        style={IS_MOBILE ? {
           display: "block",
         } : {
           display: "grid",
@@ -351,7 +351,7 @@ function App() {
         } as CSSProperties}
       >
         {/* 背景装饰球 — 沉浸模式下隐藏 */}
-        {IS_ANDROID && !isImmersive && (
+        {IS_MOBILE && !isImmersive && (
           <>
             <div
               aria-hidden="true"
@@ -400,7 +400,7 @@ function App() {
 
         {/* 内容层 — 确保在背景之上 */}
         {/* 沉浸模式下隐藏所有插槽；专注模式下仅保留顶部标签栏 */}
-        {IS_ANDROID ? (
+        {IS_MOBILE ? (
           <MobileAppShell />
         ) : (
           <>

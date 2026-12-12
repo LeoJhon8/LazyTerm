@@ -1,0 +1,8 @@
+{
+  "identifier": "com.lazyterm",
+  "bundle": {
+    "iOS": {
+      "minimumSystemVersion": "16.4"
+    }
+  }
+}

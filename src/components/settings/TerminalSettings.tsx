@@ -7,7 +7,7 @@ import { useI18n } from "@/i18n";
 import { getAvailableShells } from "@/services/shellService";
 import type { ShellInfo } from "@/types/shell";
 import { logger } from "@/lib/logger";
-import { IS_ANDROID } from "@/lib/platform";
+import { IS_MOBILE } from "@/lib/platform";
 import { SettingsSection } from "./SettingsSection";
 import { TerminalDisplaySettings } from "./TerminalDisplaySettings";
 
@@ -27,7 +27,7 @@ export function TerminalSettings() {
   const [shells, setShells] = useState<ShellInfo[]>([]);
 
   useEffect(() => {
-    if (IS_ANDROID) return;
+    if (IS_MOBILE) return;
     getAvailableShells()
       .then(setShells)
       .catch((err) => logger.error("FE/settings/terminal", "获取可用 Shell 列表失败", { err }));
@@ -36,7 +36,7 @@ export function TerminalSettings() {
   return (
     <div className="flex flex-col gap-6 px-1 pb-10">
       <SettingsSection title={t("终端交互")}>
-        {!IS_ANDROID && (
+        {!IS_MOBILE && (
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
             <Label className="text-sm">{t("默认 Shell")}</Label>
             <Select value={defaultShell} onValueChange={(value) => setSettings({ defaultShell: value })}>
@@ -89,7 +89,7 @@ export function TerminalSettings() {
             </SelectContent>
           </Select>
         </div>
-        {IS_ANDROID && (
+        {IS_MOBILE && (
           <div className="settings-row flex flex-wrap items-center justify-between gap-4 px-4 py-2.5">
             <div className="flex min-w-0 flex-col gap-0.5">
               <Label htmlFor="mobile-terminal-keys-visible" className="cursor-pointer text-sm">

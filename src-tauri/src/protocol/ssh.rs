@@ -1116,7 +1116,6 @@ pub async fn resize_ssh_session(
 }
 
 /// 使用现有已认证连接的独立 channel 检测远端 tmux，不污染可见终端。
-#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 pub async fn check_ssh_tmux_capability(
     state: State<'_, AppState>,
@@ -1143,7 +1142,6 @@ pub async fn check_ssh_tmux_capability(
     Ok(capability)
 }
 
-#[cfg(not(target_os = "ios"))]
 #[derive(serde::Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum SshTmuxSessionAction {
@@ -1153,7 +1151,6 @@ pub enum SshTmuxSessionAction {
 }
 
 /// 使用保存的 SSH 配置管理 tmux 会话，无需建立交互式终端。
-#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 pub async fn manage_ssh_tmux_sessions<R: Runtime>(
     app: AppHandle<R>,
@@ -1214,7 +1211,6 @@ pub async fn manage_ssh_tmux_sessions<R: Runtime>(
 }
 
 /// 退出当前 tmux pane 的浏览模式。用户输入仍由原 PTY 通道发送，避免重复注入。
-#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 pub async fn exit_ssh_tmux_copy_mode(
     state: State<'_, AppState>,
@@ -1341,7 +1337,6 @@ pub async fn ai_ssh_tmux_pane(
 }
 
 /// 结束当前 LazyTerm SSH 连接所附着的远端 tmux 会话。
-#[cfg(not(target_os = "ios"))]
 #[tauri::command]
 pub async fn kill_ssh_tmux_session(
     state: State<'_, AppState>,
@@ -1373,7 +1368,6 @@ pub async fn kill_ssh_tmux_session(
     Ok(())
 }
 
-#[cfg(not(target_os = "ios"))]
 async fn kill_tmux_session_by_name(
     handle: &russh::client::Handle<ssh_auth::SshClientHandler>,
     name: &str,

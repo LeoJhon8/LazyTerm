@@ -59,7 +59,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { IS_ANDROID } from "@/lib/platform";
+import { IS_MOBILE } from "@/lib/platform";
 import {
   useQuickCommandsStore,
   type QuickCommand,
@@ -434,7 +434,7 @@ export function QuickCommandManagerDialog({
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className={cn(
           "grid h-[min(480px,calc(100dvh-32px))] w-[min(760px,calc(100vw-32px))] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 [&>button:last-child]:top-3",
-          IS_ANDROID && "h-[calc(100dvh-16px)] w-[calc(100vw-16px)]",
+          IS_MOBILE && "h-[calc(100dvh-16px)] w-[calc(100vw-16px)]",
         )}>
           <DialogHeader className="border-b border-border/65 px-4 py-4 pr-12">
             <DialogTitle className="text-base leading-5">{t("管理快捷命令")}</DialogTitle>
@@ -445,7 +445,7 @@ export function QuickCommandManagerDialog({
 
           <div className={cn(
             "grid min-h-0 grid-cols-1",
-            IS_ANDROID
+            IS_MOBILE
               ? "grid-rows-[minmax(0,1fr)_minmax(240px,45%)]"
               : "auto-rows-max overflow-y-auto min-[640px]:grid-cols-[minmax(0,1.55fr)_minmax(240px,1fr)] min-[640px]:grid-rows-[minmax(0,1fr)] min-[640px]:overflow-hidden",
           )}>
@@ -499,7 +499,7 @@ export function QuickCommandManagerDialog({
 
               <ScrollArea className={cn(
                 "min-h-0 min-w-0 [&_[data-radix-scroll-area-viewport]>div]:block!",
-                !IS_ANDROID && "max-[639px]:max-h-60",
+                !IS_MOBILE && "max-[639px]:max-h-60",
               )}>
                 {filteredCommands.length > 0 ? (
                   <DndContext
@@ -567,7 +567,7 @@ export function QuickCommandManagerDialog({
 
             <aside className={cn(
               "min-h-0 min-w-0 border-t border-border/65 bg-muted/20",
-              !IS_ANDROID && "min-[640px]:border-t-0 min-[640px]:border-l",
+              !IS_MOBILE && "min-[640px]:border-t-0 min-[640px]:border-l",
             )}>
               <ScrollArea className="h-full">
                 <CommandEditor

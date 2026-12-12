@@ -1,0 +1,95 @@
+name: Build iOS Debug
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Build target
+        type: choice
+        default: both
+        options:
+          - both
+          - device
+          - simulator
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[ios-debug]')
+    name: iOS Debug (${{ matrix.target }})
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(inputs.target == 'device' && '["device"]' || inputs.target == 'simulator' && '["simulator"]' || '["device","simulator"]') }}
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "16.4"
+      IOS_TARGET: ${{ matrix.target == 'device' && 'aarch64' || 'aarch64-sim' }}
+      ARTIFACT: LazyTerm-iOS-${{ matrix.target == 'device' && 'arm64-unsigned' || 'simulator' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+
+      - name: Prepare iOS project
+        run: |
+          mkdir -p ios-logs ios-artifacts
+          xcodebuild -version | tee ios-logs/setup.log
+          rustc --version | tee -a ios-logs/setup.log
+          node --version | tee -a ios-logs/setup.log
+          npm ci 2>&1 | tee -a ios-logs/setup.log
+          npm run tauri -- ios init --ci --skip-targets-install 2>&1 | tee -a ios-logs/setup.log
+
+      - name: Build unsigned debug application
+        run: |
+          npm run tauri -- ios build --ci --debug --no-sign --target "$IOS_TARGET" 2>&1 | tee ios-logs/build.log
+
+      - name: Collect iOS package
+        run: |
+          shopt -s nullglob
+          if [[ "$IOS_TARGET" == aarch64 ]]; then
+            packages=(src-tauri/gen/apple/build/*/*.ipa)
+          else
+            packages=(src-tauri/gen/apple/build/*/*.app)
+          fi
+          if [[ ${#packages[@]} -ne 1 ]]; then
+            echo "::error::Expected one exported package for $IOS_TARGET, found ${#packages[@]}"
+            find src-tauri/gen/apple -name '*.ipa' -o -name '*.app'
+            exit 1
+          fi
+          if [[ "$IOS_TARGET" == aarch64 ]]; then
+            cp "${packages[0]}" "ios-artifacts/$ARTIFACT.ipa"
+          else
+            ditto -c -k --keepParent "${packages[0]}" "ios-artifacts/$ARTIFACT.zip"
+          fi
+
+      - name: Upload debug package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARTIFACT }}
+          path: ios-artifacts/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload setup and build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LazyTerm-iOS-${{ matrix.target }}-logs
+          path: ios-logs/*.log
+          if-no-files-found: warn
+          retention-days: 14

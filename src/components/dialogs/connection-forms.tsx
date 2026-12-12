@@ -58,7 +58,8 @@ import type {
   LocalConfig,
 } from "@/types/terminal";
 import type { ShellInfo } from "@/types/shell";
-import { IS_ANDROID } from "@/lib/platform";
+import { IS_MOBILE } from "@/lib/platform";
+import { selectPrivateKeyFile } from "@/services/connection/privateKeyFile";
 import { ConnectionFormLayout, type SubmitLabel } from "./connection-dialog-layout";
 import { LocalAdminOption } from "./LocalAdminOption";
 import { ShellPicker } from "./ShellPicker";
@@ -700,14 +701,9 @@ export function SshForm({ initialConfig, onSubmit, submitLabel }: {
 
   const handleSelectKey = async () => {
     try {
-      const selected = await openFileDialog({
-        multiple: false,
-        directory: false,
-        title: t("选择私钥文件"),
-        filters: [{ name: "All Files", extensions: ["*"] }],
-      });
+      const selected = await selectPrivateKeyFile(t("选择私钥文件"));
       if (!selected || typeof selected !== "string") return;
-      const retainedContent = IS_ANDROID ? await readTextFile(selected) : undefined;
+      const retainedContent = IS_MOBILE ? await readTextFile(selected) : undefined;
       setKeyDraft({ ...privateKey, path: selected, content: "", retainedContent });
     } catch (err) {
       logger.error("FE/dialog/connection-forms/ssh", "选择私钥文件失败", { err });
@@ -747,7 +743,7 @@ export function SshForm({ initialConfig, onSubmit, submitLabel }: {
         return {
           authType: "privateKey",
           credentialId: keyContent || privateKey.passphrase ? initialConfig?.credentialId : undefined,
-          privateKeyPath: typedKey || (IS_ANDROID && keyContent) ? undefined : privateKey.path || undefined,
+          privateKeyPath: typedKey || (IS_MOBILE && keyContent) ? undefined : privateKey.path || undefined,
           privateKey: keyContent,
           privateKeyPassphrase: privateKey.passphrase || undefined,
         };

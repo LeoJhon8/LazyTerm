@@ -64,6 +64,10 @@ LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把�
 | VNC | Canvas | LibVNCClient FFI | 支持输入、光标、剪贴板和质量策略 |
 | SFTP | 文件传输弹窗 | russh-sftp | 支持上传、下载、远端浏览、进度和取消 |
 
+### iOS 适配状态
+
+iPhone 和 iPad 的 SSH 客户端正在适配中。可通过 GitHub Actions 手动构建未签名真机 IPA 和模拟器应用，暂无正式签名版本。参见 [iOS 云端构建与开发说明](docs/developer/ios.md)。
+
 ### Android 支持范围
 
 Android 正式版支持 Android 7.0（API 24）及以上的 ARM64 真机，应用包名为 `com.lazyterm`。移动端当前专注于 SSH，支持：

@@ -21,7 +21,7 @@ import {
   SerialForm,
   TelnetForm,
 } from "./connection-forms";
-import { IS_ANDROID } from "@/lib/platform";
+import { IS_MOBILE } from "@/lib/platform";
 
 /** 连接类型定义 */
 type ConnectionType = ConnectionTypeId;
@@ -37,12 +37,12 @@ interface NewConnectionDialogProps {
 
 export function NewConnectionDialog({ open, onOpenChange, initialType, onSave }: NewConnectionDialogProps) {
   const { t } = useI18n();
-  const [selectedType, setSelectedType] = useState<ConnectionType>(IS_ANDROID ? "ssh" : (initialType || "ssh"));
+  const [selectedType, setSelectedType] = useState<ConnectionType>(IS_MOBILE ? "ssh" : (initialType || "ssh"));
 
   // 弹窗打开时重置
   useEffect(() => {
     if (open) {
-      setSelectedType(IS_ANDROID ? "ssh" : (initialType || "ssh"));
+      setSelectedType(IS_MOBILE ? "ssh" : (initialType || "ssh"));
     }
   }, [open, initialType]);
 
@@ -54,7 +54,7 @@ export function NewConnectionDialog({ open, onOpenChange, initialType, onSave }:
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <ConnectionDialogContent title={t("新建连接")} className="min-[560px]:min-h-[min(470px,calc(100dvh-24px))] sm:max-w-165">
-        <ConnectionDialogPanels sidebar={!IS_ANDROID && (
+        <ConnectionDialogPanels sidebar={!IS_MOBILE && (
           <ConnectionTypeList options={VISIBLE_CONNECTION_TYPES} selectedType={selectedType} onSelect={setSelectedType} compact />
         )}>
           {selectedType === "local" && <LocalForm onSubmit={handleSave} submitLabel="立即创建" />}

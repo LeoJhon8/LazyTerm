@@ -131,6 +131,10 @@ pub fn run() {
         protocol::create_ssh_session,
         protocol::write_to_ssh_session,
         protocol::resize_ssh_session,
+        protocol::check_ssh_tmux_capability,
+        protocol::manage_ssh_tmux_sessions,
+        protocol::exit_ssh_tmux_copy_mode,
+        protocol::kill_ssh_tmux_session,
         protocol::close_ssh_session,
     ]);
 

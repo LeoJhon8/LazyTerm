@@ -18,7 +18,7 @@ import { useSettingsStore } from "@/store/settings";
 import { requestSshPassword, type SshLoginChoice } from "@/store/ssh-password-prompt";
 import { cacheSshTmuxSessions, getSshTmuxTargetKey, removeCachedSshTmuxSession } from "@/store/ssh-tmux-sessions";
 import { tCurrent } from "@/i18n";
-import { IS_SSH_BACKGROUND_MODE_SUPPORTED } from "@/lib/platform";
+import { IS_IOS, IS_SSH_BACKGROUND_MODE_SUPPORTED } from "@/lib/platform";
 
 const SSH_USABLE_CHECKPOINTS = ["identity", "listeners", "backend", "remote"] as const;
 const SSH_PENDING_DATA_LIMIT = 1024 * 1024;
@@ -130,7 +130,7 @@ export class SshConnector implements ITerminalConnector {
     this.temporaryLogin = options.temporaryLogin;
     this.fontConfig = options.fontConfig;
     this.backgroundModeEnabled = IS_SSH_BACKGROUND_MODE_SUPPORTED && !!options.backgroundModeEnabled;
-    this.tmuxPersistenceEnabled = IS_SSH_BACKGROUND_MODE_SUPPORTED && !!options.tmuxPersistenceEnabled;
+    this.tmuxPersistenceEnabled = !!options.tmuxPersistenceEnabled;
     this.logicalSessionKey = options.logicalSessionKey ?? this.requestedSessionId;
     this.tmuxSessionName = options.tmuxSessionName ?? this.requestedSessionId;
     this.tmuxTargetKey = getSshTmuxTargetKey(this.config);
@@ -197,7 +197,7 @@ export class SshConnector implements ITerminalConnector {
       const keepAliveInterval = Math.max(1, Math.floor(this.config.keepAliveInterval ?? 60));
       const sshTmuxDetachOtherClients = useSettingsStore.getState().sshTmuxDetachOtherClients;
       const requestedBackgroundMode = this.backgroundModeEnabled;
-      const requestedTmuxPersistence = requestedBackgroundMode && this.tmuxPersistenceEnabled;
+      const requestedTmuxPersistence = (requestedBackgroundMode || IS_IOS) && this.tmuxPersistenceEnabled;
       const tmuxAttachOnly = requestedTmuxPersistence && this.tmuxAttachOnly;
       if (tmuxAttachOnly && loginConfig.username !== this.config.username) {
         throw createConnectionFailure("AUTH_REJECTED", tCurrent("请使用与 tmux 会话相同的 SSH 用户连接。"), "authentication");
@@ -526,7 +526,7 @@ export class SshConnector implements ITerminalConnector {
   }
 
   setTmuxPersistenceEnabled(enabled: boolean): void {
-    this.tmuxPersistenceEnabled = IS_SSH_BACKGROUND_MODE_SUPPORTED && enabled;
+    this.tmuxPersistenceEnabled = enabled;
   }
 
   setTmuxSessionName(name: string): void {
@@ -552,7 +552,7 @@ export class SshConnector implements ITerminalConnector {
   }
 
   async checkTmuxCapability(): Promise<SshTmuxCapability> {
-    if (!IS_SSH_BACKGROUND_MODE_SUPPORTED || !this.isConnected || !this.sessionId) {
+    if (!this.isConnected || !this.sessionId) {
       throw new Error("SSH 会话尚未连接");
     }
 
@@ -595,7 +595,7 @@ export class SshConnector implements ITerminalConnector {
     if (this.endingTmuxSession) {
       throw new Error("远端 tmux 会话正在结束");
     }
-    if (!IS_SSH_BACKGROUND_MODE_SUPPORTED || !this.isConnected || !this.sessionId || !this.tmuxPersistenceActive) {
+    if (!this.isConnected || !this.sessionId || !this.tmuxPersistenceActive) {
       throw new Error("当前 SSH 连接未附着可恢复 tmux 会话");
     }
 
@@ -624,6 +624,7 @@ export class SshConnector implements ITerminalConnector {
   }
 
   private syncBackgroundMode(): void {
+    if (!IS_SSH_BACKGROUND_MODE_SUPPORTED) return;
     const sessionId = this.sessionId;
     if (
       !sessionId

@@ -25,7 +25,7 @@ import {
   TelnetForm,
   LocalForm,
 } from "./connection-forms";
-import { IS_ANDROID } from "@/lib/platform";
+import { IS_MOBILE } from "@/lib/platform";
 
 /** 连接类型定义（包含本地终端） */
 type QuickConnectType = ConnectionTypeId;
@@ -41,7 +41,7 @@ interface QuickConnectDialogProps {
 
 export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect }: QuickConnectDialogProps) {
   const { t } = useI18n();
-  const [selectedType, setSelectedType] = useState<QuickConnectType>(IS_ANDROID ? "ssh" : (initialType || "local"));
+  const [selectedType, setSelectedType] = useState<QuickConnectType>(IS_MOBILE ? "ssh" : (initialType || "local"));
   const [availableShells, setAvailableShells] = useState<ShellInfo[]>([]);
   const [selectedShellPath, setSelectedShellPath] = useState<string>();
   const [adminMode, setAdminMode] = useState(false);
@@ -51,7 +51,7 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
 
   // 加载可用 Shell 列表
   useEffect(() => {
-    if (open && !IS_ANDROID) {
+    if (open && !IS_MOBILE) {
       getAvailableShells()
         .then(setAvailableShells)
         .catch(err => logger.error("FE/quick-connect", "获取 Shell 列表失败", { err }));
@@ -61,7 +61,7 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
   // 弹窗打开时重置
   useEffect(() => {
     if (open) {
-      setSelectedType(IS_ANDROID ? "ssh" : (initialType || "local"));
+      setSelectedType(IS_MOBILE ? "ssh" : (initialType || "local"));
       setSelectedShellPath(undefined);
       setAdminMode(false);
       setCustomizeLocal(false);
@@ -81,7 +81,7 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <ConnectionDialogContent title={t("快速连接")} className="max-w-[620px] min-[560px]:min-h-[min(414px,calc(100dvh-24px))]">
-        <ConnectionDialogPanels sidebar={!IS_ANDROID && (
+        <ConnectionDialogPanels sidebar={!IS_MOBILE && (
           <ConnectionTypeList options={VISIBLE_CONNECTION_TYPES} selectedType={selectedType} onSelect={setSelectedType} compact />
         )}>
           {selectedType === "local" && customizeLocal && (

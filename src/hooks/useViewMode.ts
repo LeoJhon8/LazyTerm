@@ -3,7 +3,7 @@ import { useSettingsStore, type ViewMode } from "@/store/settings";
 import { useTabsStore } from "@/store/tabs";
 import { register, unregister } from "@tauri-apps/plugin-global-shortcut";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { IS_ANDROID } from "@/lib/platform";
+import { IS_MOBILE } from "@/lib/platform";
 
 // 等待上一次卸载完成，避免异步注销移除新挂载的快捷键。
 let shortcutLifecycle: Promise<void> = Promise.resolve();
@@ -21,7 +21,7 @@ export function useViewMode(enableShortcuts = false) {
 
   // 仅由 App 注册快捷键，读取视图状态的组件不重复注册。
   useEffect(() => {
-    if (IS_ANDROID || !enableShortcuts) return;
+    if (IS_MOBILE || !enableShortcuts) return;
 
     const IMMERSIVE_SHORTCUT = "F11";
     const FOCUS_SHORTCUT = "CommandOrControl+Shift+F";

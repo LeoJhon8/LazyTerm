@@ -11,7 +11,7 @@ import {
 } from "@/store/settings-values";
 import { useI18n } from "@/i18n";
 import { isWindowsPlatform, resolveRdpBackend, type ConfigurableRdpBackend } from "@/lib/rdp-backend";
-import { IS_ANDROID, IS_SSH_BACKGROUND_MODE_SUPPORTED } from "@/lib/platform";
+import { IS_ANDROID, IS_MOBILE } from "@/lib/platform";
 import { invokeTauri } from "@/services/tauri";
 import { SettingsSection } from "./SettingsSection";
 
@@ -124,26 +124,24 @@ export function ConnectionSettings() {
         )}
       </SettingsSection>
 
-      {IS_SSH_BACKGROUND_MODE_SUPPORTED && (
-        <SettingsSection title={t("SSH 会话恢复")}>
-          <div className="settings-row flex flex-wrap items-center justify-between gap-4 px-4 py-2.5">
-            <div className="flex min-w-0 flex-col gap-0.5">
-              <Label htmlFor="ssh-tmux-detach-other-clients" className="cursor-pointer text-sm">
-                {t("接管已附着的 tmux 会话")}
-              </Label>
-              <span className="text-xs text-muted-foreground">
-                {t("恢复 tmux 会话时断开其他客户端，保留正在运行的命令和程序。")}
-              </span>
-            </div>
-            <Switch
-              id="ssh-tmux-detach-other-clients"
-              className="shrink-0"
-              checked={sshTmuxDetachOtherClients}
-              onCheckedChange={(checked) => setSettings({ sshTmuxDetachOtherClients: !!checked })}
-            />
+      <SettingsSection title={t("SSH 会话恢复")}>
+        <div className="settings-row flex flex-wrap items-center justify-between gap-4 px-4 py-2.5">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <Label htmlFor="ssh-tmux-detach-other-clients" className="cursor-pointer text-sm">
+              {t("接管已附着的 tmux 会话")}
+            </Label>
+            <span className="text-xs text-muted-foreground">
+              {t("恢复 tmux 会话时断开其他客户端，保留正在运行的命令和程序。")}
+            </span>
           </div>
-        </SettingsSection>
-      )}
+          <Switch
+            id="ssh-tmux-detach-other-clients"
+            className="shrink-0"
+            checked={sshTmuxDetachOtherClients}
+            onCheckedChange={(checked) => setSettings({ sshTmuxDetachOtherClients: !!checked })}
+          />
+        </div>
+      </SettingsSection>
 
       {IS_ANDROID && (
         <SettingsSection title={t("Android 后台连接")}>
@@ -187,7 +185,7 @@ export function ConnectionSettings() {
         </SettingsSection>
       )}
 
-      {!IS_ANDROID && (
+      {!IS_MOBILE && (
         <SettingsSection title={t("远程桌面")}>
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
             <div className="flex flex-col gap-0.5">

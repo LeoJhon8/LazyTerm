@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { ScrollEdgeHints } from "@/components/ui/scroll-edge-hints";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { IS_ANDROID, IS_SSH_BACKGROUND_MODE_SUPPORTED, isAndroidConnectionType } from "@/lib/platform";
+import { IS_MOBILE, IS_SSH_BACKGROUND_MODE_SUPPORTED, isMobileConnectionType } from "@/lib/platform";
 import { useSshProfilesStore, type SessionNode } from "@/store/ssh-profiles";
 import { resolveSshCredential, secureConnectionConfig, useCredentialsStore } from "@/store/credentials";
 import { getSshTmuxTargetKey, moveCachedSshTmuxSession, useSshTmuxSessionsStore } from "@/store/ssh-tmux-sessions";
@@ -294,9 +294,9 @@ function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy,
           <ContextMenuTrigger asChild>
             <HoverTooltip content={label}>
               <button
-                {...(!IS_ANDROID ? { ...attributes, ...listeners } : {})}
+                {...(!IS_MOBILE ? { ...attributes, ...listeners } : {})}
                 type="button"
-                className={cn("session-row flex w-full items-center gap-2 rounded-md border-y border-transparent px-2 py-1 text-left text-sm leading-5 text-muted-foreground hover:bg-accent/50 hover:text-foreground", IS_ANDROID && "pr-9")}
+                className={cn("session-row flex w-full items-center gap-2 rounded-md border-y border-transparent px-2 py-1 text-left text-sm leading-5 text-muted-foreground hover:bg-accent/50 hover:text-foreground", IS_MOBILE && "pr-9")}
                 style={{ paddingLeft: depth * 14 + 24 }}
                 aria-label={label}
                 onClick={(event) => {
@@ -317,7 +317,7 @@ function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy,
             </ContextMenuItem>
           </ContextMenuContent>
         </ContextMenu>
-        {IS_ANDROID && (
+        {IS_MOBILE && (
           <button
             {...attributes}
             {...listeners}
@@ -364,7 +364,7 @@ function DraggableDroppableRow({
   isBulkSelected: boolean;
 }) {
   const { t } = useI18n();
-  const sshConfig = IS_SSH_BACKGROUND_MODE_SUPPORTED && import.meta.env.MODE !== "demo" && node.type === "ssh" && isSshConfig(node.config)
+  const sshConfig = import.meta.env.MODE !== "demo" && node.type === "ssh" && isSshConfig(node.config)
     ? node.config
     : undefined;
   const credentialUsername = useCredentialsStore((state) => state.getCredential(sshConfig?.credentialId)?.username);
@@ -400,7 +400,7 @@ function DraggableDroppableRow({
             onSelect(node, event);
             if (node.type === 'folder' && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
               onToggleFolder(node.id);
-            } else if (IS_ANDROID && node.type !== 'folder') {
+            } else if (IS_MOBILE && node.type !== 'folder') {
               onAction('connect', node);
             }
           }}
@@ -469,7 +469,7 @@ function DraggableDroppableRow({
                 </ContextMenuItem>
               </>
             )}
-            {!IS_ANDROID && !isBulkSelected && (
+            {!IS_MOBILE && !isBulkSelected && (
               <>
                 <ContextMenuItem className="py-1 text-xs" onClick={() => onAction('sftp-upload', node)}><Upload className="mr-2 h-4 w-4" /> {t("上传文件")}</ContextMenuItem>
                 <ContextMenuItem className="py-1 text-xs" onClick={() => onAction('sftp-download', node)}><Download className="mr-2 h-4 w-4" /> {t("下载文件")}</ContextMenuItem>
@@ -600,8 +600,8 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
   const sortedNodes = useMemo(() => {
     const flattened = getFilteredFlattenedNodes(nodes, normalizedSearchQuery, collapsedSearchFolderIds);
-    return IS_ANDROID
-      ? flattened.filter((node) => node.type === "folder" || isAndroidConnectionType(node.type))
+    return IS_MOBILE
+      ? flattened.filter((node) => node.type === "folder" || isMobileConnectionType(node.type))
       : flattened;
   }, [nodes, normalizedSearchQuery, collapsedSearchFolderIds]);
 
@@ -840,7 +840,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
 
     launchWorkspaceWithSession({
       ...sessionData,
-      sshBackgroundModeEnabled: true,
+      sshBackgroundModeEnabled: IS_SSH_BACKGROUND_MODE_SUPPORTED,
       sshTmuxPersistenceEnabled: true,
       sshTmuxSessionName: name,
       sshTmuxAttachOnly: true,

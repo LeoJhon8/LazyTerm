@@ -3,7 +3,7 @@
  * 将硬编码的更新服务器地址抽取为配置项
  */
 
-import { IS_ANDROID } from "@/lib/platform";
+import { IS_ANDROID, IS_DESKTOP } from "@/lib/platform";
 
 /** GitHub Releases API：优先使用公开 Release。 */
 export const GITHUB_RELEASES_API_URL =
@@ -23,7 +23,7 @@ export const UPDATE_SOURCE_TIMEOUT_MS = 5_000;
 export const SYNC_FILE_NAME = "lazy-term-sync.json";
 
 /** 自动检测当前平台 */
-export const IS_MAC = typeof window !== "undefined" && navigator.userAgent.toLowerCase().includes("mac");
+export const IS_MAC = IS_DESKTOP && typeof window !== "undefined" && navigator.userAgent.toLowerCase().includes("mac");
 export const IS_WINDOWS = typeof window !== "undefined" && navigator.userAgent.toLowerCase().includes("windows");
 export const IS_UPDATE_SUPPORTED = IS_ANDROID || IS_MAC || IS_WINDOWS;
 

@@ -16,7 +16,7 @@ import { AboutSettings } from "./AboutSettings";
 import { ArrowLeft, Bot, ChevronRight, Network, Palette, LayoutPanelLeft, KeyRound, Database, Info, Terminal } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n, type TranslationKey } from "@/i18n";
-import { IS_ANDROID } from "@/lib/platform";
+import { IS_MOBILE } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useAndroidBackHandler } from "@/hooks/useAndroidBackHandler";
 import { ANDROID_BACK_PRIORITY } from "@/lib/android-back";
@@ -38,22 +38,22 @@ const SETTINGS_TABS: {
   { value: "about", icon: Info, labelKey: "关于与更新", Content: AboutSettings },
 ];
 
-const ANDROID_SETTINGS_TABS = SETTINGS_TABS.filter((item) => !item.desktopOnly);
+const MOBILE_SETTINGS_TABS = SETTINGS_TABS.filter((item) => !item.desktopOnly);
 
 export function SettingsDialog() {
   const { t } = useI18n();
   const { open, activeTab, requestedTab, closeSettings, setActiveTab } = useSettingsDialogStore();
   const [mobilePage, setMobilePage] = useState<SettingsTab | null>(null);
-  const mobileTab = ANDROID_SETTINGS_TABS.find((item) => item.value === mobilePage);
+  const mobileTab = MOBILE_SETTINGS_TABS.find((item) => item.value === mobilePage);
   const MobileContent = mobileTab?.Content;
 
-  useAndroidBackHandler(IS_ANDROID && open && !!mobileTab, () => {
+  useAndroidBackHandler(open && !!mobileTab, () => {
     setMobilePage(null);
     return true;
   }, ANDROID_BACK_PRIORITY.nestedPage);
 
   useEffect(() => {
-    if (open && IS_ANDROID) {
+    if (open && IS_MOBILE) {
       setMobilePage(requestedTab);
     }
   }, [open, requestedTab]);
@@ -71,19 +71,19 @@ export function SettingsDialog() {
         aria-describedby={undefined}
         closeOnOutsideClick
         onEscapeKeyDown={(event) => {
-          if (IS_ANDROID && mobileTab) {
+          if (IS_MOBILE && mobileTab) {
             event.preventDefault();
             setMobilePage(null);
           }
         }}
         className={cn(
           "max-w-[1000px] w-[95vw] h-[85vh] md:h-[80vh] flex flex-col gap-0 overflow-hidden p-0",
-          IS_ANDROID && "h-[calc(100dvh-16px)] w-[calc(100vw-16px)]",
+          IS_MOBILE && "h-[calc(100dvh-16px)] w-[calc(100vw-16px)]",
         )}
       >
-        <DialogHeader className={cn("shrink-0 border-b border-border/60 bg-muted/15 px-6 py-5 pr-14", IS_ANDROID && "p-4 pr-12")}>
+        <DialogHeader className={cn("shrink-0 border-b border-border/60 bg-muted/15 px-6 py-5 pr-14", IS_MOBILE && "p-4 pr-12")}>
           <div className="flex min-w-0 items-center gap-2">
-            {IS_ANDROID && mobileTab && (
+            {IS_MOBILE && mobileTab && (
               <Button
                 type="button"
                 variant="ghost"
@@ -96,7 +96,7 @@ export function SettingsDialog() {
               </Button>
             )}
             <DialogTitle className="truncate">
-              {IS_ANDROID && mobileTab
+              {IS_MOBILE && mobileTab
                 ? t(mobileTab.labelKey)
                 : t("系统设置")}
             </DialogTitle>
@@ -104,7 +104,7 @@ export function SettingsDialog() {
           <DialogDescription className="hidden">{t("系统设置")}</DialogDescription>
         </DialogHeader>
 
-        {IS_ANDROID ? (
+        {IS_MOBILE ? (
           MobileContent ? (
             <ScrollArea className="settings-scroll min-h-0 flex-1">
               <div className="settings-content p-4">
@@ -114,7 +114,7 @@ export function SettingsDialog() {
           ) : (
             <ScrollArea className="min-h-0 flex-1">
               <div className="grid gap-2 p-4">
-                {ANDROID_SETTINGS_TABS.map(({ value, icon: Icon, labelKey }) => (
+                {MOBILE_SETTINGS_TABS.map(({ value, icon: Icon, labelKey }) => (
                   <button
                     key={value}
                     type="button"
