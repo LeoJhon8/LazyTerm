@@ -5,7 +5,13 @@ import { useSlotConfigStore } from "@/store/slot-config";
 import { Button } from "@/components/ui/button";
 import { TopSlot } from "@/components/layout/TopSlot";
 import { BottomSlot } from "@/components/layout/BottomSlot";
-import { getTitleBarActivities, getValidActivityModules } from "@/components/layout/activity-registry";
+import {
+  getTitleBarActivities,
+  getValidActivityModules,
+  useActivitySlotConfig,
+} from "@/components/layout/activity-registry";
+import { SftpSidebar } from "@/components/layout/SftpSidebar";
+import { getSftpPanelSide, SFTP_MODULE_ID } from "@/config/default-slot-config";
 import { computeWorkspaceLayout } from "@/components/layout/workspace-layout";
 import { useI18n } from "@/i18n";
 import { useTabsStore } from "@/store/tabs";
@@ -13,6 +19,7 @@ import { useViewMode } from "@/hooks/useViewMode";
 import { ResizeHandle } from "@/components/layout/ResizeHandle";
 import { cn } from "@/lib/utils";
 import { isAiConfigured, useAiConfigStore } from "@/store/ai";
+import { useSftpPanelStore } from "@/store/sftp-panel";
 
 export function SlotManager() {
   const { t } = useI18n();
@@ -28,10 +35,12 @@ export function SlotManager() {
     backgroundImage,
     quickCommandDisplayMode,
   } = useSettingsStore();
-  const { currentConfig, setSlotCollapsed } = useSlotConfigStore();
+  const currentConfig = useActivitySlotConfig();
+  const setSlotCollapsed = useSlotConfigStore((state) => state.setSlotCollapsed);
+  const setSftpVisibility = useSftpPanelStore((state) => state.setVisibility);
   const aiConfigured = useAiConfigStore(isAiConfigured);
   const { focusSessionId, sessions } = useTabsStore();
-  const { isFocus } = useViewMode();
+  const { isFocus, isImmersive } = useViewMode();
   const focusSession = sessions.find((session) => session.id === focusSessionId);
   const {
     isRdpActive,
@@ -45,7 +54,7 @@ export function SlotManager() {
     slotConfig: currentConfig,
     aiConfigured,
     focusSession,
-    isImmersive: false,
+    isImmersive,
     isFocus,
     leftPanelWidth,
     rightPanelWidth,
@@ -61,7 +70,7 @@ export function SlotManager() {
     : {};
 
   useEffect(() => {
-    if (!isRdpActive) return;
+    if (!isRdpActive || isImmersive) return;
 
     for (const side of ["left", "right"] as const) {
       const slot = currentConfig[side];
@@ -69,26 +78,28 @@ export function SlotManager() {
         setSlotCollapsed(side, true);
       }
     }
-  }, [currentConfig, isRdpActive, setSlotCollapsed]);
+  }, [currentConfig, isImmersive, isRdpActive, setSlotCollapsed]);
 
-  const renderActivityPanel = (side: "left" | "right") => {
+  const sftpSide = getSftpPanelSide(currentConfig);
+  const renderActivityPanel = (side: "left" | "right", isSftpPanel = false) => {
     const slot = currentConfig[side];
     const activeDefinition = getValidActivityModules([slot.activeModule], aiConfigured)[0];
     const hidden = side === "left" ? hideLeft : hideRight;
 
-    if (hidden || slot.collapsed || !activeDefinition) {
-      return null;
-    }
+    const activeIsSftp = activeDefinition?.id === SFTP_MODULE_ID;
+    const visible = !hidden && !slot.collapsed && !!activeDefinition && activeIsSftp === isSftpPanel;
+    if (!visible && !isSftpPanel) return null;
 
-    const Component = activeDefinition.component;
+    const Component = isSftpPanel ? undefined : activeDefinition?.component;
     const width = side === "left" ? leftPanelWidth : rightPanelWidth;
-    const showCloseButton = !visibleActivities.some((activity) => (
-      activity.side === side && activity.id === activeDefinition.id && !activity.disabled
+    const showCloseButton = visible && !visibleActivities.some((activity) => (
+      activity.side === side && activity.id === activeDefinition?.id && !activity.disabled
     ));
 
     return (
       <aside
-        id={`slot-${side}`}
+        id={visible ? `slot-${side}` : undefined}
+        hidden={!visible}
         className={cn(
           "activity-panel-overlay panel-surface duration-150 motion-reduce:animate-none",
           showCloseButton && "activity-panel-overlay--with-close",
@@ -108,13 +119,17 @@ export function SlotManager() {
             size="icon"
             className="activity-panel-close"
             aria-label={t("关闭模块面板")}
-            onClick={() => setSlotCollapsed(side, true)}
+            onClick={() => {
+              if (isSftpPanel) setSftpVisibility("collapsed");
+              else setSlotCollapsed(side, true);
+            }}
           >
             <X className="h-4 w-4" />
           </Button>
         )}
-        <Component />
-        <ResizeHandle side={side} />
+        {Component && <Component />}
+        {isSftpPanel && <SftpSidebar visible={visible} />}
+        {visible && <ResizeHandle side={side} />}
       </aside>
     );
   };
@@ -123,21 +138,23 @@ export function SlotManager() {
     <>
       {renderActivityPanel("left")}
 
-      <header
-        id="slot-mid-top"
-        className="workspace-tabs relative z-10 overflow-hidden"
-        style={{
-          gridArea: "mid-top",
-          height: topPanelCollapsed ? "0px" : `${topPanelHeight}px`,
-          marginLeft: `calc(${openLeftPanelWidth}px + var(--workspace-inset) + 1px)`,
-          marginRight: `calc(${openRightPanelWidth}px + var(--workspace-inset) + 1px)`,
-          ...panelOpacityStyle,
-        }}
-      >
-        <TopSlot />
-      </header>
+      {!isImmersive && (
+        <header
+          id="slot-mid-top"
+          className="workspace-tabs relative z-10 overflow-hidden"
+          style={{
+            gridArea: "mid-top",
+            height: topPanelCollapsed ? "0px" : `${topPanelHeight}px`,
+            marginLeft: `calc(${openLeftPanelWidth}px + var(--workspace-inset) + 1px)`,
+            marginRight: `calc(${openRightPanelWidth}px + var(--workspace-inset) + 1px)`,
+            ...panelOpacityStyle,
+          }}
+        >
+          <TopSlot />
+        </header>
+      )}
 
-      {!shouldHideQuickCmdBar && (
+      {!isImmersive && !shouldHideQuickCmdBar && (
         <footer
           id="slot-mid-bottom"
           className="workspace-footer relative z-10 overflow-hidden"
@@ -154,6 +171,8 @@ export function SlotManager() {
       )}
 
       {renderActivityPanel("right")}
+      {/* Keep the SFTP session mounted when switching modules or changing sides. */}
+      {currentConfig[sftpSide].modules.includes(SFTP_MODULE_ID) && renderActivityPanel(sftpSide, true)}
     </>
   );
 }

@@ -111,6 +111,7 @@ export interface ISessionConnector {
   isTmuxPersistenceActive?(): boolean;
   exitTmuxCopyMode?(): Promise<void>;
   killTmuxSession?(): Promise<void>;
+  getBackendSessionId?(): string | null;
 }
 
 export interface SshTmuxCapability {

@@ -102,6 +102,8 @@ pub fn run() {
         telnet_sessions: Arc::new(TokioMutex::new(HashMap::new())),
         sftp_upload_cancellations: Arc::new(StdMutex::new(HashMap::new())),
         sftp_download_cancellations: Arc::new(StdMutex::new(HashMap::new())),
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        sftp_browser_sessions: Arc::new(TokioMutex::new(HashMap::new())),
     });
 
     #[cfg(target_os = "android")]
@@ -160,6 +162,8 @@ pub fn run() {
         protocol::cancel_sftp_upload,
         protocol::sftp_download,
         protocol::cancel_sftp_download,
+        protocol::sftp_open_session,
+        protocol::sftp_close_session,
         protocol::sftp_list_dir,
         protocol::write_to_terminal,
         protocol::write_to_ssh_session,

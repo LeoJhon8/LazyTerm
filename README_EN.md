@@ -43,7 +43,7 @@ These recordings use the repository's safe demo mode with a consistent English i
 - **Recursive split panes and workspace templates**: create arbitrary horizontal or vertical layouts and save their sessions, ratios, focus, and font overrides.
 - **Two RDP paths**: FreeRDP renders into a WebView canvas, while Windows can optionally use the native MsTscAx host.
 - **Full VNC interaction**: region updates, remote cursors, clipboard synchronization, text input, key sequences, and remote desktop resizing.
-- **SFTP file transfers**: remote directory browsing, batch upload/download, progress reporting, and cancellation.
+- **SFTP file transfers**: remote browsing in a collapsible side panel with persistent sessions, batch upload/download, progress reporting, and cancellation.
 - **Modern terminal UX**: xterm.js rendering with search, autocomplete, a command timeline, quick commands, command history, and font zoom.
 - **Connection resilience**: consistent stages and errors, plus backoff reconnects for recoverable SSH, Telnet, serial, RDP, and VNC failures.
 - **Adaptive graphics quality**: RDP/VNC frame rate and image quality respond to focus, pane visibility, and application visibility.
@@ -169,7 +169,7 @@ cargo check --manifest-path .\src-tauri\Cargo.toml
 1. Create a connection from the welcome page, Quick Connect, or the session tree.
 2. Place terminal, RDP, and VNC sessions in tabs and split panes.
 3. Organize reusable connections in folders and save multi-pane layouts as workspace templates.
-4. Open an SFTP upload or download dialog from an SSH profile.
+4. Choose upload or download from an SSH profile. SFTP opens in the right module panel by default and adds a title-bar icon.
 5. Configure appearance, terminal behavior, layout slots, credentials, the AI assistant, and Git sync in Settings.
 6. Use focus or immersive mode when you want fewer interface distractions.
 

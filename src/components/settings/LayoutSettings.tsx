@@ -12,7 +12,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { AVAILABLE_MODULES, LOCKED_MODULES } from "@/config/default-slot-config";
+import { AVAILABLE_MODULES, getSftpPanelSide, LOCKED_MODULES, SFTP_MODULE_ID } from "@/config/default-slot-config";
 import { useSlotConfigStore } from "@/store/slot-config";
 import { useSettingsStore } from "@/store/settings";
 import { isAiConfigured, useAiConfigStore } from "@/store/ai";
@@ -52,6 +52,11 @@ export function LayoutSettings() {
   /** 将模块分配到指定侧（联动：自动从另一侧移除） */
   const assignModule = useCallback(
     (moduleId: string, side: SlotSide) => {
+      if (moduleId === SFTP_MODULE_ID) {
+        if (side !== "none") updateSlotConfig({ sftpPanelSide: side });
+        return;
+      }
+
       const next = structuredClone(useSlotConfigStore.getState().currentConfig);
 
       // 先从两侧都移除
@@ -123,11 +128,11 @@ export function LayoutSettings() {
             </div>
 
             {displayModules.map((mod) => {
-              const currentSide = getModuleSide(
-                mod.id,
-                currentConfig.left.modules,
-                currentConfig.right.modules
-              );
+              const isSftp = mod.id === SFTP_MODULE_ID;
+              const currentSide = isSftp
+                ? getSftpPanelSide(currentConfig)
+                : getModuleSide(mod.id, currentConfig.left.modules, currentConfig.right.modules);
+              const moduleLabel = getModuleDisplayName(mod.id, locale);
 
               return (
                 <div
@@ -135,47 +140,41 @@ export function LayoutSettings() {
                   className="flex items-center px-4 py-2.5 hover:bg-background/40 transition-colors"
                 >
                   <span className="flex-1 text-sm font-medium">
-                    {getModuleDisplayName(mod.id, locale)}
+                    {moduleLabel}
                   </span>
-                  <div className="flex items-center gap-0.5 bg-muted/50 rounded-lg p-0.5">
+                  <div className="flex items-center gap-0.5 bg-muted/50 rounded-lg p-0.5" role="group" aria-label={moduleLabel}>
                     {(
                       [
                         { side: "left" as SlotSide, icon: <PanelLeft className="h-3.5 w-3.5" /> },
                         { side: "none" as SlotSide, icon: <span className="text-[10px] leading-none">—</span> },
                         { side: "right" as SlotSide, icon: <PanelRight className="h-3.5 w-3.5" /> },
                       ] as const
-                    ).map(({ side, icon }) => (
-                      <HoverTooltip
-                        key={side}
-                        content={
-                          side === "left"
-                            ? t("分配到左侧栏")
-                            : side === "right"
-                              ? t("分配到右侧栏")
-                              : t("不展示")
-                        }
-                      >
-                        <button
-                          type="button"
-                          className={cn(
-                            "w-7 h-6 flex items-center justify-center rounded-md transition-all text-muted-foreground",
-                            currentSide === side
-                              ? "bg-primary text-primary-foreground shadow-sm"
-                              : "hover:bg-background/60 hover:text-foreground"
-                          )}
-                          onClick={() => assignModule(mod.id, side)}
-                          aria-label={
-                            side === "left"
-                              ? t("分配到左侧栏")
-                              : side === "right"
-                                ? t("分配到右侧栏")
-                                : t("不展示")
-                          }
-                        >
-                          {icon}
-                        </button>
-                      </HoverTooltip>
-                    ))}
+                    ).map(({ side, icon }) => {
+                      if (isSftp && side === "none") return <span key={side} className="w-7" aria-hidden="true" />;
+                      const label = side === "left"
+                        ? t("分配到左侧栏")
+                        : side === "right"
+                          ? t("分配到右侧栏")
+                          : t("不展示");
+                      return (
+                        <HoverTooltip key={side} content={label}>
+                          <button
+                            type="button"
+                            className={cn(
+                              "w-7 h-6 flex items-center justify-center rounded-md transition-all text-muted-foreground",
+                              currentSide === side
+                                ? "bg-primary text-primary-foreground shadow-sm"
+                                : "hover:bg-background/60 hover:text-foreground"
+                            )}
+                            onClick={() => assignModule(mod.id, side)}
+                            aria-label={label}
+                            aria-pressed={currentSide === side}
+                          >
+                            {icon}
+                          </button>
+                        </HoverTooltip>
+                      );
+                    })}
                   </div>
                 </div>
               );

@@ -10,10 +10,141 @@ use crate::{
     SftpUploadProgress, SshConnectConfig,
 };
 use russh_sftp::client::SftpSession;
+use serde::Serialize;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, State};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use uuid::Uuid;
+
+type SshHandle = russh::client::Handle<crate::protocol::ssh_auth::SshClientHandler>;
+
+pub struct SftpBrowserSession {
+    _handle: Arc<SshHandle>,
+    sftp: SftpSession,
+    home_dir: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SftpBrowserSessionOpenResult {
+    session_id: String,
+    home_dir: String,
+    reused_ssh_connection: bool,
+}
+
+async fn create_sftp_connection(handle: Arc<SshHandle>) -> Result<Arc<SftpBrowserSession>, String> {
+    let channel = handle
+        .channel_open_session()
+        .await
+        .map_err(|e| format!("打开会话失败: {}", e))?;
+    channel
+        .request_subsystem(true, "sftp")
+        .await
+        .map_err(|e| format!("请求 SFTP 子系统失败: {}", e))?;
+    let sftp = SftpSession::new(channel.into_stream())
+        .await
+        .map_err(|e| format!("SFTP 初始化失败: {}", e))?;
+    let home_dir = sftp
+        .canonicalize(".")
+        .await
+        .unwrap_or_else(|_| "/".to_string());
+
+    Ok(Arc::new(SftpBrowserSession {
+        _handle: handle,
+        sftp,
+        home_dir,
+    }))
+}
+
+async fn connect_sftp(config: &SshConnectConfig) -> Result<Arc<SftpBrowserSession>, String> {
+    let handle = ssh_auth::connect_and_authenticate(config).await?;
+    create_sftp_connection(Arc::new(handle)).await
+}
+
+async fn get_browser_session(
+    state: &State<'_, AppState>,
+    session_id: &str,
+) -> Result<Arc<SftpBrowserSession>, String> {
+    state
+        .sftp_browser_sessions
+        .lock()
+        .await
+        .get(session_id)
+        .cloned()
+        .ok_or_else(|| "SFTP 会话不存在或已关闭".to_string())
+}
+
+async fn get_or_connect_sftp(
+    state: &State<'_, AppState>,
+    config: &SshConnectConfig,
+    session_id: Option<&str>,
+) -> Result<Arc<SftpBrowserSession>, String> {
+    match session_id {
+        Some(session_id) => get_browser_session(state, session_id).await,
+        None => connect_sftp(config).await,
+    }
+}
+
+fn resolve_browser_path(path: &str, home_dir: &str) -> String {
+    if path.is_empty() || path == "~" || path == "~/" {
+        home_dir.to_string()
+    } else if let Some(relative) = path.strip_prefix("~/") {
+        format!("{}/{}", home_dir.trim_end_matches('/'), relative)
+    } else {
+        path.to_string()
+    }
+}
+
+#[tauri::command]
+pub async fn sftp_open_session(
+    state: State<'_, AppState>,
+    config: SshConnectConfig,
+    ssh_session_id: Option<String>,
+) -> Result<SftpBrowserSessionOpenResult, String> {
+    let existing_handle = if let Some(ssh_session_id) = ssh_session_id.as_deref() {
+        state
+            .ssh_sessions
+            .lock()
+            .await
+            .get(ssh_session_id)
+            .map(|session| Arc::clone(&session.handle))
+    } else {
+        None
+    };
+
+    let (connection, reused_ssh_connection) = if let Some(handle) = existing_handle {
+        match create_sftp_connection(handle).await {
+            Ok(connection) => (connection, true),
+            Err(_) => (connect_sftp(&config).await?, false),
+        }
+    } else {
+        (connect_sftp(&config).await?, false)
+    };
+
+    let session_id = Uuid::new_v4().to_string();
+    let home_dir = connection.home_dir.clone();
+    state
+        .sftp_browser_sessions
+        .lock()
+        .await
+        .insert(session_id.clone(), connection);
+
+    Ok(SftpBrowserSessionOpenResult {
+        session_id,
+        home_dir,
+        reused_ssh_connection,
+    })
+}
+
+#[tauri::command]
+pub async fn sftp_close_session(
+    state: State<'_, AppState>,
+    session_id: String,
+) -> Result<(), String> {
+    state.sftp_browser_sessions.lock().await.remove(&session_id);
+    Ok(())
+}
 
 struct DownloadFile {
     remote_path: String,
@@ -146,6 +277,7 @@ pub async fn sftp_upload_files(
     app: AppHandle,
     state: State<'_, AppState>,
     config: SshConnectConfig,
+    session_id: Option<String>,
     files: Vec<SftpUploadItem>,
     progress_event: String,
     upload_id: String,
@@ -165,30 +297,9 @@ pub async fn sftp_upload_files(
         cancellations: Arc::clone(&state.sftp_upload_cancellations),
     };
 
-    // 使用 protocol::ssh_auth 中的 connect_and_authenticate 一站式完成连接和认证
-    let handle = ssh_auth::connect_and_authenticate(&config)
-        .await
-        .map_err(|e| e)?;
-
-    let channel = handle
-        .channel_open_session()
-        .await
-        .map_err(|e| format!("打开会话失败: {}", e))?;
-    channel
-        .request_subsystem(true, "sftp")
-        .await
-        .map_err(|e| format!("请求 SFTP 子系统失败: {}", e))?;
-
-    let stream = channel.into_stream();
-    let sftp = SftpSession::new(stream)
-        .await
-        .map_err(|e| format!("SFTP 初始化失败: {}", e))?;
-
-    // 获取远程主目录（用于解析 ~/ 路径）
-    let home_dir = sftp
-        .canonicalize(".")
-        .await
-        .unwrap_or_else(|_| "/".to_string());
+    let connection = get_or_connect_sftp(&state, &config, session_id.as_deref()).await?;
+    let sftp = &connection.sftp;
+    let home_dir = &connection.home_dir;
 
     let mut file_infos: Vec<(usize, SftpUploadItem, bool, u64, String)> = Vec::new();
     let mut overall_total = 0u64;
@@ -230,21 +341,21 @@ pub async fn sftp_upload_files(
         }
 
         // 使用 sftp_utils 解析远程路径（处理 ~/ 前缀）
-        let remote_path_resolved = sftp_utils::resolve_remote_path(&item.remote_path, &home_dir);
+        let remote_path_resolved = sftp_utils::resolve_remote_path(&item.remote_path, home_dir);
 
         if remote_path_resolved.is_empty() {
             return Err("远程路径不能为空。".to_string());
         }
 
         if is_dir {
-            sftp_utils::ensure_remote_dir_path(&sftp, &remote_path_resolved)
+            sftp_utils::ensure_remote_dir_path(sftp, &remote_path_resolved)
                 .await
                 .map_err(|e| map_sftp_error("创建远程目录失败", &e, None))?;
             continue;
         }
 
         // 使用 sftp_utils 确保远程目录存在
-        sftp_utils::ensure_remote_dirs(&sftp, &remote_path_resolved)
+        sftp_utils::ensure_remote_dirs(sftp, &remote_path_resolved)
             .await
             .map_err(|e| map_sftp_error("创建远程目录失败", &e, None))?;
 
@@ -324,7 +435,6 @@ pub async fn sftp_upload_files(
         }
     }
 
-    let _ = sftp.close().await;
     Ok(())
 }
 
@@ -348,6 +458,7 @@ pub async fn sftp_download(
     app: AppHandle,
     state: State<'_, AppState>,
     config: SshConnectConfig,
+    session_id: Option<String>,
     remote_paths: Vec<String>,
     local_dir: String,
     progress_event: String,
@@ -365,29 +476,16 @@ pub async fn sftp_download(
         cancellations: Arc::clone(&state.sftp_download_cancellations),
     };
 
-    let handle = ssh_auth::connect_and_authenticate(&config).await?;
-    let channel = handle
-        .channel_open_session()
-        .await
-        .map_err(|e| format!("打开会话失败: {}", e))?;
-    channel
-        .request_subsystem(true, "sftp")
-        .await
-        .map_err(|e| format!("请求 SFTP 子系统失败: {}", e))?;
-    let sftp = SftpSession::new(channel.into_stream())
-        .await
-        .map_err(|e| format!("SFTP 初始化失败: {}", e))?;
-    let home_dir = sftp
-        .canonicalize(".")
-        .await
-        .unwrap_or_else(|_| "/".to_string());
+    let connection = get_or_connect_sftp(&state, &config, session_id.as_deref()).await?;
+    let sftp = &connection.sftp;
+    let home_dir = &connection.home_dir;
     tokio::fs::create_dir_all(&local_dir)
         .await
         .map_err(|e| format!("创建本地目录失败: {} (path={})", e, local_dir))?;
 
     let mut files = Vec::new();
     for remote_path in remote_paths {
-        let resolved = sftp_utils::resolve_remote_path(&remote_path, &home_dir);
+        let resolved = sftp_utils::resolve_remote_path(&remote_path, home_dir);
         let name = resolved
             .trim_end_matches('/')
             .rsplit('/')
@@ -395,7 +493,7 @@ pub async fn sftp_download(
             .filter(|name| !name.is_empty())
             .ok_or_else(|| format!("无法下载远程根目录: {}", remote_path))?
             .to_string();
-        collect_download_files(&sftp, resolved, name, &mut files).await?;
+        collect_download_files(sftp, resolved, name, &mut files).await?;
     }
 
     let overall_total = files.iter().map(|file| file.size).sum();
@@ -470,7 +568,6 @@ pub async fn sftp_download(
             }
         }
     }
-    let _ = sftp.close().await;
     Ok(())
 }
 
@@ -489,43 +586,16 @@ pub fn cancel_sftp_download(state: State<'_, AppState>, download_id: String) -> 
 
 #[tauri::command]
 pub async fn sftp_list_dir(
+    state: State<'_, AppState>,
     config: SshConnectConfig,
+    session_id: Option<String>,
     path: String,
 ) -> Result<Vec<SftpFileEntry>, String> {
-    let handle = ssh_auth::connect_and_authenticate(&config)
-        .await
-        .map_err(|e| e)?;
+    let connection = get_or_connect_sftp(&state, &config, session_id.as_deref()).await?;
+    let actual_path = resolve_browser_path(&path, &connection.home_dir);
 
-    let channel = handle
-        .channel_open_session()
-        .await
-        .map_err(|e| format!("打开会话失败: {}", e))?;
-    channel
-        .request_subsystem(true, "sftp")
-        .await
-        .map_err(|e| format!("请求 SFTP 子系统失败: {}", e))?;
-
-    let stream = channel.into_stream();
-    let sftp = SftpSession::new(stream)
-        .await
-        .map_err(|e| format!("SFTP 初始化失败: {}", e))?;
-
-    // 获取工作目录
-    let actual_path = if path.is_empty() || path == "~" || path == "~/" {
-        sftp.canonicalize(".")
-            .await
-            .unwrap_or_else(|_| "/".to_string())
-    } else if path.starts_with("~/") {
-        let home = sftp
-            .canonicalize(".")
-            .await
-            .unwrap_or_else(|_| "/".to_string());
-        format!("{}/{}", home.trim_end_matches('/'), &path[2..])
-    } else {
-        path
-    };
-
-    let mut dir_stream = sftp
+    let mut dir_stream = connection
+        .sftp
         .read_dir(&actual_path)
         .await
         .map_err(|e| format!("获取目录失败: {}", e))?;

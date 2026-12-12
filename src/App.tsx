@@ -38,6 +38,7 @@ import { MobileAppShell } from "@/components/layout/MobileAppShell";
 import { installAndroidBackDispatcher } from "@/lib/android-back";
 import { IS_ANDROID } from "@/lib/platform";
 import { managePinnedTabs } from "@/lib/pinned-tabs";
+import { useActivitySlotConfig } from "@/components/layout/activity-registry";
 
 const CUSTOM_PALETTE_VARIABLES = [
   "--background",
@@ -176,6 +177,7 @@ function App() {
   const resolvedAppColorPalette = appColorPalette ?? DEFAULT_APP_COLOR_PALETTE;
 
   const { currentConfig: slotConfig } = useSlotConfigStore();
+  const activitySlotConfig = useActivitySlotConfig();
   const aiConfigured = useAiConfigStore(isAiConfigured);
   const { getAllConnectors, connectionError, clearConnectionError, focusSessionId, sessions } = useTabsStore();
   const focusSession = focusSessionId
@@ -188,7 +190,7 @@ function App() {
     openLeftPanelWidth,
     openRightPanelWidth,
   } = computeWorkspaceLayout({
-    slotConfig,
+    slotConfig: activitySlotConfig,
     aiConfigured,
     focusSession,
     isImmersive,
@@ -412,7 +414,7 @@ function App() {
                 }}
               />
             )}
-            {!isImmersive && <SlotManager />}
+            <SlotManager />
             <section
               id="slot-mid-main"
               className="workspace-content relative z-0 min-h-0 min-w-0 overflow-hidden"

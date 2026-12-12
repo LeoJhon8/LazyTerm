@@ -8,12 +8,18 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { getTitleBarActivities, type TitleBarActivity } from "@/components/layout/activity-registry";
+import {
+  getTitleBarActivities,
+  useActivitySlotConfig,
+  type TitleBarActivity,
+} from "@/components/layout/activity-registry";
+import { SFTP_MODULE_ID } from "@/config/default-slot-config";
 import { useSlotConfigStore } from "@/store/slot-config";
 import { useTabsStore } from "@/store/tabs";
 import { useSettingsStore } from "@/store/settings";
 import { cn } from "@/lib/utils";
 import { isAiConfigured, useAiConfigStore } from "@/store/ai";
+import { useSftpPanelStore } from "@/store/sftp-panel";
 
 interface ActivityEntry extends TitleBarActivity {
   label: string;
@@ -22,12 +28,14 @@ interface ActivityEntry extends TitleBarActivity {
 
 export function TitleBarActivityNav() {
   const { locale, t } = useI18n();
+  const currentConfig = useActivitySlotConfig();
   const {
-    currentConfig,
     setActiveModule,
     setActiveAndExpand,
     toggleSlotCollapse,
   } = useSlotConfigStore();
+  const setSftpVisibility = useSftpPanelStore((state) => state.setVisibility);
+  const sftpTransferActive = useSftpPanelStore((state) => state.transferActive);
   const { focusSessionId, sessions } = useTabsStore();
   const viewMode = useSettingsStore((state) => state.viewMode);
   const aiConfigured = useAiConfigStore(isAiConfigured);
@@ -44,7 +52,7 @@ export function TitleBarActivityNav() {
     const slot = currentConfig[activity.side];
     return {
       ...activity,
-      label: getModuleDisplayName(activity.id, locale),
+      label: activity.id === SFTP_MODULE_ID ? t("SFTP") : getModuleDisplayName(activity.id, locale),
       active: viewMode === "normal" && slot.activeModule === activity.id && !slot.collapsed,
     };
   };
@@ -52,13 +60,25 @@ export function TitleBarActivityNav() {
   const handleEntryClick = (entry: ActivityEntry) => {
     if (entry.disabled) return;
 
-    if (useSettingsStore.getState().viewMode === "focus") {
-      useSettingsStore.getState().setSettings({ viewMode: "normal" });
+    const slot = currentConfig[entry.side];
+    if (viewMode === "focus") useSettingsStore.getState().setSettings({ viewMode: "normal" });
+
+    if (entry.id === SFTP_MODULE_ID) {
+      setSftpVisibility(entry.active ? "collapsed" : "expanded");
+      return;
+    }
+
+    if (slot.activeModule === SFTP_MODULE_ID) {
+      setActiveAndExpand(entry.side, entry.id);
+      setSftpVisibility("inactive");
+      return;
+    }
+
+    if (viewMode === "focus") {
       setActiveAndExpand(entry.side, entry.id);
       return;
     }
 
-    const slot = currentConfig[entry.side];
     if (slot.collapsed) {
       setActiveAndExpand(entry.side, entry.id);
     } else if (slot.activeModule === entry.id) {
@@ -76,14 +96,14 @@ export function TitleBarActivityNav() {
       {visibleEntries.map((entry) => (
         <HoverTooltip
           key={`${entry.side}-${entry.id}`}
-          content={entry.active && !entry.disabled ? t(entry.collapseLabel) : entry.label}
+          content={entry.active && !entry.disabled && entry.collapseLabel ? t(entry.collapseLabel) : entry.label}
         >
           <Button
             type="button"
             variant="ghost"
             size="icon"
             className={cn(
-              "window-titlebar__activity-button",
+              "window-titlebar__activity-button relative",
               entry.active && "window-titlebar__activity-button--active",
             )}
             disabled={entry.disabled}
@@ -92,6 +112,9 @@ export function TitleBarActivityNav() {
             onClick={() => handleEntryClick(entry)}
           >
             {entry.icon}
+            {entry.id === SFTP_MODULE_ID && sftpTransferActive && (
+              <span className="absolute right-1 top-1 size-1.5 rounded-full bg-primary" aria-hidden="true" />
+            )}
           </Button>
         </HoverTooltip>
       ))}

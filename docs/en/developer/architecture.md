@@ -240,7 +240,7 @@ Native RDP does not copy desktop frames into the WebView. React owns a placehold
 - Registers all Tauri commands.
 - Starts the Tauri application.
 
-`AppState` stores active handles per protocol: local terminal, SSH, Telnet, FreeRDP, VNC, and native RDP have separate registries; SFTP uploads and downloads store cancellation flags. Serial currently uses a process-level registry inside `serial.rs`.
+`AppState` stores active handles per protocol: local terminal, SSH, Telnet, FreeRDP, VNC, and native RDP have separate registries; SFTP stores persistent file-manager sessions plus upload and download cancellation flags. Serial currently uses a process-level registry inside `serial.rs`.
 
 Protocol commands normally validate parameters, create resources, or send messages into control channels. Continuous I/O runs in Tokio tasks or dedicated threads. Cleanup must remove the session from its registry and tell the worker to stop.
 

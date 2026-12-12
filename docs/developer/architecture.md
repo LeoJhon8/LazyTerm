@@ -240,7 +240,7 @@ Connector 通过可选的 `applyQualityPolicy` 把策略转发给 RDP/VNC 后端
 - 注册全部 Tauri commands。
 - 启动 Tauri 应用。
 
-`AppState` 按协议保存活跃会话句柄：本地终端、SSH、Telnet、FreeRDP、VNC 和原生 RDP 使用独立注册表；SFTP 上传和下载保存取消标记。串口当前使用 `serial.rs` 内部的进程级注册表。
+`AppState` 按协议保存活跃会话句柄：本地终端、SSH、Telnet、FreeRDP、VNC 和原生 RDP 使用独立注册表；SFTP 保存文件管理面板的持久会话以及上传、下载取消标记。串口当前使用 `serial.rs` 内部的进程级注册表。
 
 协议命令通常只负责参数校验、创建资源和向控制通道发送消息。持续读写由 Tokio 任务或专用线程执行，关闭时必须从注册表移除会话并通知任务退出。
 

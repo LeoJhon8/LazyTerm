@@ -69,13 +69,13 @@ The terminal view is built on xterm.js:
 
 SSH profiles support independent SFTP operations:
 
-- Browse remote directories.
+- After choosing upload or download from an SSH session, use the SFTP icon in the title bar to show or hide the file manager. The module is on the right by default. Use **Settings → Layout → Sidebar modules** to move it to the left.
 - Upload one or many files.
 - Download files or recursively download directory contents.
 - Show total and current-file progress.
 - Cancel an active upload or download.
 
-SFTP uses the associated SSH profile and credentials but does not require an already open terminal session.
+When opened from an active SSH tab, SFTP reuses the authenticated SSH connection and keeps its SFTP session for the panel lifetime. When opened from a saved SSH profile, it creates a separate connection. Collapsing the panel does not cancel transfers, and SFTP still does not require an open terminal session.
 
 ## Graphical Remote Desktops
 

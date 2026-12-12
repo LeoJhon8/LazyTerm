@@ -78,10 +78,8 @@ import {
 } from "@/components/layout/SshBackgroundModeControl";
 import { IS_ANDROID } from "@/lib/platform";
 import { emitQuickConnect } from "@/lib/quick-connect-event";
-import { SftpUploadDialog } from "@/components/dialogs/SftpUploadDialog";
-import { SftpDownloadDialog } from "@/components/dialogs/SftpDownloadDialog";
-import type { SessionNode } from "@/store/ssh-profiles";
 import { togglePinnedTab } from "@/lib/pinned-tabs";
+import { useSftpPanelStore, type SftpPanelMode } from "@/store/sftp-panel";
 
 interface CloseConfirmationState {
   open: boolean;
@@ -93,11 +91,6 @@ interface RenameState {
   open: boolean;
   sessionId: string | null;
   value: string;
-}
-
-interface SftpDialogState {
-  type: "upload" | "download";
-  targetNode: SessionNode;
 }
 
 interface TabBarProps {
@@ -445,7 +438,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
   const [sshBackgroundSessionId, setSshBackgroundSessionId] = useState<string | null>(null);
   const [sshEndTmuxSessionId, setSshEndTmuxSessionId] = useState<string | null>(null);
   const [sshTmuxTagsSessionId, setSshTmuxTagsSessionId] = useState<string | null>(null);
-  const [sftpDialog, setSftpDialog] = useState<SftpDialogState | null>(null);
+  const openSftpPanel = useSftpPanelStore((state) => state.openPanel);
 
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [isTabsOverflowing, setIsTabsOverflowing] = useState(false);
@@ -909,15 +902,16 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
     }
   }, []);
 
-  const openSftpDialog = useCallback((type: SftpDialogState["type"], sessionId: string) => {
+  const openSftpPanelForSession = useCallback((mode: SftpPanelMode, sessionId: string) => {
     const session = useTabsStore.getState().sessions.find((candidate) => candidate.id === sessionId);
     const sshConfig = session?.type === "ssh" ? session.config?.sshConfig : undefined;
     if (!session || !sshConfig) {
       return;
     }
 
-    setSftpDialog({
-      type,
+    openSftpPanel({
+      mode,
+      sshSessionId: session.connector?.getBackendSessionId?.(),
       targetNode: {
         id: session.id,
         type: "ssh",
@@ -927,13 +921,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
         order: 0,
       },
     });
-  }, []);
-
-  const handleSftpDialogChange = useCallback((open: boolean) => {
-    if (!open) {
-      setSftpDialog(null);
-    }
-  }, []);
+  }, [openSftpPanel]);
 
   const handleRenameSubmit = () => {
     const nextTitle = renameState.value.trim();
@@ -1065,8 +1053,8 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
         onCloseOthers={handleCloseOthers}
         onCloseLeft={handleCloseLeft}
         onCloseRight={handleCloseRight}
-        onSftpUpload={(sessionId) => openSftpDialog("upload", sessionId)}
-        onSftpDownload={(sessionId) => openSftpDialog("download", sessionId)}
+        onSftpUpload={(sessionId) => openSftpPanelForSession("upload", sessionId)}
+        onSftpDownload={(sessionId) => openSftpPanelForSession("download", sessionId)}
         onRequestSshBackgroundEnable={setSshBackgroundSessionId}
         onRequestSshEndTmux={setSshEndTmuxSessionId}
         onRequestSshTmuxTags={setSshTmuxTagsSessionId}
@@ -1163,18 +1151,6 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
           onClose={() => setSshTmuxTagsSessionId(null)}
         />
       )}
-
-      <SftpUploadDialog
-        open={sftpDialog?.type === "upload"}
-        onOpenChange={handleSftpDialogChange}
-        targetNode={sftpDialog?.targetNode ?? null}
-      />
-
-      <SftpDownloadDialog
-        open={sftpDialog?.type === "download"}
-        onOpenChange={handleSftpDialogChange}
-        targetNode={sftpDialog?.targetNode ?? null}
-      />
 
       <AlertDialog open={closeConfirmation.open} onOpenChange={handleCloseDialogChange}>
         <AlertDialogContent>

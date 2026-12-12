@@ -1,10 +1,13 @@
-import type { ComponentType, ReactNode } from "react";
-import { Bot, Folder, History } from "lucide-react";
+import { useMemo, type ComponentType, type ReactNode } from "react";
+import { Bot, Folder, FolderSync, History } from "lucide-react";
 import { SessionModule } from "@/components/modules/SessionModule";
 import { HistoryModule } from "@/components/modules/HistoryModule";
 import { AiModule } from "@/components/modules/AiModule";
-import type { SlotConfig } from "@/config/default-slot-config";
+import { SftpSidebar } from "@/components/layout/SftpSidebar";
+import { getSftpPanelSide, SFTP_MODULE_ID, type SlotConfig } from "@/config/default-slot-config";
 import type { TranslationKey } from "@/i18n";
+import { useSlotConfigStore } from "@/store/slot-config";
+import { useSftpPanelStore } from "@/store/sftp-panel";
 
 const VISIBLE_ACTIVITY_LIMIT = 4;
 
@@ -13,7 +16,7 @@ export interface ActivityModuleDefinition {
   component: ComponentType;
   icon: ReactNode;
   priority: number;
-  collapseLabel: TranslationKey;
+  collapseLabel?: TranslationKey;
 }
 
 export interface TitleBarActivity extends ActivityModuleDefinition {
@@ -43,7 +46,33 @@ export const ACTIVITY_MODULES: Record<string, ActivityModuleDefinition> = {
     priority: 30,
     collapseLabel: "收起 AI 助手",
   },
+  [SFTP_MODULE_ID]: {
+    id: SFTP_MODULE_ID,
+    component: SftpSidebar,
+    icon: <FolderSync className="h-5 w-5" />,
+    priority: 40,
+  },
 };
+
+// Only the SFTP panel side is saved. The activity appears once a target is selected.
+export function useActivitySlotConfig(): SlotConfig {
+  const config = useSlotConfigStore((state) => state.currentConfig);
+  const hasSftpTarget = useSftpPanelStore((state) => state.targetNode !== null);
+  const sftpVisibility = useSftpPanelStore((state) => state.visibility);
+  return useMemo(() => {
+    if (!hasSftpTarget) return config;
+    const side = getSftpPanelSide(config);
+    const slot = config[side];
+    return {
+      ...config,
+      [side]: {
+        modules: [...slot.modules, SFTP_MODULE_ID],
+        activeModule: sftpVisibility === "inactive" ? slot.activeModule : SFTP_MODULE_ID,
+        collapsed: sftpVisibility === "inactive" ? slot.collapsed : sftpVisibility === "collapsed",
+      },
+    };
+  }, [config, hasSftpTarget, sftpVisibility]);
+}
 
 export function getValidActivityModules(
   modules: string[],

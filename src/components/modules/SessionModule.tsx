@@ -26,8 +26,6 @@ import { RdpConnectDialog } from "@/components/dialogs/RdpConnectDialog";
 import { VncConnectDialog } from "@/components/dialogs/VncConnectDialog";
 import { SerialConnectDialog } from "@/components/dialogs/SerialConnectDialog";
 import { TelnetConnectDialog } from "@/components/dialogs/TelnetConnectDialog";
-import { SftpUploadDialog } from "@/components/dialogs/SftpUploadDialog";
-import { SftpDownloadDialog } from "@/components/dialogs/SftpDownloadDialog";
 import { NewConnectionDialog } from "@/components/dialogs/NewConnectionDialog";
 import { QuickConnectDialog } from "@/components/dialogs/QuickConnectDialog";
 import { LocalForm, SshForm } from "@/components/dialogs/connection-forms";
@@ -52,6 +50,7 @@ import { findOpenSshTmuxSession, getSshTmuxErrorPresentation, manageSshTmuxSessi
 import type { WorkspaceTemplateDefinition } from "@/types/workspace-template";
 import { toast } from "@/components/ui/toast";
 import { ModuleSearchHeader } from "./ModuleSearchHeader";
+import { useSftpPanelStore } from "@/store/sftp-panel";
 
 type DropPosition = 'before' | 'after' | 'inside';
 
@@ -590,7 +589,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
       logger.error("FE/session/save-profile", "保存远程会话凭据失败", { error });
     }
   };
-  const [sftpNode, setSftpNode] = useState<SessionNode | null>(null);
+  const openSftpPanel = useSftpPanelStore((state) => state.openPanel);
   const [initialQuickConnectType, setInitialQuickConnectType] = useState<string | null>(null);
 
   useEffect(() => { 
@@ -975,8 +974,8 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
       setTargetNode(node);
       dialog.open('delete', node.id);
     }
-    else if (type === 'sftp-upload' && node.type === 'ssh') { setSftpNode(node); dialog.open('sftp', node.id); }
-    else if (type === 'sftp-download' && node.type === 'ssh') { setSftpNode(node); dialog.open('sftp-download', node.id); }
+    else if (type === 'sftp-upload' && node.type === 'ssh') { openSftpPanel({ targetNode: node, mode: 'upload' }); }
+    else if (type === 'sftp-download' && node.type === 'ssh') { openSftpPanel({ targetNode: node, mode: 'download' }); }
   };
 
 
@@ -1204,18 +1203,6 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
           else if (targetNode) addProfile("telnet", cfg, targetNode.id);
           dialog.close();
         }} 
-      />
-
-      {/* SFTP 上传弹窗 */}
-      <SftpUploadDialog
-        open={dialog.isOpen('sftp')}
-        onOpenChange={() => dialog.close()}
-        targetNode={sftpNode}
-      />
-      <SftpDownloadDialog
-        open={dialog.isOpen('sftp-download')}
-        onOpenChange={() => dialog.close()}
-        targetNode={sftpNode}
       />
 
       {/* 删除确认弹窗 */}

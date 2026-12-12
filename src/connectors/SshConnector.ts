@@ -143,6 +143,10 @@ export class SshConnector implements ITerminalConnector {
       && this.readiness.has(this.readinessCycle, SSH_USABLE_CHECKPOINTS);
   }
 
+  getBackendSessionId(): string | null {
+    return this.sessionId;
+  }
+
   async open(): Promise<void> {
     if (this.isConnected) {
       return;
