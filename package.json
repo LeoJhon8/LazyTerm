@@ -24,6 +24,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "tauri": "tauri",
+    "ios:icons": "tauri icon src-tauri/icons/icon-manifest.json --output src-tauri/target/ios-icons && cp src-tauri/target/ios-icons/ios/*.png src-tauri/gen/apple/Assets.xcassets/AppIcon.appiconset/",
     "tauri:dev": "tauri dev",
     "tauri:build": "node scripts/update-version.js && tauri build",
     "version:sync": "node scripts/update-version.js",

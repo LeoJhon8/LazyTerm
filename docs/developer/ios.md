@@ -27,7 +27,10 @@
 npm ci
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
 npm run tauri -- ios init
+npm run ios:icons
 ```
+
+每次重新初始化 Xcode 工程或更换 LazyTerm 图标后，在 Mac 上运行 `npm run ios:icons`。云端构建已自动执行这一步。图标来源和背景色由 `src-tauri/icons/icon-manifest.json` 指定。
 
 首次初始化后在 `src-tauri/gen/apple` 中打开 Xcode 工程，检查 Deployment Target、应用图标和局域网访问说明。真机签名需要选择自己的开发团队，并确认 `com.lazyterm` 可供该团队使用。如需变更标识符，在初始化前调整 `src-tauri/tauri.ios.conf.json`。不要将个人证书或签名密钥提交到仓库。
 

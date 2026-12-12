@@ -52,6 +52,7 @@ jobs:
           node --version | tee -a ios-logs/setup.log
           npm ci 2>&1 | tee -a ios-logs/setup.log
           npm run tauri -- ios init --ci --skip-targets-install 2>&1 | tee -a ios-logs/setup.log
+          npm run ios:icons 2>&1 | tee -a ios-logs/setup.log
 
       - name: Build unsigned debug application
         run: |
