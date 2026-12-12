@@ -1,14 +1,14 @@
-## 26.120.11043 更新 / Changes
+## 26.121.3029 更新 / Changes
 
-- 统一新建、临时连接和编辑的表单布局，操作按钮固定在右下角。连接表单点击外侧时保持打开，系统设置可点击外侧关闭。
-- 统一 SSH 认证选项和 Windows 远程、VNC 的凭据选择样式。启用对应设置并解锁凭据保险库后，可在编辑连接时查看已保存的 SSH 密码。
-- 统一本地终端的 Shell 选择和管理员开关。临时连接先选 Shell，再点击连接。
-- 改进会话搜索、快捷命令管理和错误通知的布局。
+- 桌面版新增统一的 SFTP 文件管理侧栏。通过会话或标签页菜单打开后，可用标题栏的 SFTP 图标收起和展开。侧栏默认位于右侧，可在布局设置中移到左侧。
+- SFTP 在浏览期间保持会话，从已连接的标签页打开时可复用 SSH 连接，减少切换目录时的等待。
+- 支持拖入文件和目录以加入上传列表，支持递归下载目录。收起侧栏时，传输会继续。
+- 导航按钮区分浏览历史和上级目录。双击目录时显示加载反馈，较长的远程路径优先显示末尾。
 
-- Connection creation, quick connect, and editing use a consistent layout with actions fixed at the bottom right. Clicking outside keeps connection forms open and closes System Settings.
-- Updated the SSH authentication options and the credential picker shared by Windows Remote Desktop and VNC. Enable password viewing in settings and unlock the credential vault to reveal a saved SSH password while editing a connection.
-- Local terminal dialogs share a shell picker and a run-as-administrator switch. In Quick Connect, select a shell before clicking Connect.
-- Improved the layout of session search, quick command management, and error notifications.
+- The desktop app has a unified SFTP file manager. Open it from a session or tab menu and toggle it with the SFTP icon in the title bar. It opens on the right by default and can move to the left in Layout settings.
+- The file manager keeps its SFTP session open while browsing and can reuse an active SSH tab's connection, reducing wait times when switching directories.
+- Drop files or folders onto the panel to add them to the upload list, or download folders recursively. Transfers continue when the panel is collapsed.
+- Separate buttons go back in browsing history or up to the parent directory. Double-clicking a folder shows a loading indicator. Long remote paths show the end of the path by default.
 
 ## 下载 / Downloads
 
