@@ -33,6 +33,7 @@ import { readTextFile } from "@tauri-apps/plugin-fs";
 import { Check, ChevronDown, Eye, EyeOff, KeyRound, PencilLine, Settings } from "lucide-react";
 import { invokeTauri } from "@/services/tauri";
 import { logger } from "@/lib/logger";
+import { isNetworkPort, NETWORK_PORT_RANGE } from "@/lib/network-port";
 import { isReusableCredential, isSessionCredential } from "@/lib/credential-vault";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
@@ -101,6 +102,30 @@ function ConnectionField(props: Omit<ComponentProps<typeof FormField>, "stacked"
   return <FormField {...props} stacked />;
 }
 
+export function NetworkPortInput({ id, value, onChange }: {
+  id: string;
+  value: string;
+  onChange: (port: string) => void;
+}) {
+  const { t } = useI18n();
+  const invalid = value !== "" && !isNetworkPort(Number(value));
+  return (
+    <>
+      <Input
+        id={id}
+        type="number"
+        {...NETWORK_PORT_RANGE}
+        required
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={invalid}
+        aria-describedby={invalid ? `${id}-error` : undefined}
+      />
+      {invalid && <p id={`${id}-error`} className="text-xs text-destructive">{t("端口必须是 1 到 65535 之间的整数")}</p>}
+    </>
+  );
+}
+
 function NetworkAddressFields({ id, host, port, nickname, onHostChange, onPortChange, onNicknameChange }: {
   id: string;
   host: string;
@@ -119,7 +144,7 @@ function NetworkAddressFields({ id, host, port, nickname, onHostChange, onPortCh
           <Input id={`${id}-host`} value={host} onChange={(event) => onHostChange(event.target.value)} required />
         </ConnectionField>
         <ConnectionField label={t("端口")} htmlFor={`${id}-port`} required>
-          <Input id={`${id}-port`} type="number" value={port} onChange={(event) => onPortChange(event.target.value)} required />
+          <NetworkPortInput id={`${id}-port`} value={port} onChange={onPortChange} />
         </ConnectionField>
       </div>
       <ConnectionField label={t("名称")} htmlFor={`${id}-nickname`}>
@@ -682,7 +707,8 @@ export function SshForm({ initialConfig, onSubmit, submitLabel }: {
   const missingKey = authMethod === "privateKey" && !keepOriginalPrivateKey
     && Boolean(privateKey.passphrase) && !privateKey.path && !keyContent
     && (Boolean(keyDraft) || Boolean(initialConfig?.credentialId));
-  const canSubmit = Boolean(host && port && username) && !missingCredential && !missingKey;
+  const parsedPort = Number(port);
+  const canSubmit = Boolean(host && username) && isNetworkPort(parsedPort) && !missingCredential && !missingKey;
 
   function getInitialAuthMethod(): SshAuthMethod {
     if (sessionPasswordCredential) return "password";
@@ -712,7 +738,6 @@ export function SshForm({ initialConfig, onSubmit, submitLabel }: {
 
   const handleSubmit = () => {
     if (!canSubmit) return;
-    const parsedPort = parseInt(port, 10);
     onSubmit({
       ...getAuthentication(),
       host,
@@ -916,11 +941,13 @@ export function RdpForm({ onSubmit, submitLabel }: { onSubmit: (config: RDPConfi
   const [nickname, setNickname] = useState("");
   const [credentialId, setCredentialId] = useState<string | undefined>();
 
+  const parsedPort = Number(port);
+  const canSubmit = Boolean(host && username) && isNetworkPort(parsedPort);
   const handleSubmit = () => {
-    if (!host || !username) return;
+    if (!canSubmit) return;
     onSubmit({
       host,
-      port: parseInt(port, 10) || 3389,
+      port: parsedPort,
       username,
       credentialId,
       password: credentialId ? undefined : (password || undefined),
@@ -931,7 +958,7 @@ export function RdpForm({ onSubmit, submitLabel }: { onSubmit: (config: RDPConfi
   };
 
   return (
-    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!host || !username}>
+    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!canSubmit}>
       <NetworkAddressFields
         id={formId}
         host={host}
@@ -988,11 +1015,13 @@ export function VncForm({ onSubmit, submitLabel }: { onSubmit: (config: VNCConfi
   const [viewOnly, setViewOnly] = useState(false);
   const [credentialId, setCredentialId] = useState<string | undefined>();
 
+  const parsedPort = Number(port);
+  const canSubmit = Boolean(host) && isNetworkPort(parsedPort);
   const handleSubmit = () => {
-    if (!host) return;
+    if (!canSubmit) return;
     onSubmit({
       host,
-      port: parseInt(port, 10) || 5900,
+      port: parsedPort,
       credentialId,
       password: credentialId ? undefined : (password || undefined),
       nickname: nickname || undefined,
@@ -1004,7 +1033,7 @@ export function VncForm({ onSubmit, submitLabel }: { onSubmit: (config: VNCConfi
   };
 
   return (
-    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!host}>
+    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!canSubmit}>
       <NetworkAddressFields
         id={formId}
         host={host}
@@ -1179,17 +1208,19 @@ export function TelnetForm({ onSubmit, submitLabel }: { onSubmit: (config: Telne
   const [port, setPort] = useState("23");
   const [nickname, setNickname] = useState("");
 
+  const parsedPort = Number(port);
+  const canSubmit = Boolean(host) && isNetworkPort(parsedPort);
   const handleSubmit = () => {
-    if (!host) return;
+    if (!canSubmit) return;
     onSubmit({
       host,
-      port: parseInt(port, 10) || 23,
+      port: parsedPort,
       nickname: nickname || undefined,
     });
   };
 
   return (
-    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!host}>
+    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!canSubmit}>
       <NetworkAddressFields
         id={formId}
         host={host}

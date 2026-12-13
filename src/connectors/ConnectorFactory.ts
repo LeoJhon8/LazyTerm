@@ -14,8 +14,7 @@ import { SshConnector, type PtyFontConfig } from "@/connectors/SshConnector";
 import { RdpConnector } from "@/connectors/RdpConnector";
 import { NativeRdpConnector } from "@/connectors/NativeRdpConnector";
 import { VncConnector } from "@/connectors/VncConnector";
-import { SerialConnector } from "@/connectors/SerialConnector";
-import { TelnetConnector } from "@/connectors/TelnetConnector";
+import { StreamConnector } from "@/connectors/StreamConnector";
 import { resolveRdpBackend } from "@/lib/rdp-backend";
 import { resolveRdpCredential, resolveSshCredential, resolveVncCredential } from "@/store/credentials";
 
@@ -108,12 +107,12 @@ export function createConnector(
       if (!sessionData.config?.serialConfig) {
         throw new Error("Serial 配置不能为空");
       }
-      return new SerialConnector(sessionData.config.serialConfig);
+      return new StreamConnector("serial", sessionData.config.serialConfig);
     case "telnet":
       if (!sessionData.config?.telnetConfig) {
         throw new Error("Telnet 配置不能为空");
       }
-      return new TelnetConnector(sessionData.config.telnetConfig);
+      return new StreamConnector("telnet", sessionData.config.telnetConfig);
     default:
       throw new Error(`不支持的连接类型：${sessionData.type}`);
   }

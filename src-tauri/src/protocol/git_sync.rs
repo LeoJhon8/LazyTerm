@@ -1,85 +1,76 @@
 use crate::utils::create_hidden_command;
 use std::path::Path;
+use std::process::Output;
+
+const CONFIG_FILE: &str = "lazy-term-config.json";
+
+fn git(path: &Path, args: &[&str]) -> Result<Output, String> {
+    create_hidden_command("git")
+        .args(args)
+        .current_dir(path)
+        .output()
+        .map_err(|e| format!("Failed to execute git {}: {e}", args[0]))
+}
+
+fn check_result(command: &str, output: Output) -> Result<(), String> {
+    if output.status.success() {
+        return Ok(());
+    }
+    let detail = if output.stderr.is_empty() {
+        &output.stdout
+    } else {
+        &output.stderr
+    };
+    Err(format!(
+        "git {command} failed ({}): {}",
+        output.status,
+        String::from_utf8_lossy(detail).trim()
+    ))
+}
 
 #[tauri::command]
 pub async fn git_check_repo(path: String) -> Result<bool, String> {
-    let repo_path = Path::new(&path);
-    if !repo_path.exists() || !repo_path.is_dir() {
-        return Ok(false);
-    }
-
-    let output = create_hidden_command("git")
-        .arg("status")
-        .current_dir(repo_path)
-        .output()
-        .map_err(|e| format!("Failed to execute git: {}", e))?;
-
-    Ok(output.status.success())
+    tokio::task::spawn_blocking(move || {
+        let repo = Path::new(&path);
+        if !repo.is_dir() {
+            return Ok(false);
+        }
+        let output = git(repo, &["rev-parse", "--is-inside-work-tree"])?;
+        Ok(output.status.success() && String::from_utf8_lossy(&output.stdout).trim() == "true")
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn git_commit_and_push(path: String, commit_msg: String) -> Result<(), String> {
-    let repo_path = Path::new(&path);
-    if !repo_path.exists() || !repo_path.is_dir() {
-        return Err("Directory does not exist".to_string());
-    }
-
-    // git add .
-    let add_output = create_hidden_command("git")
-        .arg("add")
-        .arg(".")
-        .current_dir(repo_path)
-        .output()
-        .map_err(|e| format!("Failed to execute git add: {}", e))?;
-
-    if !add_output.status.success() {
-        let stderr = String::from_utf8_lossy(&add_output.stderr);
-        return Err(format!("git add failed: {}", stderr));
-    }
-
-    // git commit -m "..."
-    // We don't fail if commit fails, because there might be nothing to commit.
-    let _commit_output = create_hidden_command("git")
-        .arg("commit")
-        .arg("-m")
-        .arg(&commit_msg)
-        .current_dir(repo_path)
-        .output();
-
-    // git push
-    let push_output = create_hidden_command("git")
-        .arg("push")
-        .current_dir(repo_path)
-        .output()
-        .map_err(|e| format!("Failed to execute git push: {}", e))?;
-
-    if !push_output.status.success() {
-        let stderr = String::from_utf8_lossy(&push_output.stderr);
-        return Err(format!("git push failed: {}", stderr));
-    }
-
-    Ok(())
+    tokio::task::spawn_blocking(move || {
+        let repo = Path::new(&path);
+        if !repo.join(CONFIG_FILE).is_file() {
+            return Err(format!("{CONFIG_FILE} does not exist"));
+        }
+        check_result("add", git(repo, &["add", "--", CONFIG_FILE])?)?;
+        let diff = git(repo, &["diff", "--cached", "--quiet", "--", CONFIG_FILE])?;
+        match diff.status.code() {
+            // Retry an earlier failed push even when there is no new commit.
+            Some(0) => {}
+            Some(1) => check_result(
+                "commit",
+                git(repo, &["commit", "--only", "-m", &commit_msg, "--", CONFIG_FILE])?,
+            )?,
+            _ => return check_result("diff", diff),
+        }
+        check_result("push", git(repo, &["push"])?)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub async fn git_pull(path: String) -> Result<(), String> {
-    let repo_path = Path::new(&path);
-    if !repo_path.exists() || !repo_path.is_dir() {
-        return Err("Directory does not exist".to_string());
-    }
-
-    // git pull --rebase
-    let pull_output = create_hidden_command("git")
-        .arg("pull")
-        .arg("--rebase")
-        .current_dir(repo_path)
-        .output()
-        .map_err(|e| format!("Failed to execute git pull: {}", e))?;
-
-    if !pull_output.status.success() {
-        let stderr = String::from_utf8_lossy(&pull_output.stderr);
-        return Err(format!("git pull failed: {}", stderr));
-    }
-
-    Ok(())
+    tokio::task::spawn_blocking(move || {
+        check_result("pull", git(Path::new(&path), &["pull", "--rebase"])?)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }

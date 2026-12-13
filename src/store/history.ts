@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import { gitAwareStorage } from "@/store/git-aware-storage";
+import { appStorage } from "@/services/appStorage";
 
 /**
  * 历史命令接口
@@ -77,7 +77,7 @@ export const useHistoryStore = create<HistoryState>()(
     }),
     {
       name: "lazy-term-history",
-      storage: createJSONStorage(() => gitAwareStorage),
+      storage: createJSONStorage(() => appStorage),
     }
   )
 );

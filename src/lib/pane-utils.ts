@@ -159,37 +159,20 @@ export function getLeafCount(root: PaneNode | null): number {
 
 // ========== 核心操作 ==========
 
-/**
- * 分裂叶子节点
- * 将目标叶子替换为一个分裂节点，包含原叶子和新叶子
- * 
- * @param root 树根节点
- * @param leafId 要分裂的叶子 ID
- * @param direction 分裂方向
- * @param newSessionId 新叶子的会话 ID
- * @param dropZone 放置区域 — 决定新叶子在前还是在后
- * @returns 新树根和新叶子ID
- */
-export function splitLeaf(
-  root: PaneNode | null,
+/** 将完整的工作区子树插入目标分屏，保留原有面板 ID、方向和比例。 */
+export function insertPaneTree(
+  root: PaneNode,
   leafId: string,
   direction: SplitDirection,
-  newSessionId: string,
-  dropZone: DropZone = "right"
-): { root: PaneNode | null; newLeafId: string | null } {
-  if (!root) {
-    logger.error("FE/pane-utils/splitLeaf", "Root is null");
-    return { root: null, newLeafId: null };
-  }
-
-  const newLeaf = createLeaf(newSessionId);
-
+  subtree: PaneNode,
+  dropZone: DropZone,
+): PaneNode {
   const replaceInTree = (node: PaneNode): PaneNode => {
     if (isLeaf(node)) {
       if (node.id === leafId) {
         // 根据 dropZone 决定新叶子的位置
-        const newFirst = (dropZone === "left" || dropZone === "top") ? newLeaf : node;
-        const newSecond = (dropZone === "left" || dropZone === "top") ? node : newLeaf;
+        const newFirst = (dropZone === "left" || dropZone === "top") ? subtree : node;
+        const newSecond = newFirst === node ? subtree : node;
         return createSplit(direction, newFirst, newSecond, DEFAULT_RATIO);
       }
       return node;
@@ -208,17 +191,7 @@ export function splitLeaf(
     return { ...node, children: newChildren };
   };
 
-  const newRoot = replaceInTree(root);
-
-  logger.info("FE/pane-utils/splitLeaf", "Split leaf", {
-    leafId,
-    direction,
-    dropZone,
-    newLeafId: newLeaf.id,
-    newSessionId,
-  });
-
-  return { root: newRoot, newLeafId: newLeaf.id };
+  return replaceInTree(root);
 }
 
 /**

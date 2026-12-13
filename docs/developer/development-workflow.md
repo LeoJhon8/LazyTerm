@@ -112,7 +112,7 @@ UI 不应直接调用协议 command；先扩展 Connector 或 Service。持久�
 
 - 新增持久化字段时评估是否需要 `version` 与 `migrate`。
 - 用户可见文案发生更名或语义变化时，同步修改翻译键、调用点和所有语言值，并删除旧键。
-- 参与 Git 同步的 Store 需要显式加入 `git-aware-storage.ts` 的白名单。
+- 参与 Git 同步的 Store 需要显式加入 `src/services/gitConfig.ts` 的白名单。
 - 凭据、API Key、私钥正文和口令只能进入加密保险库，不能写入普通配置或日志。
 - 活跃连接、标签页和当前分屏树默认不持久化；如果要改变该边界，必须更新架构与恢复策略。
 

@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useI18n } from "@/i18n";
 import { useTabsStore } from "@/store/tabs";
+import { getFocusedSession } from "@/store/panes";
 import { useAiConfigStore } from "@/store/ai";
 import { approveAiTakeoverCommand, isTakeoverRunning, startAiTakeover, stopAiTakeover, useAiTakeoverStore, type AiShell, type AiTakeoverPermission, type CommandTiming } from "@/services/aiTakeoverService";
 
@@ -54,7 +55,7 @@ function CommandOutput({ output }: { output: string }) {
 export function AiTakeoverPanel() {
   const { t } = useI18n();
   const sessions = useTabsStore((state) => state.sessions);
-  const [sessionId, setSessionId] = useState(() => useTabsStore.getState().focusSessionId ?? "");
+  const [sessionId, setSessionId] = useState(() => getFocusedSession()?.id ?? "");
   const [goal, setGoal] = useState("");
   const [shell, setShell] = useState<AiShell>("posix");
   const [permission, setPermission] = useState<AiTakeoverPermission>("read-only-auto");

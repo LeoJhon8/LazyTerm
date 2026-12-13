@@ -2,6 +2,7 @@ import { HoverTooltip } from "@/components/ui/tooltip";
 import { useMemo, useState } from "react";
 import { useHistoryStore } from "@/store/history";
 import { useTabsStore } from "@/store/tabs";
+import { getFocusedSession } from "@/store/panes";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,7 +27,6 @@ function isTerminalConnector(connector: SessionConnector | undefined): connector
 
 export function HistoryModule() {
   const { t } = useI18n();
-  const { focusSessionId } = useTabsStore();
   const commands = useHistoryStore((state) => state.commands);
   const clearCommands = useHistoryStore((state) => state.clearCommands);
   const removeCommand = useHistoryStore((state) => state.removeCommand);
@@ -44,9 +44,7 @@ export function HistoryModule() {
 
   // 发送命令到焦点会话的终端
   const sendCommand = (command: string) => {
-    const focusSession = useTabsStore.getState().sessions.find(
-      (s) => s.id === focusSessionId
-    );
+    const focusSession = getFocusedSession();
     if (focusSession?.connector?.isConnected && isTerminalConnector(focusSession.connector)) {
       emitTerminalCommandSubmitted(focusSession.id, command);
       focusSession.connector.write(command + "\r");

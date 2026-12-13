@@ -47,7 +47,7 @@ import { useI18n } from "@/i18n";
 import { streamAiCompletion, type AiRequestMessage } from "@/services/aiService";
 import { toast } from "@/components/ui/toast";
 import { useCredentialsStore } from "@/store/credentials";
-import { useTabsStore } from "@/store/tabs";
+import { getFocusedSession, useFocusedSession } from "@/store/panes";
 import type { ITerminalConnector, SessionConnector } from "@/types/terminal";
 import {
   createAiEntityId,
@@ -121,10 +121,7 @@ function CodeBlock({
   const [hasSelectedText, setHasSelectedText] = useState(false);
   const [inserted, setInserted] = useState(false);
   const [pendingInsertion, setPendingInsertion] = useState<PendingTerminalInsertion | null>(null);
-  const focusSessionId = useTabsStore((state) => state.focusSessionId);
-  const focusSession = useTabsStore((state) => (
-    state.sessions.find((session) => session.id === focusSessionId)
-  ));
+  const focusSession = useFocusedSession();
   const codeText = getNodeText(Children.toArray(children)).replace(/\r?\n$/, "");
   const terminalConnector = isTerminalConnector(focusSession?.connector)
     ? focusSession.connector
@@ -173,8 +170,7 @@ function CodeBlock({
   };
 
   const resolveFocusedTerminal = () => {
-    const state = useTabsStore.getState();
-    const session = state.sessions.find((candidate) => candidate.id === state.focusSessionId);
+    const session = getFocusedSession();
     if (!session || !isTerminalConnector(session.connector) || !session.connector.isConnected) {
       return null;
     }

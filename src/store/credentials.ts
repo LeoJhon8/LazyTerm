@@ -41,7 +41,6 @@ interface CredentialsState {
   changeMasterPassword: (password: string) => Promise<void>;
   disableMasterPassword: () => Promise<void>;
   clearVault: () => Promise<void>;
-  importVault: (document: CredentialVaultDocument) => Promise<void>;
 }
 
 let activeKey: CryptoKey | null = null;
@@ -254,24 +253,22 @@ export const useCredentialsStore = create<CredentialsState>((set, get) => ({
     activeKey = key;
     set({ credentials: [], vault, status: "unlocked", error: null });
   }),
-
-  importVault: (document) => queueVaultOperation(async () => {
-    persistDocument(document);
-    activeKey = null;
-    if (document.mode === "master") {
-      set({
-        vault: document,
-        credentials: document.credentials.map(({ secret: _secret, ...metadata }) => metadata),
-        status: "locked",
-        error: null,
-      });
-      return;
-    }
-    const unlocked = await unlockVaultDocument(document);
-    activeKey = unlocked.key;
-    set({ vault: document, credentials: unlocked.credentials, status: "unlocked", error: null });
-  }),
 }));
+
+// Keep the old key and live credentials until every storage write has succeeded.
+export function restoreWithVault(
+  document: CredentialVaultDocument | undefined,
+  password: string,
+  commit: () => void,
+): Promise<void> {
+  return queueVaultOperation(async () => {
+    if (!document) return commit();
+    const unlocked = await unlockVaultDocument(document, password);
+    commit();
+    activeKey = unlocked.key;
+    useCredentialsStore.setState({ vault: document, credentials: unlocked.credentials, status: "unlocked", error: null });
+  });
+}
 
 export function exportCredentialVault(): CredentialVaultDocument | null {
   return useCredentialsStore.getState().vault;

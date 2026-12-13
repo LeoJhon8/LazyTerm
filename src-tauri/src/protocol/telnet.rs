@@ -1,3 +1,4 @@
+use super::output_decoder::OutputDecoder;
 use crate::state::AppState;
 use crate::types::{TelnetConnectConfig, TelnetSession};
 use log::{error, info, warn};
@@ -71,6 +72,7 @@ pub async fn open_telnet_session(
     tokio::spawn(async move {
         let mut buffer = [0u8; 8192];
         let mut state = 0; // 0: Normal, 1: IAC, 2: IAC+DO/DONT/WILL/WONT, 3: IAC+SB, 4: IAC+SB...+IAC
+        let mut decoder = OutputDecoder::default();
         let mut cmd = 0;
         let close_reason;
 
@@ -96,7 +98,7 @@ pub async fn open_telnet_session(
                     break;
                 }
                 Ok(n) => {
-                    let mut output = String::new();
+                    let mut output = Vec::with_capacity(n);
 
                     for &b in &buffer[..n] {
                         match state {
@@ -104,14 +106,14 @@ pub async fn open_telnet_session(
                                 if b == IAC {
                                     state = 1;
                                 } else {
-                                    output.push(b as char);
+                                    output.push(b);
                                 }
                             }
                             1 => {
                                 match b {
                                     IAC => {
                                         // escaped IAC
-                                        output.push(IAC as char);
+                                        output.push(IAC);
                                         state = 0;
                                     }
                                     DO | DONT | WILL | WONT => {
@@ -170,6 +172,7 @@ pub async fn open_telnet_session(
                         }
                     }
 
+                    let output = decoder.push(&output);
                     if !output.is_empty() {
                         if let Err(e) =
                             app_clone.emit(&format!("telnet-data-{}", session_id_clone), output)
@@ -184,6 +187,10 @@ pub async fn open_telnet_session(
                     break;
                 }
             }
+        }
+        let tail = decoder.finish();
+        if !tail.is_empty() {
+            let _ = app_clone.emit(&format!("telnet-data-{}", session_id_clone), tail);
         }
         let _ = reader_close_tx.send(true);
         sessions_clone.lock().await.remove(&session_id_clone);

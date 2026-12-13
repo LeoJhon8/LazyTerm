@@ -55,8 +55,7 @@ pub use crate::types::LocalTerminalSession;
 pub use crate::types::{
     NativeHostRect, NativeRdpStateEventPayload, NativeRdpTraceEventPayload, RdpConnectConfig,
     RdpControlMsg, RdpKeyboardEventPayload, RdpPointerEventPayload, RdpSession,
-    SftpDownloadCancelGuard, SftpDownloadProgress, SftpFileEntry, SftpUploadCancelGuard,
-    SftpUploadItem, SftpUploadProgress, ShellInfo, SshConnectConfig, SshControlMsg,
+    SftpFileEntry, SftpProgress, SftpUploadItem, ShellInfo, SshConnectConfig, SshControlMsg,
     SshSessionOpenResult, SshTerminalSession, SshTmuxCapability, SshTmuxSessionInfo,
     TelnetConnectConfig, TelnetSession, VncClipboardPastePayload, VncConnectConfig, VncControlMsg,
     VncControlOutcome, VncCursorEventPayload, VncKeySequencePayload, VncKeyboardEventPayload,
@@ -100,8 +99,7 @@ pub fn run() {
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         native_rdp_sessions: Arc::new(StdMutex::new(HashMap::new())),
         telnet_sessions: Arc::new(TokioMutex::new(HashMap::new())),
-        sftp_uploads: Arc::new(StdMutex::new(HashMap::new())),
-        sftp_download_cancellations: Arc::new(StdMutex::new(HashMap::new())),
+        sftp_transfers: Arc::new(StdMutex::new(HashMap::new())),
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         sftp_browser_sessions: Arc::new(TokioMutex::new(HashMap::new())),
     });
@@ -161,12 +159,10 @@ pub fn run() {
         protocol::set_native_rdp_session_visible,
         protocol::focus_native_rdp_session,
         protocol::close_native_rdp_session,
-        protocol::sftp_upload_file,
         protocol::sftp_upload_files,
-        protocol::resolve_sftp_upload_conflict,
-        protocol::cancel_sftp_upload,
+        protocol::resolve_sftp_conflict,
+        protocol::cancel_sftp_transfer,
         protocol::sftp_download,
-        protocol::cancel_sftp_download,
         protocol::sftp_open_session,
         protocol::sftp_close_session,
         protocol::sftp_list_dir,

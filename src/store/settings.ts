@@ -13,7 +13,7 @@ import {
   type MobileTerminalKeyItem,
 } from "@/lib/mobile-terminal-keys";
 import type { ConfigurableRdpBackend } from "@/lib/rdp-backend";
-import { gitAwareStorage } from "@/store/git-aware-storage";
+import { appStorage } from "@/services/appStorage";
 import {
   DEFAULT_LONG_COMMAND_THRESHOLD_MINUTES,
   DEFAULT_QUICK_COMMAND_FONT_SIZE,
@@ -210,7 +210,7 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: "lazy-term-settings",
-      storage: createJSONStorage(() => gitAwareStorage),
+      storage: createJSONStorage(() => appStorage),
       version: 14,
       migrate: (persistedState, version) => {
         if (persistedState && typeof persistedState === "object") {

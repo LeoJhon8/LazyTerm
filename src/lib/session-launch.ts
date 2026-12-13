@@ -25,10 +25,10 @@ function getReplaceableLocalSession(): { tabId: string; paneId: string; oldSessi
   return { tabId: currentTabId, paneId: soleLeaf.id, oldSessionId: soleLeaf.sessionId };
 }
 
-export function launchWorkspaceWithSession(sessionData: NewTerminalSession) {
+export function launchWorkspaceWithSession(sessionData: NewTerminalSession, reuseLocal = true) {
   const tabsStore = useTabsStore.getState();
   const panesStore = usePanesStore.getState();
-  const replaceTarget = getReplaceableLocalSession();
+  const replaceTarget = reuseLocal ? getReplaceableLocalSession() : null;
 
   if (replaceTarget) {
     tabsStore.removeSession(replaceTarget.oldSessionId);

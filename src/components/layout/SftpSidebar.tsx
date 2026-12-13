@@ -6,7 +6,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { UnlistenFn } from "@tauri-apps/api/event";
 import { downloadDir } from "@tauri-apps/api/path";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
@@ -31,12 +31,12 @@ import { Input } from "@/components/ui/input";
 import { HoverTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { logger } from "@/lib/logger";
-import { invokeTauri } from "@/services/tauri";
+import { getErrorMessage } from "@/lib/errorUtils";
+import { invokeTauri, invokeTauriBackground } from "@/services/tauri";
 import { resolveSshCredential } from "@/store/credentials";
-import { useNotificationsStore } from "@/store/notifications";
 import { useSettingsStore } from "@/store/settings";
 import { useSftpPanelStore } from "@/store/sftp-panel";
-import { uploadSftpFiles } from "@/store/sftp-upload";
+import { formatBytes, useSftpTransfer } from "./useSftpTransfer";
 import type { SSHConfig } from "@/types/terminal";
 import { useI18n } from "@/i18n";
 
@@ -70,29 +70,13 @@ interface SelectionRoot {
   size: number;
 }
 
-interface UploadProgressPayload {
-  file_name: string;
-  file_size: number;
-  file_sent: number;
-  overall_total: number;
-  overall_sent: number;
+interface DirectoryListing {
+  path: string;
+  entries: RemoteEntry[];
 }
 
-interface DownloadProgressPayload {
-  file_name: string;
-  file_size: number;
-  file_received: number;
-  overall_total: number;
-  overall_received: number;
-}
-
-interface TransferState {
-  kind: "upload" | "download";
-  id: string;
-  fileName: string;
-  transferred: number;
-  total: number;
-  stopping: boolean;
+function shouldReconnect(error: unknown) {
+  return typeof error === "object" && error !== null && "reconnect" in error && error.reconnect === true;
 }
 
 const DEFAULT_REMOTE_PATH = "~/";
@@ -117,27 +101,13 @@ function parentRemotePath(path: string, homeDir: string): string | null {
   const directory = trimmed === "~" || trimmed === "."
     ? homeDir.replace(/\/+$/, "")
     : trimmed;
-  if (!directory) return null;
+  if (!directory || directory === ".") return null;
 
   const separator = directory.lastIndexOf("/");
   if (separator < 0) return DEFAULT_REMOTE_PATH;
 
   const parent = directory.slice(0, separator).replace(/\/+$/, "");
   return parent === "~" ? DEFAULT_REMOTE_PATH : parent || "/";
-}
-
-function formatBytes(value: number) {
-  if (!Number.isFinite(value) || value <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  const index = Math.min(Math.floor(Math.log(value) / Math.log(1024)), units.length - 1);
-  const size = value / 1024 ** index;
-  return `${size.toFixed(index === 0 || size >= 100 ? 0 : size >= 10 ? 1 : 2)} ${units[index]}`;
-}
-
-function resolveUploadPath(basePath: string, relativePath: string) {
-  const base = basePath.trim() || "/";
-  const normalized = relativePath.split(/[/\\]/).filter(Boolean).join("/");
-  return `${base.endsWith("/") ? base : `${base}/`}${normalized}`;
 }
 
 function ProgressBar({ value }: { value: number }) {
@@ -157,10 +127,8 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
   const sshSessionId = useSftpPanelStore((state) => state.sshSessionId);
   const mode = useSftpPanelStore((state) => state.mode);
   const setMode = useSftpPanelStore((state) => state.setMode);
-  const setTransferActive = useSftpPanelStore((state) => state.setTransferActive);
   const autoUpdateChangedHostKeys = useSettingsStore((state) => state.autoUpdateChangedSshHostKeys);
-  const addNotification = useNotificationsStore((state) => state.addNotification);
-  const updateNotification = useNotificationsStore((state) => state.updateNotification);
+  const { transfer, startTransfer, stopTransfer, message, setMessage } = useSftpTransfer();
 
   const [sessionInfo, setSessionInfo] = useState<BrowserSessionResult | null>(null);
   const [currentPath, setCurrentPath] = useState(DEFAULT_REMOTE_PATH);
@@ -170,7 +138,6 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
   const [loadingPath, setLoadingPath] = useState<string | null>(null);
   const loading = loadingPath !== null;
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
   const [history, setHistory] = useState([DEFAULT_REMOTE_PATH]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const [localDir, setLocalDir] = useState("");
@@ -178,14 +145,11 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
   const [uploadPreparations, setUploadPreparations] = useState(0);
   const [uploadPreparationError, setUploadPreparationError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
-  const [transfer, setTransfer] = useState<TransferState | null>(null);
   const isTransferring = transfer !== null;
 
   const browserSessionIdRef = useRef<string | null>(null);
   const connectionGenerationRef = useRef(0);
   const directoryRequestRef = useRef(0);
-  const progressUnlistenRef = useRef<UnlistenFn | null>(null);
-  const cancelledTransferIdsRef = useRef(new Set<string>());
   const dropZoneRef = useRef<HTMLElement>(null);
   const pathInputRef = useRef<HTMLInputElement>(null);
 
@@ -221,16 +185,16 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
 
   const closeBrowserSession = useCallback((sessionId: string | null) => {
     if (!sessionId) return;
-    void invokeTauri("sftp_close_session", { sessionId }, { scope: "FE/sftp-sidebar/close" });
+    invokeTauriBackground("sftp_close_session", { sessionId }, { scope: "FE/sftp-sidebar/close" });
   }, []);
 
-  const openBrowserSession = useCallback(async (expectedGeneration?: number) => {
+  const openBrowserSession = useCallback(async (generation: number, requestId: number) => {
     const result = await invokeTauri<BrowserSessionResult>(
       "sftp_open_session",
       { config: buildConfig(), sshSessionId },
       { scope: "FE/sftp-sidebar/open" },
     );
-    if (expectedGeneration !== undefined && expectedGeneration !== connectionGenerationRef.current) {
+    if (generation !== connectionGenerationRef.current || requestId !== directoryRequestRef.current) {
       closeBrowserSession(result.sessionId);
       throw new Error("SFTP session opening was superseded");
     }
@@ -239,62 +203,56 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
     return result.sessionId;
   }, [buildConfig, closeBrowserSession, sshSessionId]);
 
-  const requestDirectory = useCallback(async (path: string, sessionId: string) => {
-    return invokeTauri<RemoteEntry[]>(
-      "sftp_list_dir",
-      { config: buildConfig(), sessionId, path },
-      { scope: "FE/sftp-sidebar/list" },
-    );
-  }, [buildConfig]);
-
-  const loadDirectory = useCallback(async (path: string, sessionId?: string, retry = true) => {
-    if (!targetNode) return false;
+  const loadDirectory = useCallback(async (path: string) => {
+    if (!targetNode) return null;
     const generation = connectionGenerationRef.current;
     const requestId = ++directoryRequestRef.current;
+    const isCurrent = () => requestId === directoryRequestRef.current && generation === connectionGenerationRef.current;
+    const requestDirectory = (sessionId: string) => invokeTauri<DirectoryListing>(
+      "sftp_list_dir", { sessionId, path }, { scope: "FE/sftp-sidebar/list" },
+    );
     setLoadingPath(path);
     setError(null);
     setMessage(null);
 
     try {
-      let activeSessionId = sessionId ?? browserSessionIdRef.current;
-      if (!activeSessionId) activeSessionId = await openBrowserSession(generation);
-      let result: RemoteEntry[];
+      const sessionId = browserSessionIdRef.current ?? await openBrowserSession(generation, requestId);
+      let result: DirectoryListing;
       try {
-        result = await requestDirectory(path, activeSessionId);
-      } catch (firstError) {
-        if (!retry) throw firstError;
-        closeBrowserSession(activeSessionId);
-        if (browserSessionIdRef.current === activeSessionId) browserSessionIdRef.current = null;
-        activeSessionId = await openBrowserSession(generation);
-        result = await requestDirectory(path, activeSessionId);
+        result = await requestDirectory(sessionId);
+      } catch (error) {
+        if (!isCurrent() || !shouldReconnect(error)) throw error;
+        closeBrowserSession(sessionId);
+        browserSessionIdRef.current = null;
+        setSessionInfo(null);
+        result = await requestDirectory(await openBrowserSession(generation, requestId));
       }
 
-      if (requestId !== directoryRequestRef.current || generation !== connectionGenerationRef.current) return false;
-      setEntries(result);
-      setCurrentPath(path);
-      setPathInput(path);
+      if (!isCurrent()) return null;
+      setEntries(result.entries);
+      setCurrentPath(result.path);
+      setPathInput(result.path);
       setSelectedPaths([]);
-      return true;
+      return result.path;
     } catch (loadError) {
-      if (requestId === directoryRequestRef.current) {
-        setError(t("获取目录失败: {error}", { error: String(loadError) }));
+      if (isCurrent()) {
+        const detail = getErrorMessage(loadError);
+        setError(browserSessionIdRef.current
+          ? t("获取目录失败: {error}", { error: detail })
+          : t("SFTP 连接失败: {error}", { error: detail }));
       }
-      return false;
+      return null;
     } finally {
-      if (requestId === directoryRequestRef.current) setLoadingPath(null);
+      if (isCurrent()) setLoadingPath(null);
     }
-  }, [closeBrowserSession, openBrowserSession, requestDirectory, t, targetNode]);
+  }, [closeBrowserSession, openBrowserSession, setMessage, t, targetNode]);
 
   const navigateTo = useCallback(async (path: string) => {
-    if (path === currentPath) {
-      await loadDirectory(path);
-      return;
-    }
-    if (await loadDirectory(path)) {
-      const nextHistory = [...history.slice(0, historyIndex + 1), path];
-      setHistory(nextHistory);
-      setHistoryIndex(nextHistory.length - 1);
-    }
+    const resolved = await loadDirectory(path);
+    if (!resolved || resolved === currentPath) return;
+    const nextHistory = [...history.slice(0, historyIndex + 1), resolved];
+    setHistory(nextHistory);
+    setHistoryIndex(nextHistory.length - 1);
   }, [currentPath, history, historyIndex, loadDirectory]);
 
   useEffect(() => {
@@ -316,26 +274,15 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
     setError(null);
     setMessage(null);
 
-    void downloadDir().then(setLocalDir).catch((downloadError) => {
+    void downloadDir().then((path) => {
+      if (generation === connectionGenerationRef.current) setLocalDir(path);
+    }).catch((downloadError) => {
       logger.warn("FE/sftp-sidebar", "无法获取用户下载目录", downloadError);
     });
 
-    void (async () => {
-      try {
-        setLoadingPath(DEFAULT_REMOTE_PATH);
-        const sessionId = await openBrowserSession(generation);
-        if (generation !== connectionGenerationRef.current) {
-          closeBrowserSession(sessionId);
-          return;
-        }
-        await loadDirectory(DEFAULT_REMOTE_PATH, sessionId);
-      } catch (openError) {
-        if (generation === connectionGenerationRef.current) {
-          setError(t("SFTP 连接失败: {error}", { error: String(openError) }));
-          setLoadingPath(null);
-        }
-      }
-    })();
+    void loadDirectory(DEFAULT_REMOTE_PATH).then((path) => {
+      if (path && generation === connectionGenerationRef.current) setHistory([path]);
+    });
 
     return () => {
       connectionGenerationRef.current += 1;
@@ -344,12 +291,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
       browserSessionIdRef.current = null;
       closeBrowserSession(sessionId);
     };
-  }, [closeBrowserSession, loadDirectory, openBrowserSession, t, targetNode?.id]);
-
-  useEffect(() => () => {
-    progressUnlistenRef.current?.();
-    setTransferActive(false);
-  }, [setTransferActive]);
+  }, [closeBrowserSession, loadDirectory, setMessage, targetNode]);
 
   const collectFilesFromPath = useCallback(async (
     path: string,
@@ -527,172 +469,37 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
     }
   }, [addUploadPaths, localDir, t]);
 
-  const startUpload = useCallback(async () => {
-    if (!targetNode || uploadItems.length === 0 || uploadPreparations > 0 || transfer) return;
+  const startUpload = async () => {
+    if (!targetNode || !uploadItems.length || uploadPreparations || transfer || loading) return;
     const sessionId = browserSessionIdRef.current;
-    if (!sessionId) {
-      setError(t("SFTP 尚未连接"));
-      return;
-    }
-
-    const uploadId = crypto.randomUUID();
-    const eventName = `sftp-upload-progress-${uploadId}`;
-    const items = uploadItems.map((item) => ({
-      local_path: item.path,
-      remote_path: resolveUploadPath(currentPath, item.relativePath),
-      is_dir: item.isDirectory ?? false,
-    }));
-    const remotePaths = items.map((item) => item.remote_path);
-    const notificationId = addNotification({
-      type: "info",
-      source: "sftp",
-      title: t("SFTP 上传中"),
-      message: targetNode.name,
-      details: remotePaths.slice(0, 20),
+    if (!sessionId) return setError(t("SFTP 尚未连接"));
+    const requestId = directoryRequestRef.current;
+    const result = await startTransfer(sessionId, (targetNode.config as SSHConfig).host, targetNode.name, {
+      kind: "upload",
+      total: uploadTotal,
+      files: uploadItems.map((item) => ({
+        local_path: item.path,
+        remote_path: joinRemotePath(currentPath, item.relativePath),
+        is_dir: item.isDirectory ?? false,
+      })),
     });
-
-    setTransfer({ kind: "upload", id: uploadId, fileName: "", transferred: 0, total: uploadTotal, stopping: false });
-    setTransferActive(true);
-    setMessage(t("正在准备上传..."));
-    try {
-      progressUnlistenRef.current = await listen<UploadProgressPayload>(eventName, ({ payload }) => {
-        setTransfer((current) => current?.id === uploadId ? {
-          ...current,
-          fileName: payload.file_name,
-          transferred: payload.overall_sent,
-          total: payload.overall_total,
-        } : current);
-        updateNotification(notificationId, {
-          message: `${targetNode.name} · ${formatBytes(payload.overall_sent)} / ${formatBytes(payload.overall_total)}`,
-          details: [`${payload.file_name} · ${formatBytes(payload.file_sent)} / ${formatBytes(payload.file_size)}`],
-          read: false,
-        });
-      });
-      const result = await uploadSftpFiles({
-        config: buildConfig(),
-        sessionId,
-        files: items,
-        progressEvent: eventName,
-        uploadId,
-      });
-      updateNotification(notificationId, {
-        type: result.uploadedPaths.length ? "success" : "info",
-        title: result.title,
-        message: targetNode.name,
-        details: result.uploadedPaths.slice(0, 20),
-        read: false,
-      });
-      setUploadItems([]);
-      await loadDirectory(currentPath, sessionId);
-      if (result.skippedCount) setMessage(result.title);
-    } catch (uploadError) {
-      const cancelled = cancelledTransferIdsRef.current.delete(uploadId) || uploadError === "SFTP_UPLOAD_CANCELLED";
-      const text = cancelled ? t("已取消上传") : t("上传失败: {error}", { error: String(uploadError) });
-      setMessage(text);
-      updateNotification(notificationId, {
-        type: cancelled ? "warning" : "error",
-        title: cancelled ? t("已取消上传") : t("上传失败"),
-        message: targetNode.name,
-        details: cancelled ? [] : [String(uploadError)],
-        read: false,
-      });
-    } finally {
-      cancelledTransferIdsRef.current.delete(uploadId);
-      progressUnlistenRef.current?.();
-      progressUnlistenRef.current = null;
-      setTransfer(null);
-      setTransferActive(false);
+    if (!result || sessionId !== browserSessionIdRef.current) return;
+    setUploadItems([]);
+    if (requestId === directoryRequestRef.current) {
+      await loadDirectory(currentPath);
+      if (result.skipped) setMessage(result.title);
     }
-  }, [addNotification, buildConfig, currentPath, loadDirectory, setTransferActive, t, targetNode, transfer, updateNotification, uploadItems, uploadPreparations, uploadTotal]);
+  };
 
-  const startDownload = useCallback(async () => {
-    if (!targetNode || selectedPaths.length === 0 || !localDir || transfer) return;
+  const startDownload = async () => {
+    if (!targetNode || !selectedPaths.length || !localDir || transfer || loading) return;
     const sessionId = browserSessionIdRef.current;
-    if (!sessionId) {
-      setError(t("SFTP 尚未连接"));
-      return;
-    }
-
-    const downloadId = `${targetNode.id}-${Date.now()}`;
-    const eventName = `sftp-download-progress-${downloadId}`;
-    const notificationId = addNotification({
-      type: "info",
-      source: "sftp",
-      title: t("SFTP 下载中"),
-      message: targetNode.name,
-      details: selectedPaths,
+    if (!sessionId) return setError(t("SFTP 尚未连接"));
+    const result = await startTransfer(sessionId, (targetNode.config as SSHConfig).host, targetNode.name, {
+      kind: "download", remotePaths: selectedPaths, localDir,
     });
-
-    setTransfer({ kind: "download", id: downloadId, fileName: "", transferred: 0, total: 0, stopping: false });
-    setTransferActive(true);
-    setMessage(t("正在准备下载..."));
-    try {
-      progressUnlistenRef.current = await listen<DownloadProgressPayload>(eventName, ({ payload }) => {
-        setTransfer((current) => current?.id === downloadId ? {
-          ...current,
-          fileName: payload.file_name,
-          transferred: payload.overall_received,
-          total: payload.overall_total,
-        } : current);
-        updateNotification(notificationId, {
-          message: `${targetNode.name} · ${formatBytes(payload.overall_received)} / ${formatBytes(payload.overall_total)}`,
-          details: [`${payload.file_name} · ${formatBytes(payload.file_received)} / ${formatBytes(payload.file_size)}`],
-          read: false,
-        });
-      });
-      await invokeTauri("sftp_download", {
-        config: buildConfig(),
-        sessionId,
-        remotePaths: selectedPaths,
-        localDir,
-        progressEvent: eventName,
-        downloadId,
-      }, { scope: "FE/sftp-sidebar/download" });
-      setMessage(t("下载完成"));
-      updateNotification(notificationId, {
-        type: "success",
-        title: t("下载完成"),
-        message: localDir,
-        details: selectedPaths,
-        read: false,
-      });
-      setSelectedPaths([]);
-    } catch (downloadError) {
-      const cancelled = cancelledTransferIdsRef.current.delete(downloadId);
-      const text = cancelled ? t("已取消下载") : t("下载失败: {error}", { error: String(downloadError) });
-      setMessage(text);
-      updateNotification(notificationId, {
-        type: cancelled ? "warning" : "error",
-        title: cancelled ? t("已取消下载") : t("下载失败"),
-        message: targetNode.name,
-        details: [String(downloadError)],
-        read: false,
-      });
-    } finally {
-      cancelledTransferIdsRef.current.delete(downloadId);
-      progressUnlistenRef.current?.();
-      progressUnlistenRef.current = null;
-      setTransfer(null);
-      setTransferActive(false);
-    }
-  }, [addNotification, buildConfig, localDir, selectedPaths, setTransferActive, t, targetNode, transfer, updateNotification]);
-
-  const stopTransfer = useCallback(async () => {
-    if (!transfer || transfer.stopping) return;
-    cancelledTransferIdsRef.current.add(transfer.id);
-    setTransfer((current) => current ? { ...current, stopping: true } : current);
-    try {
-      await invokeTauri(
-        transfer.kind === "upload" ? "cancel_sftp_upload" : "cancel_sftp_download",
-        transfer.kind === "upload" ? { uploadId: transfer.id } : { downloadId: transfer.id },
-        { scope: "FE/sftp-sidebar/cancel" },
-      );
-    } catch (stopError) {
-      cancelledTransferIdsRef.current.delete(transfer.id);
-      logger.error("FE/sftp-sidebar", "取消传输失败", stopError);
-      setTransfer((current) => current ? { ...current, stopping: false } : current);
-    }
-  }, [transfer]);
+    if (result) setSelectedPaths((current) => current === selectedPaths ? [] : current);
+  };
 
   if (!targetNode || !visible) return null;
 
@@ -756,6 +563,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
           value={pathInput}
           onChange={(event) => setPathInput(event.target.value)}
           onBlur={({ currentTarget: input }) => {
+            if (!loading) setPathInput(currentPath);
             requestAnimationFrame(() => {
               if (input.isConnected && document.activeElement !== input) {
                 input.scrollLeft = input.scrollWidth;
@@ -763,7 +571,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
             });
           }}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && pathInput.trim()) void navigateTo(pathInput.trim());
+            if (event.key === "Enter" && pathInput) void navigateTo(pathInput);
           }}
           className="h-8 min-w-0 flex-1 font-mono text-xs"
           aria-label={t("远程路径")}
@@ -919,7 +727,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
                   ? t("共 {count} 项，总计 {size}", { count: selectionRoots.length, size: formatBytes(uploadTotal) })
                   : ""}
               </span>
-              <Button size="sm" disabled={uploadItems.length === 0 || uploadPreparations > 0 || !sessionInfo} onClick={() => void startUpload()}>
+              <Button size="sm" disabled={uploadItems.length === 0 || uploadPreparations > 0 || !sessionInfo || loading} onClick={() => void startUpload()}>
                 <Upload className="mr-1.5 h-4 w-4" />{t("开始上传")}
               </Button>
             </div>
@@ -942,14 +750,14 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
             </div>
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1 text-[11px] text-muted-foreground">{t("已选择 {count} 项", { count: selectedPaths.length })}</span>
-              <Button size="sm" disabled={selectedPaths.length === 0 || !localDir || !sessionInfo} onClick={() => void startDownload()}>
+              <Button size="sm" disabled={selectedPaths.length === 0 || !localDir || !sessionInfo || loading} onClick={() => void startDownload()}>
                 <Download className="mr-1.5 h-4 w-4" />{t("开始下载")}
               </Button>
             </div>
           </div>
         )}
 
-        {message && !transfer && (
+        {message && (
           <div className="border-t border-border/50 px-3 py-2 text-xs text-muted-foreground">{message}</div>
         )}
       </div>

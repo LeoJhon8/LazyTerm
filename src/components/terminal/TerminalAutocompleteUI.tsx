@@ -26,8 +26,8 @@ export function TerminalAutocompleteUI({
   const { t } = useI18n();
   const [pos, setPos] = useState<AutocompletePos>({ active: false, buffer: "", x: 0, y: 0 });
   const [selectedIndex, setSelectedIndex] = useState(-1);
-  const { commands: historyCommands } = useHistoryStore();
-  const { commands: quickCommands } = useQuickCommandsStore();
+  const historyCommands = useHistoryStore((state) => state.commands);
+  const quickCommands = useQuickCommandsStore((state) => state.commands);
   const autocompleteSource = useSettingsStore((state) => state.autocompleteSource);
 
   useEffect(() => {

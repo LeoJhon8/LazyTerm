@@ -1,16 +1,17 @@
 import { HoverTooltip } from "@/components/ui/tooltip";
 import { useState } from "react";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { getErrorMessage } from "@/lib/errorUtils";
 import { logger } from "@/lib/logger";
 import { useSshProfilesStore } from "@/store/ssh-profiles";
-import { normalizeQuickCommands, useQuickCommandsStore } from "@/store/quick-commands";
+import { useQuickCommandsStore } from "@/store/quick-commands";
 import { useGitSyncStore } from "@/store/git-sync";
 import { exportCredentialVault, useCredentialsStore } from "@/store/credentials";
-import type { CredentialVaultDocument } from "@/types/credential";
-import { migrateProfileCredentials } from "@/services/credentialProfileMigration";
-import { syncToGitDir, syncFromGitDir } from "@/store/git-aware-storage";
+import { parseBackup, restoreBackup, type Backup } from "@/services/configImport";
+import { syncToGitDir, syncFromGitDir } from "@/services/gitConfig";
 import { checkGitRepo, commitAndPushGitRepo, pullGitRepo } from "@/services/gitService";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel,
@@ -27,34 +28,34 @@ type DataFeedback = { section: DataSection; type: "success" | "error"; text: str
 
 export function DataSettings() {
   const { t } = useI18n();
-  const { importProfiles, exportProfiles } = useSshProfilesStore();
-  const { commands } = useQuickCommandsStore();
 
   const [selectedImportFile, setSelectedImportFile] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<DataFeedback | null>(null);
   const { gitRepoPath, setGitRepoPath, lastSyncTime, setLastSyncTime } = useGitSyncStore();
   const [isSyncing, setIsSyncing] = useState(false);
-  const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
-  const [pendingRestoreData, setPendingRestoreData] = useState<unknown>(null);
+  const [pendingRestoreData, setPendingRestoreData] = useState<Backup | null>(null);
+  const [restorePassword, setRestorePassword] = useState("");
+  const [restoreError, setRestoreError] = useState("");
+  const [isRestoring, setIsRestoring] = useState(false);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
   const showFeedback = (section: DataSection, text: string, type: DataFeedback["type"] = "success") => {
     setFeedback({ section, type, text });
   };
 
-  const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : String(error);
-
   const buildExportData = () => ({
     version: "1.0",
     exportDate: new Date().toISOString(),
-    sshProfiles: exportProfiles(),
-    quickCommands: commands,
+    sshProfiles: useSshProfilesStore.getState().exportProfiles(),
+    quickCommands: useQuickCommandsStore.getState().commands,
     credentialVault: exportCredentialVault(),
   });
 
   const handleExportAll = async () => {
     try {
       const jsonString = JSON.stringify(buildExportData(), null, 2);
+      // Catch invalid legacy profiles before replacing a working backup.
+      parseBackup(jsonString);
       const defaultFileName = `lazy-term-backup-${new Date().toISOString().split("T")[0]}.json`;
       const filePath = await save({
         title: t("保存备份文件"), defaultPath: defaultFileName,
@@ -69,50 +70,38 @@ export function DataSettings() {
     }
   };
 
-  const restoreFromBackup = (rawJson: string) => {
-    try {
-      const data = JSON.parse(rawJson);
-      if (!data.version) throw new Error(t("无效的导入文件格式"));
-      setPendingRestoreData(data);
-      setRestoreConfirmOpen(true);
-    } catch (error: unknown) {
-      showFeedback("backup", t("恢复失败：{error}", { error: getErrorMessage(error) }), "error");
-    }
+  const closeRestore = () => {
+    setPendingRestoreData(null);
+    setRestorePassword("");
+    setRestoreError("");
   };
 
   const handleConfirmRestore = async () => {
-    const data = pendingRestoreData as Record<string, unknown> | null;
-    if (!data) return;
-    let importedCount = 0;
-    if (data.sshProfiles && Array.isArray(data.sshProfiles)) { importProfiles(data.sshProfiles); importedCount += data.sshProfiles.length; }
-    if (data.quickCommands && Array.isArray(data.quickCommands)) {
-      useQuickCommandsStore.setState({ commands: normalizeQuickCommands(data.quickCommands) });
-      importedCount += data.quickCommands.length;
-    }
-    if (data.credentialVault && typeof data.credentialVault === "object") {
-      const credentialVault = data.credentialVault as CredentialVaultDocument;
-      if (credentialVault.version !== 1 || !Array.isArray(credentialVault.credentials)) {
-        throw new Error("备份中的凭据保险库格式无效");
+    if (!pendingRestoreData || isRestoring) return;
+    setIsRestoring(true);
+    setRestoreError("");
+    try {
+      const count = await restoreBackup(pendingRestoreData, restorePassword);
+      closeRestore();
+      if (!gitRepoPath) {
+        showFeedback("backup", t("成功恢复 {count} 条配置数据！", { count }));
+        return;
       }
-      await useCredentialsStore.getState().importVault(credentialVault);
-      importedCount += credentialVault.credentials.length;
-    }
-    if (useCredentialsStore.getState().status === "unlocked") {
-      await migrateProfileCredentials();
-    }
-    setPendingRestoreData(null);
-    setRestoreConfirmOpen(false);
-
-    // 导入后显式同步到 git 目录（persist 的 setItem 是异步的且不被 await）
-    if (useGitSyncStore.getState().gitRepoPath) {
       try {
-        const synced = await syncToGitDir();
-        showFeedback("backup", t("已恢复 {count} 条配置，并同步 {synced} 个文件。", { count: importedCount, synced }));
-      } catch {
-        showFeedback("backup", t("已恢复 {count} 条配置，但 Git 同步失败。", { count: importedCount }));
+        const synced = await syncToGitDir(gitRepoPath);
+        showFeedback("backup", t("已恢复 {count} 条配置，并同步 {synced} 项到 Git 目录。", { count, synced }));
+      } catch (error) {
+        showFeedback("backup", t("已恢复 {count} 条配置，但 Git 同步失败：{error}", {
+          count, error: getErrorMessage(error),
+        }), "error");
       }
-    } else {
-      showFeedback("backup", t("成功恢复 {count} 条配置数据！", { count: importedCount }));
+    } catch (error) {
+      const message = error instanceof DOMException && error.name === "OperationError"
+        ? t("主密码不正确或凭据数据已损坏")
+        : getErrorMessage(error);
+      setRestoreError(t("恢复失败：{error}", { error: message }));
+    } finally {
+      setIsRestoring(false);
     }
   };
 
@@ -125,7 +114,12 @@ export function DataSettings() {
       if (!selected || Array.isArray(selected)) return;
       setSelectedImportFile(selected);
       const rawJson = await readTextFile(selected);
-      restoreFromBackup(rawJson);
+      try {
+        setPendingRestoreData(parseBackup(rawJson));
+        setFeedback(null);
+      } catch (error) {
+        showFeedback("backup", t("恢复失败：{error}", { error: getErrorMessage(error) }), "error");
+      }
     } catch (error: unknown) {
       showFeedback("backup", t("读取备份文件失败：{error}", { error: getErrorMessage(error) }), "error");
     }
@@ -146,14 +140,10 @@ export function DataSettings() {
     setIsSyncing(true);
     showFeedback("git", t("正在同步配置到本地仓库..."));
     try {
-      const success = await syncToGitDir();
-      if (success) {
-        showFeedback("git", t("成功同步所有配置到本地仓库文件"));
-      } else {
-        showFeedback("git", t("同步失败，请检查目录权限"), "error");
-      }
+      await syncToGitDir(gitRepoPath);
+      showFeedback("git", t("成功同步所有配置到本地仓库文件"));
     } catch (e) {
-      showFeedback("git", t("同步出错：{error}", { error: String(e) }), "error");
+      showFeedback("git", t("同步出错：{error}", { error: getErrorMessage(e) }), "error");
     } finally {
       setIsSyncing(false);
     }
@@ -166,13 +156,13 @@ export function DataSettings() {
         const isRepo = await checkGitRepo(selected);
         if (!isRepo) {
           showFeedback("git", t("该目录不是 Git 仓库，请先初始化"), "error");
-        } else {
-          showFeedback("git", t("成功设置 Git 同步目录"));
+          return;
         }
         setGitRepoPath(selected);
+        showFeedback("git", t("成功设置 Git 同步目录"));
       }
     } catch (e) {
-      showFeedback("git", String(e), "error");
+      showFeedback("git", getErrorMessage(e), "error");
     }
   };
 
@@ -181,12 +171,11 @@ export function DataSettings() {
     setIsSyncing(true);
     showFeedback("git", t("正在推送配置..."));
     try {
-      // 配置数据已自动保存在 git 目录下，直接 commit & push 即可
       await commitAndPushGitRepo(gitRepoPath, "Auto sync config " + new Date().toISOString());
       setLastSyncTime(Date.now());
       showFeedback("git", t("同步推送成功！"));
     } catch (e) {
-      showFeedback("git", t("推送失败：{error}", { error: String(e) }), "error");
+      showFeedback("git", t("推送失败：{error}", { error: getErrorMessage(e) }), "error");
     } finally {
       setIsSyncing(false);
     }
@@ -198,19 +187,28 @@ export function DataSettings() {
     showFeedback("git", t("正在拉取配置..."));
     try {
       await pullGitRepo(gitRepoPath);
-      // 将拉取到的文件同步回 localStorage
-      const syncedCount = await syncFromGitDir();
-      
-      setLastSyncTime(Date.now());
-      showFeedback("git", t("已更新 {count} 项配置，即将刷新。", { count: syncedCount }));
-      
-      // 自动刷新页面以加载新配置
-      setTimeout(() => window.location.reload(), 1500);
-    } catch (e) {
-      showFeedback("git", t("拉取失败：{error}", { error: String(e) }), "error");
-    } finally {
+    } catch (error) {
+      showFeedback("git", t("拉取失败：{error}", { error: getErrorMessage(error) }), "error");
       setIsSyncing(false);
+      return;
     }
+
+    let count: number;
+    try {
+      count = await syncFromGitDir(gitRepoPath);
+    } catch (error) {
+      showFeedback("git", t("仓库已拉取，但配置导入失败：{error}", { error: getErrorMessage(error) }), "error");
+      setIsSyncing(false);
+      return;
+    }
+
+    try {
+      setLastSyncTime(Date.now());
+    } catch (error) {
+      logger.warn("FE/settings/data", "Failed to persist Git sync timestamp", { error });
+    }
+    showFeedback("git", t("已更新 {count} 项配置，即将刷新。", { count }));
+    setTimeout(() => window.location.reload(), 1500);
   };
 
   const selectedFileName = selectedImportFile?.split(/[\\/]/).pop() ?? null;
@@ -232,14 +230,14 @@ export function DataSettings() {
         <SettingsSection title={t("本地备份与恢复")}>
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
             <Label className="text-sm">{t("备份数据")}</Label>
-            <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleExportAll}>
+            <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleExportAll} disabled={isSyncing || isRestoring}>
               <FileJson className="h-3.5 w-3.5 mr-1.5" />{t("导出 JSON 备份")}
             </Button>
           </div>
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
             <Label className="text-sm">{t("恢复数据")}</Label>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleImportFromFile}>
+              <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleImportFromFile} disabled={isSyncing || isRestoring}>
                 <Upload className="h-3.5 w-3.5 mr-1.5" />{t("从 JSON 文件恢复")}
               </Button>
             </div>
@@ -259,7 +257,7 @@ export function DataSettings() {
         <SettingsSection title={t("Git 同步")}>
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
             <Label className="text-sm">{t("本地仓库目录")}</Label>
-            <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleSelectGitRepo}>
+            <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleSelectGitRepo} disabled={isSyncing || isRestoring}>
               <FolderOpen className="h-3.5 w-3.5 mr-1.5" />{gitRepoPath ? t("更换目录") : t("选择目录")}
             </Button>
           </div>
@@ -272,19 +270,19 @@ export function DataSettings() {
           )}
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
             <Label className="text-sm">{t("同步到本地仓库")}</Label>
-            <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleSyncToLocal} disabled={!gitRepoPath || isSyncing}>
+            <Button variant="outline" size="sm" className="h-8 px-3" onClick={handleSyncToLocal} disabled={!gitRepoPath || isSyncing || isRestoring}>
               <FileJson className="h-3.5 w-3.5 mr-1.5" />{t("同步文件")}
             </Button>
           </div>
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
             <Label className="text-sm">{t("推送至远端")}</Label>
-            <Button size="sm" className="h-8 px-3" onClick={handleGitPush} disabled={!gitRepoPath || isSyncing}>
+            <Button size="sm" className="h-8 px-3" onClick={handleGitPush} disabled={!gitRepoPath || isSyncing || isRestoring}>
               <Send className="h-3.5 w-3.5 mr-1.5" />{t("推送")}
             </Button>
           </div>
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
             <Label className="text-sm">{t("拉取到本地")}</Label>
-            <Button variant="secondary" size="sm" className="h-8 px-3 border" onClick={handleGitPull} disabled={!gitRepoPath || isSyncing}>
+            <Button variant="secondary" size="sm" className="h-8 px-3 border" onClick={handleGitPull} disabled={!gitRepoPath || isSyncing || isRestoring}>
               <Download className="h-3.5 w-3.5 mr-1.5" />{t("拉取")}
             </Button>
           </div>
@@ -299,7 +297,7 @@ export function DataSettings() {
         <SettingsSection title={t("清空数据")}>
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
             <Label className="text-sm text-destructive">{t("清空配置和凭据")}</Label>
-            <Button variant="ghost" size="sm" className="h-8 px-3 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => setClearConfirmOpen(true)}>
+            <Button variant="ghost" size="sm" className="h-8 px-3 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => setClearConfirmOpen(true)} disabled={isSyncing || isRestoring}>
               <Trash2 className="h-3.5 w-3.5 mr-1.5" />{t("清空")}
             </Button>
           </div>
@@ -308,15 +306,29 @@ export function DataSettings() {
       </div>
 
       {/* 恢复确认弹窗 */}
-      <AlertDialog open={restoreConfirmOpen} onOpenChange={(open) => { if (!open) { setRestoreConfirmOpen(false); setPendingRestoreData(null); } }}>
+      <AlertDialog open={!!pendingRestoreData} onOpenChange={(open) => { if (!open && !isRestoring) closeRestore(); }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("恢复数据")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("恢复会覆盖 SSH 配置和快捷命令，是否继续？")}</AlertDialogDescription>
+            <AlertDialogDescription>
+              {t("备份中包含的会话配置、快捷命令和凭据将覆盖对应的本地数据。")}
+              {gitRepoPath && t("恢复后还会更新 {path} 中的配置文件。", { path: gitRepoPath })}
+            </AlertDialogDescription>
           </AlertDialogHeader>
+          {pendingRestoreData?.vault?.mode === "master" && (
+            <div className="space-y-2">
+              <Label htmlFor="backup-password">{t("备份的凭据主密码")}</Label>
+              <Input id="backup-password" type="password" value={restorePassword} disabled={isRestoring}
+                onChange={(event) => setRestorePassword(event.target.value)} />
+            </div>
+          )}
+          {restoreError && <div role="alert" className="text-destructive text-sm">{restoreError}</div>}
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => { setRestoreConfirmOpen(false); setPendingRestoreData(null); }}>{t("取消")}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmRestore}>{t("确认恢复")}</AlertDialogAction>
+            <AlertDialogCancel disabled={isRestoring}>{t("取消")}</AlertDialogCancel>
+            <AlertDialogAction disabled={isRestoring} onClick={(event) => {
+              event.preventDefault();
+              void handleConfirmRestore();
+            }}>{t("确认恢复")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

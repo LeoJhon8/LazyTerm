@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import type { RDPConfig, SSHConfig, VNCConfig, SerialConfig, TelnetConfig, LocalConfig, SessionProtocol } from "@/types/terminal";
 import { getSystemLanguage, resolveAppLocale, type AppLocale } from "@/i18n/config";
 import { useSettingsStore } from "@/store/settings";
-import { gitAwareStorage } from "@/store/git-aware-storage";
+import { appStorage } from "@/services/appStorage";
 import { getClosestRdpResolutionPreset } from "@/lib/rdp-resolution";
 import { migrateAiCliConfig, migrateWorkspaceSession, type LegacyAiCliConfig, type StoredWorkspaceTemplate } from "@/lib/local-terminal-migration";
 import type { WorkspaceTemplateDefinition } from "@/types/workspace-template";
@@ -22,7 +22,7 @@ export interface SessionNode {
   order: number;
 }
 
-type StoredSessionNode = SessionNode | (Omit<SessionNode, "type" | "config"> & (
+export type StoredSessionNode = SessionNode | (Omit<SessionNode, "type" | "config"> & (
   | { type: "ai-cli"; config?: LegacyAiCliConfig }
   | { type: "workspace-template"; config?: StoredWorkspaceTemplate }
 ));
@@ -132,7 +132,6 @@ interface SSHProfilesState {
   removeNodes: (ids: string[]) => void;
   toggleFolder: (id: string) => void;
   moveNode: (activeId: string, overId: string, position: 'before' | 'after' | 'inside') => void;
-  importProfiles: (profiles: StoredSessionNode[]) => void;
   exportProfiles: () => SessionNode[];
 }
 
@@ -157,6 +156,22 @@ function getDefaultRootFolderName(locale?: AppLocale): string {
     ?? resolveAppLocale(useSettingsStore.getState().language, getSystemLanguage());
 
   return DEFAULT_ROOT_FOLDER_NAMES[resolvedLocale];
+}
+
+export function prepareProfileImport(profiles: StoredSessionNode[]): SessionNode[] {
+  const nodes = normalizeNodes(profiles);
+  let root = nodes.find((node) => node.isRoot || (node.type === "folder" && node.parentId === null));
+  if (!root) {
+    root = {
+      id: "root-folder", type: "folder", name: getDefaultRootFolderName(),
+      parentId: null, isExpanded: true, isRoot: true, order: 0,
+    };
+    nodes.unshift(root);
+  }
+  return nodes.map((node) => node === root
+    ? { ...node, isRoot: true, parentId: null }
+    : { ...node, parentId: node.parentId || root.id }
+  );
 }
 
 export const useSshProfilesStore = create<SSHProfilesState>()(
@@ -382,34 +397,6 @@ export const useSshProfilesStore = create<SSHProfilesState>()(
         };
       }),
 
-      importProfiles: (profiles) => set((state) => {
-        if (!profiles || !Array.isArray(profiles) || profiles.length === 0) return state;
-
-        // 【覆盖模式导入】完整恢复配置保证原有的树形结构完美存在
-        const validProfiles = [...profiles];
-        
-        // 确保导入数据包含合法 root，如果没有容错创建一个
-        let root = validProfiles.find((n) => n.isRoot || n.parentId === null);
-        
-        if (!root) {
-          root = { 
-            id: "root-folder", type: "folder", name: getDefaultRootFolderName(),
-            parentId: null, isExpanded: true, isRoot: true, order: 0 
-          };
-          validProfiles.unshift(root);
-        } else {
-          root.isRoot = true;
-          root.parentId = null;
-        }
-
-        // 把可能游离的节点的 parentId 指回 root.id
-        validProfiles.forEach(p => {
-          if (p.id !== root!.id && !p.parentId) p.parentId = root!.id;
-        });
-
-        return { nodes: normalizeNodes(validProfiles) };
-      }),
-
       exportProfiles: () => {
         const { nodes } = get();
         // 直接返回完整的节点数组，保留所有字段维持树形结构
@@ -418,7 +405,7 @@ export const useSshProfilesStore = create<SSHProfilesState>()(
     }),
     {
       name: "terminal-sessions-v10",
-      storage: createJSONStorage(() => gitAwareStorage),
+      storage: createJSONStorage(() => appStorage),
       merge: (persistedState, currentState) => {
         const persisted = persistedState as { nodes?: StoredSessionNode[] } | undefined;
 

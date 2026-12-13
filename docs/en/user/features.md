@@ -21,6 +21,8 @@ LazyTerm places text terminals and graphical remote desktops in the same tabbed,
 
 SSH, Telnet, serial, RDP, and VNC use backoff reconnects for recoverable failures. Authentication rejection, certificate/host-key issues, and invalid configuration normally require user action and are not retried indefinitely.
 
+If an ordinary local shell keeps exiting shortly after startup, LazyTerm retries up to three times and then offers a manual restart. Interactive startup sessions keep their output and wait for a manual restart.
+
 ## Session Tree and Credentials
 
 The session tree stores and organizes reusable configuration:
@@ -71,7 +73,10 @@ SSH profiles support independent SFTP operations:
 
 - After choosing upload or download from an SSH session, use the SFTP icon in the title bar to show or hide the file manager. The module is on the right by default. Use **Settings → Layout → Sidebar modules** to move it to the left.
 - Only uploads write to the remote host, creating directories as needed. For each file that already exists, choose **Overwrite** or **Skip**. Skipping keeps the remote file and continues with the remaining items.
-- Download files or recursively download directory contents.
+- The path field shows the directory resolved by the server. Relative paths start in the remote home directory. Transfers use the directory you are browsing.
+- Recursive downloads preserve empty directories. When a local file already exists, choose **Overwrite**, **Skip**, or **Stop download**. The original stays in place until the new file finishes writing.
+- LazyTerm checks the local destination again before replacing it. If it detects a change, replacement, or deletion, the download stops. Overwriting a symbolic link replaces the link itself and leaves its destination unchanged. On Linux and macOS, overwriting a regular file preserves its read, write, and execute permissions.
+- An unanswered file conflict prompt stops the transfer after 10 minutes.
 - Show total and current-file progress.
 - Cancel an active upload or download. Canceling an upload leaves the data already written on the remote host, so the current file may be incomplete.
 
@@ -107,6 +112,8 @@ The assistant does not automatically gain access to local terminals, files, or t
 ## Configuration Sync and Updates
 
 - `localStorage` is the source of truth for user configuration.
-- A user-selected Git repository can store selected configuration in `lazy-term-config.json` at its root.
-- Sync, commit/push, and pull are explicitly initiated by the user rather than running continuously in the background.
+- Selecting a Git repository saves its location. Sync writes the configuration to `lazy-term-config.json`. Push commits only that file, then pushes the current branch.
+- After a pull, LazyTerm validates the configuration bundle and reloads only after a successful import. Reloading disconnects active sessions.
+- Restoring a JSON backup validates session profiles, quick commands and credentials first. If the backup uses a master password, enter it to verify the vault. If a Git folder is configured, confirming the restore also updates its configuration file.
+- SSH, RDP, VNC, and Telnet ports must be whole numbers from 1 to 65535. JSON backup and Git sync check these ports. When an older configuration contains an invalid port, correct the named session and retry.
 - The application can check, download, and install updates. It prefers GitHub Releases and automatically falls back to the Gitee mirror when GitHub times out, is unavailable, or has no installer for the current platform.

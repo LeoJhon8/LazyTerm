@@ -32,7 +32,10 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
   const focusedPaneId = usePanesStore((state) =>
     activeTabId ? state.workspaces[activeTabId]?.focusedPaneId : null
   );
-  const { focusPane, removePane, maximizePane, splitPane } = usePanesStore();
+  const focusPane = usePanesStore((state) => state.focusPane);
+  const removePane = usePanesStore((state) => state.removePane);
+  const maximizePane = usePanesStore((state) => state.maximizePane);
+  const mergeWorkspace = usePanesStore((state) => state.mergeWorkspace);
   const paneCount = usePanesStore((state) =>
     activeTabId
       ? (state.workspaces[activeTabId]?.rootNode
@@ -40,7 +43,6 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
         : 0)
       : 0
   );
-  const sessions = useTabsStore((state) => state.sessions);
 
   const [dropZone, setDropZone] = useState<DropZone | null>(null);
   const [isTabDragging, setIsTabDragging] = useState(false);
@@ -48,9 +50,7 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
 
   const leaf = usePanesStore((state) => state.getLeafById(paneId));
   const isFocused = focusedPaneId === paneId;
-  const session = leaf
-    ? sessions.find((item) => item.id === leaf.sessionId) ?? null
-    : null;
+  const session = useTabsStore((state) => state.sessions.find((item) => item.id === leaf?.sessionId));
   const isNativeRdpPane = session?.type === "rdp" && session.connector?.protocol === "rdp" && session.connector.backend === "msrdpax";
   const showDockedPaneControls = paneCount > 1 && isNativeRdpPane;
 
@@ -151,25 +151,8 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
           return;
         }
 
-        const workspace = usePanesStore.getState().getWorkspace(draggedTabId);
-        const droppingLeaf = workspace.focusedPaneId
-          ? usePanesStore.getState().getLeafById(workspace.focusedPaneId)
-          : usePanesStore.getState().getAllLeaves(draggedTabId)[0];
-        const sessionToMove = droppingLeaf?.sessionId;
-
-        if (sessionToMove) {
-          const newPaneId = splitPane(paneId, direction, sessionToMove, zone);
-          if (newPaneId) {
-            usePanesStore.getState().cleanupWorkspace(draggedTabId);
-            useTabsStore.getState().removeTab(draggedTabId);
-          } else {
-            logger.warn("FE/PaneView", "Tab drop did not create a pane", {
-              paneId,
-              draggedTabId,
-              zone,
-              direction,
-            });
-          }
+        if (!mergeWorkspace(draggedTabId, paneId, direction, zone)) {
+          logger.warn("FE/PaneView", "Tab drop did not create a pane", { paneId, draggedTabId, zone });
         }
       }
 
@@ -197,11 +180,11 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
       window.removeEventListener(TAB_DRAG_END_EVENT, handleDragEnd);
       window.removeEventListener(TAB_DRAG_CANCEL_EVENT, handleDragCancel);
     };
-  }, [isVisible, paneId, splitPane]);
+  }, [isVisible, paneId, mergeWorkspace]);
 
   const handlePaneClick = useCallback(() => {
-    focusPane(paneId);
-  }, [focusPane, paneId]);
+    if (isVisible && !isFocused) focusPane(paneId);
+  }, [focusPane, paneId, isVisible, isFocused]);
 
   const handleClose = useCallback((event: React.MouseEvent) => {
     event.stopPropagation();
@@ -267,6 +250,7 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
         paneCount > 1 && isFocused && "border-primary/70",
       )}
       onClick={handlePaneClick}
+      onFocusCapture={handlePaneClick}
     >
       {showDockedPaneControls && (
         <div className="relative z-20 flex h-8 shrink-0 items-center justify-end border-b border-border/50 bg-background/95 pl-2 backdrop-blur-sm">

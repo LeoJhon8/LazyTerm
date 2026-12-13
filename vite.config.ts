@@ -34,8 +34,6 @@ export default defineConfig(({ mode }) => ({
         '@/services/systemNotificationService': path.resolve(__dirname, 'src/demo/systemNotifications.ts'),
         '@/hooks/useUpdateNotification': path.resolve(__dirname, 'src/demo/updateNotification.ts'),
         '@/components/layout/SftpSidebar': path.resolve(__dirname, 'src/demo/SftpSidebar.tsx'),
-        '@/components/dialogs/SftpUploadDialog': path.resolve(__dirname, 'src/demo/SftpDialogs.tsx'),
-        '@/components/dialogs/SftpDownloadDialog': path.resolve(__dirname, 'src/demo/SftpDialogs.tsx'),
         '@tauri-apps/plugin-fs': path.resolve(__dirname, 'src/demo/unavailable.ts'),
         '@tauri-apps/plugin-dialog': path.resolve(__dirname, 'src/demo/unavailable.ts'),
         '@tauri-apps/plugin-http': path.resolve(__dirname, 'src/demo/unavailable.ts'),

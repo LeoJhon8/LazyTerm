@@ -109,7 +109,7 @@ interface SplitResizeHandleProps {
 }
 
 function SplitResizeHandle({ splitId, direction }: SplitResizeHandleProps) {
-  const { setSplitRatio } = usePanesStore();
+  const setSplitRatio = usePanesStore((state) => state.setSplitRatio);
   const [isDragging, setIsDragging] = useState(false);
   const handleRef = useRef<HTMLDivElement>(null);
 

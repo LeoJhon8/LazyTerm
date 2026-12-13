@@ -15,7 +15,7 @@ const ROOT_FOLDER_ID = "root-folder";
 export function SessionEntryDialogs() {
   const { locale } = useI18n();
   const dialog = useDialogState();
-  const { addProfile, ensureRoot, syncRootFolderName } = useSshProfilesStore();
+  const { addProfile, ensureRoot, syncRootFolderName } = useSshProfilesStore.getState();
   const [initialQuickConnectType, setInitialQuickConnectType] = useState<QuickConnectType | null>(null);
 
   useEffect(() => {

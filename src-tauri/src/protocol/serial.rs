@@ -1,3 +1,4 @@
+use super::output_decoder::OutputDecoder;
 #[cfg(target_os = "windows")]
 use crate::utils::create_hidden_command;
 
@@ -142,27 +143,26 @@ pub async fn open_serial_session<R: Runtime>(
         let mut buffer = [0u8; 8192];
         let event_name = format!("serial-data-{}", session_id_clone);
         let close_event_name = format!("serial-close-{}", session_id_clone);
+        let mut decoder = OutputDecoder::default();
         loop {
-            match cloned_port.read(&mut buffer) {
-                Ok(n) if n > 0 => {
-                    let data = String::from_utf8_lossy(&buffer[..n]).to_string();
-                    let _ = app.emit(&event_name, data);
-                }
-                Ok(_) => {
-                    // 0 bytes read shouldn't strictly happen with timeout, but check session
-                    let sessions = SERIAL_SESSIONS.lock().unwrap();
-                    if !sessions.contains_key(&session_id_clone) {
-                        break;
+            let result = cloned_port.read(&mut buffer);
+            // A busy port can return data on every read without ever timing out.
+            if !SERIAL_SESSIONS.lock().unwrap().contains_key(&session_id_clone) {
+                break;
+            }
+            match result {
+                Ok(n) => {
+                    let text = decoder.push(&buffer[..n]);
+                    if !text.is_empty() {
+                        let _ = app.emit(&event_name, text);
                     }
                 }
-                Err(ref e) if e.kind() == std::io::ErrorKind::TimedOut => {
-                    let sessions = SERIAL_SESSIONS.lock().unwrap();
-                    if !sessions.contains_key(&session_id_clone) {
-                        break;
-                    }
-                }
+                Err(e) if e.kind() == std::io::ErrorKind::TimedOut => continue,
                 Err(e) => {
-                    println!("Serial port read error: {:?}", e);
+                    let tail = decoder.finish();
+                    if !tail.is_empty() {
+                        let _ = app.emit(&event_name, tail);
+                    }
                     let reason = e.to_string();
                     SERIAL_SESSIONS.lock().unwrap().remove(&session_id_clone);
                     let _ = app.emit(&close_event_name, reason);

@@ -93,10 +93,10 @@ flowchart TD
     Session --> Status["SessionConnectionStatus"]
 ```
 
-- `tabs.ts` owns tabs, session metadata, Connector references, focused session, and connection status.
+- `tabs.ts` owns the active tab, session metadata, connector references and connection status.
 - `panes.ts` keeps a recursive pane tree per tab. Leaves reference `sessionId`; splits contain direction and ratio.
 - `PaneContainer` renders the tree recursively. `PaneView` chooses terminal, RDP, or VNC presentation from the session type.
-- `TabBar` registers lifecycle callbacks so session creation, removal, and focus changes update pane trees.
+- `panes.ts` derives the command target from the active tab and its focused pane. Dropping a tab onto another pane moves the entire source tree.
 - Active tabs and pane trees are not persisted. Reusable layouts are captured as workspace templates and stored in the session tree configuration.
 - A workspace template contains session definitions, recursive layout, ratios, focused session, and font overrides, but not plaintext credentials.
 
@@ -116,8 +116,8 @@ Terminal protocols extend this as `ITerminalConnector` with `onData`, `write`, a
 | --- | --- | --- | --- |
 | Local terminal | `LocalConnector` | `TerminalViewClass` | portable-pty |
 | SSH | `SshConnector` | `TerminalViewClass` | russh |
-| Telnet | `TelnetConnector` | `TerminalViewClass` | Tokio TCP |
-| Serial | `SerialConnector` | `TerminalViewClass` | serialport |
+| Telnet | `StreamConnector` | `TerminalViewClass` | Tokio TCP |
+| Serial | `StreamConnector` | `TerminalViewClass` | serialport |
 | RDP / FreeRDP | `RdpConnector` | `RemoteDesktopViewClass` | FreeRDP FFI plus canvas |
 | RDP / MsTscAx | `NativeRdpConnector` | `NativeRdpHostView` | Windows sidecar plus native child window |
 | VNC | `VncConnector` | `VncViewClass` | LibVNCClient FFI plus canvas |
@@ -177,7 +177,7 @@ Each connection has an independent `cycle` / `generation`. Late callbacks from a
 - Network-dependent protocols queue while the browser is offline and resume on `online`.
 - Thirty seconds of stable connection resets the retry counter.
 - A non-retryable failure or exhausted retry limit sets `terminal: true`; the presentation layer then shows user guidance.
-- An unexpected exit normally causes `tabs.ts` to replace the local Connector immediately. A local terminal configured for interactive startup keeps its output on exit and can be restarted manually.
+- `ConnectionSupervisor` immediately restarts an ordinary local shell that exits after at least five seconds of connection. If the shell exits sooner or before the creation request returns, it retries up to three times after delays of 0.5, 1, and 2 seconds. A manual restart resets the counter. Interactive startup sessions retain their output and wait for a manual restart.
 - Automatic and manual reconnects replace the Connector. The old Connector becomes stale before its backend resources and listeners are closed.
 
 `connectionErrors.ts` converts failures into stable codes, categories, stages, and retryability. `connectionErrorService.ts` maps them into a user-facing summary, guidance, and technical details.
@@ -201,6 +201,7 @@ Connectors optionally forward a policy through `applyQualityPolicy` to RDP/VNC b
 | --- | --- | --- |
 | Tauri `invoke` | Commands with an explicit result | Create/close, input, resize, SFTP, Git, updater |
 | Per-session Tauri event | Text or low-rate state | Terminal output, close reason, VNC cursor/clipboard, native RDP state |
+| Tauri `Channel` | Ordered notifications | Local terminal output and exit, SFTP progress and file conflict prompts |
 | Tauri `Channel<ArrayBuffer>` | High-rate binary streams | FreeRDP and VNC frames |
 | Sidecar control channel | Native-window control | MsTscAx mount, position, overlay, visibility, focus, close |
 
@@ -257,8 +258,10 @@ src-tauri/
     protocol/
       terminal.rs          # Local PTY
       ssh.rs               # SSH shell
+      ssh/tmux.rs          # tmux
       ssh_auth.rs          # SSH connection and authentication
-      sftp.rs              # SFTP upload, download, directory operations
+      sftp.rs              # SFTP browsing and session management
+      sftp/                # Transfers, cancellation and file conflicts
       telnet.rs            # Telnet
       serial.rs            # Serial
       rdp.rs               # RDP commands
@@ -297,7 +300,7 @@ src-tauri/
 | AI configuration and conversation | `ai.ts` | localStorage | No |
 | Git path and last sync time | `git-sync.ts` | localStorage | No |
 
-`localStorage` is the configuration source of truth. The name `gitAwareStorage` means a Store may participate in Git sync; it does not mean every Store update is written to Git automatically. A user-triggered sync bundles allowlisted keys into `lazy-term-config.json` at the repository root. Pulling from Git writes matching entries back to localStorage.
+`localStorage` is the primary store. `src/services/gitConfig.ts` bundles the allowed keys into `lazy-term-config.json` when the user syncs. Selecting a directory leaves the file untouched. A pull validates the bundle before updating local storage.
 
 Active tabs and pane layout are not restored automatically. Workspace templates are the explicit cross-restart layout mechanism.
 

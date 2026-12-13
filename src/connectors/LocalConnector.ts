@@ -1,6 +1,6 @@
 import type { ConnectionStateEvent, ITerminalConnector, LocalConfig } from "@/types/terminal";
 import { ConnectionStateEmitter } from "./ConnectionStateEmitter";
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { Channel } from "@tauri-apps/api/core";
 import { logger } from "@/lib/logger";
 import { notifyAiTerminalInput } from "@/services/aiTerminalBridge";
 import { invokeTauri, invokeTauriBackground, invokeTauriSerialized } from "@/services/tauri";
@@ -8,7 +8,10 @@ import { invokeTauri, invokeTauriBackground, invokeTauriSerialized } from "@/ser
 export class LocalConnector implements ITerminalConnector {
   public readonly protocol = 'local' as const;
   private config: LocalConfig;
-  private unlistenFn: UnlistenFn | null = null;
+  private closed = false;
+  private exited = false;
+  private pendingData = "";
+  private dataHandler: ((data: string) => void) | null = null;
   private sessionId: string | null = null;
   private startupCommandSessionId: string | null = null;
   private readonly stateEmitter = new ConnectionStateEmitter("FE/connector/local/state");
@@ -24,8 +27,20 @@ export class LocalConnector implements ITerminalConnector {
   async open(): Promise<void> {
     this.stateEmitter.emit({ phase: "connecting" });
     try {
-      // 1. 调用 Rust 创建 PTY 进程，并返回一个唯一的会话 ID
-      this.sessionId = await invokeTauri<string>("create_terminal", {
+      // Bind output before spawning. A short-lived command may exit before the IPC reply.
+      const onOutput = new Channel<string | null>((data) => {
+        if (this.closed || this.exited) return;
+        if (data === null) {
+          this.exited = true;
+          this.handleDisconnect(true);
+        } else if (this.dataHandler) {
+          this.dataHandler(data);
+        } else {
+          this.pendingData = (this.pendingData + data).slice(-1024 * 1024);
+        }
+      });
+      const sessionId = await invokeTauri<string>("create_terminal", {
+        onOutput,
         cwd: this.config.cwd,
         shell: this.config.shell,
         admin: this.config.admin,
@@ -34,7 +49,17 @@ export class LocalConnector implements ITerminalConnector {
         logStart: true,
         logSuccess: true,
       });
+      if (this.closed) {
+        await invokeTauri("close_terminal", { sessionId }, { scope: "FE/connector/local/close" });
+        return;
+      }
+      this.sessionId = sessionId;
+      if (this.exited) {
+        this.handleDisconnect(true);
+        return;
+      }
       this.stateEmitter.emit({ phase: "connected" });
+      if (this.dataHandler) this.sendStartupCommandOnce();
     } catch (error) {
       logger.error("FE/connector/local/open", "Failed to spawn terminal via Rust", error);
       this.stateEmitter.emit({ phase: "failed", reason: "本地终端启动失败", technicalDetails: String(error) });
@@ -46,57 +71,16 @@ export class LocalConnector implements ITerminalConnector {
     return this.stateEmitter.subscribe(handler);
   }
 
-  // 修改 onData 以监听来自 Rust 的事件
-  async onData(handler: (data: string) => void): Promise<void> {
-    // 等待 sessionId 可用
-    if (!this.sessionId) {
-      // 轮询等待 sessionId 被设置（open() 完成后）
-      await new Promise<void>((resolve) => {
-        const checkInterval = setInterval(() => {
-          if (this.sessionId) {
-            clearInterval(checkInterval);
-            resolve();
-          }
-        }, 10);
-        
-        // 5 秒超时
-        setTimeout(() => {
-          clearInterval(checkInterval);
-          resolve();
-        }, 5000);
-      });
-      
-      if (!this.sessionId) {
-        throw new Error("Session ID not available after timeout");
-      }
+  async onData(handler: (data: string) => void): Promise<() => void> {
+    this.dataHandler = handler;
+    if (this.pendingData) {
+      handler(this.pendingData);
+      this.pendingData = "";
     }
-
-    const sessionId = this.sessionId;
-    const dataEventName = `terminal-data-${sessionId}`;
-    const closeEventName = `terminal-close-${sessionId}`;
-
-    const dataUnlisten = await listen<string>(dataEventName, (event) => handler(event.payload));
-    try {
-      const closeUnlisten = await listen(closeEventName, () => {
-        if (this.sessionId === sessionId) this.handleDisconnect(true);
-      });
-      if (this.sessionId !== sessionId) {
-        dataUnlisten();
-        closeUnlisten();
-        return;
-      }
-
-      this.unlistenFn?.();
-      this.unlistenFn = () => {
-        dataUnlisten();
-        closeUnlisten();
-      };
-    } catch (error) {
-      dataUnlisten();
-      throw error;
-    }
-
     this.sendStartupCommandOnce();
+    return () => {
+      if (this.dataHandler === handler) this.dataHandler = null;
+    };
   }
 
   private sendStartupCommandOnce(): void {
@@ -150,15 +134,15 @@ export class LocalConnector implements ITerminalConnector {
   }
 
   close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.pendingData = "";
     this.stateEmitter.emit({ phase: "closing" });
     if (this.sessionId) {
       invokeTauriBackground("close_terminal", { sessionId: this.sessionId }, { scope: "FE/connector/local/close" });
       this.sessionId = null;
     }
-    if (this.unlistenFn) {
-      this.unlistenFn();
-      this.unlistenFn = null;
-    }
+    this.dataHandler = null;
   }
 
   private handleDisconnect(terminalExited = false): void {
@@ -166,6 +150,9 @@ export class LocalConnector implements ITerminalConnector {
       return;
     }
 
+    if (!terminalExited) {
+      invokeTauriBackground("close_terminal", { sessionId: this.sessionId }, { scope: "FE/connector/local/close" });
+    }
     this.sessionId = null;
     this.stateEmitter.emit({
       phase: "disconnected",
@@ -173,10 +160,6 @@ export class LocalConnector implements ITerminalConnector {
       disconnectCause: terminalExited && this.config.interactiveStartup ? "local-exited" : undefined,
     });
 
-    if (this.unlistenFn) {
-      this.unlistenFn();
-      this.unlistenFn = null;
-    }
-
+    this.dataHandler = null;
   }
 }

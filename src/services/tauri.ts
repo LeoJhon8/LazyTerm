@@ -63,5 +63,6 @@ export function invokeTauriBackground(
   args?: Record<string, unknown>,
   options: InvokeLogOptions = {}
 ): void {
-  void invokeTauri(command, args, options);
+  // invokeTauri already logs the failure. Background calls have no awaiting caller.
+  void invokeTauri(command, args, options).catch(() => undefined);
 }

@@ -4,6 +4,7 @@ import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { logger } from "@/lib/logger";
 import { useSettingsStore } from "@/store/settings";
 import { useTabsStore } from "@/store/tabs";
+import { getFocusedSession } from "@/store/panes";
 import type { IVncConnector, VncFramePayload } from "@/types/terminal";
 import {
   type BaseSessionViewProps,
@@ -88,11 +89,10 @@ export function VncViewClass(props: BaseSessionViewProps) {
     renderBlobFrame,
   } = useBaseGraphicSessionView(props);
 
-  const { sessions } = useTabsStore();
   const hasBackgroundImage = useSettingsStore(
     (state) => state.backgroundImageEnabled && !!state.backgroundImage,
   );
-  const activeSession = sessions.find((session) => session.id === sessionId);
+  const activeSession = useTabsStore((state) => state.sessions.find((session) => session.id === sessionId));
   const connector = activeSession?.connector?.protocol === "vnc" ? activeSession.connector as IVncConnector : null;
   const viewOnly = activeSession?.config?.vncConfig?.viewOnly ?? false;
 
@@ -123,7 +123,7 @@ export function VncViewClass(props: BaseSessionViewProps) {
   const lastResizeRequestRef = useRef<{ width: number; height: number } | null>(null);
 
   const focusVncView = useCallback(() => {
-    if (!isVisible || useTabsStore.getState().focusSessionId !== sessionId) {
+    if (!isVisible || getFocusedSession()?.id !== sessionId) {
       return;
     }
 
@@ -449,7 +449,7 @@ export function VncViewClass(props: BaseSessionViewProps) {
     });
 
     connector.onClipboard((text) => {
-      if (disposed || useTabsStore.getState().focusSessionId !== sessionId) {
+      if (disposed || getFocusedSession()?.id !== sessionId) {
         return;
       }
       writeText(text).catch((error) => {
@@ -853,7 +853,7 @@ export function VncViewClass(props: BaseSessionViewProps) {
         className="min-w-52 text-xs"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          containerRef.current?.focus({ preventScroll: true });
+          focusVncView();
         }}
       >
         <ContextMenuLabel className="py-1 text-xs text-muted-foreground">

@@ -5,7 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Checkbox } from "@/components/ui/checkbox";
-import { FormField } from "@/components/dialogs/connection-forms";
+import { FormField, NetworkPortInput } from "@/components/dialogs/connection-forms";
+import { isNetworkPort } from "@/lib/network-port";
 import type { VNCConfig } from "@/types/terminal";
 import { useI18n } from "@/i18n";
 
@@ -53,14 +54,16 @@ export function VncConnectDialog({ open, onOpenChange, onSave, initialConfig, is
     return () => window.cancelAnimationFrame(frame);
   }, [open, initialConfig]);
 
+  const parsedPort = Number(port);
+  const validPort = isNetworkPort(parsedPort);
   const handleSave = () => {
-    if (!host) {
+    if (!host || !validPort) {
       return;
     }
 
     onSave({
       host,
-      port: parseInt(port, 10) || 5900,
+      port: parsedPort,
       credentialId: initialConfig?.credentialId,
       password: password || undefined,
       nickname: nickname || undefined,
@@ -75,7 +78,7 @@ export function VncConnectDialog({ open, onOpenChange, onSave, initialConfig, is
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <ConnectionDialogContent title={isDirect ? t("发起临时 VNC 连接") : initialConfig ? t("编辑 VNC 配置") : t("新建 VNC 配置")} className="sm:max-w-125">
-        <ConnectionFormLayout onSubmit={handleSave} submitLabel={initialConfig ? "保存修改" : "立即创建"}>
+        <ConnectionFormLayout onSubmit={handleSave} submitLabel={initialConfig ? "保存修改" : "立即创建"} disabled={!validPort}>
           <FormField label={t("名称")} htmlFor="vnc-nickname">
             <Input id="vnc-nickname" value={nickname} onChange={(event) => setNickname(event.target.value)} />
           </FormField>
@@ -85,7 +88,7 @@ export function VncConnectDialog({ open, onOpenChange, onSave, initialConfig, is
           </FormField>
 
           <FormField label={t("端口")} htmlFor="vnc-port" required>
-            <Input id="vnc-port" type="number" value={port} onChange={(event) => setPort(event.target.value)} required />
+            <NetworkPortInput id="vnc-port" value={port} onChange={setPort} />
           </FormField>
 
           <FormField label={t("密码")} htmlFor="vnc-password">

@@ -3,7 +3,10 @@ import { useEffect, useLayoutEffect, useState, type CSSProperties } from "react"
 import { DEFAULT_APP_COLOR_PALETTE, useSettingsStore } from "@/store/settings";
 import { getColorLuminance } from "@/config/themes";
 import { useSlotConfigStore } from "@/store/slot-config";
+import { manageTerminalCache } from "@/components/terminal/terminal-runtime";
 import { useTabsStore } from "@/store/tabs";
+import { connectionQualityScheduler } from "@/services/connection/ConnectionQualityScheduler";
+import { useFocusedSession } from "@/store/panes";
 import { getConnectionErrorPresentation } from "@/services/connectionErrorService";
 import { useI18n } from "@/i18n";
 import { useUpdateNotification } from "@/hooks/useUpdateNotification";
@@ -19,7 +22,7 @@ import { ImmersiveHoverBar } from "@/components/layout/ImmersiveHoverBar";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { CredentialVaultUnlockDialog } from "@/components/dialogs/CredentialVaultUnlockDialog";
 import { SshPasswordPromptDialog } from "@/components/dialogs/SshPasswordPromptDialog";
-import { SftpUploadConflictDialog } from "@/components/dialogs/SftpUploadConflictDialog";
+import { SftpConflictDialog } from "@/components/dialogs/SftpConflictDialog";
 import { SessionEntryDialogs } from "@/components/layout/SessionEntryDialogs";
 import { useCredentialsStore } from "@/store/credentials";
 import { migrateProfileCredentials } from "@/services/credentialProfileMigration";
@@ -156,34 +159,34 @@ function App() {
   const [systemPrefersDark, setSystemPrefersDark] = useState(() =>
     window.matchMedia("(prefers-color-scheme: dark)").matches
   );
-  const {
-    topPanelHeight,
-    bottomPanelHeight,
-    leftPanelWidth,
-    rightPanelWidth,
-    topPanelCollapsed,
-    bottomPanelCollapsed,
-    appBackgroundColor,
-    appColorPalette,
-    backgroundImageEnabled,
-    backgroundImage,
-    backgroundImageUiMode,
-    backgroundBlur,
-    backgroundOpacity,
-    uiOpacity,
-    normalFontWeight,
-    boldFontWeight,
-    quickCommandDisplayMode,
-  } = useSettingsStore();
+  const topPanelHeight = useSettingsStore((state) => state.topPanelHeight);
+  const bottomPanelHeight = useSettingsStore((state) => state.bottomPanelHeight);
+  const leftPanelWidth = useSettingsStore((state) => state.leftPanelWidth);
+  const rightPanelWidth = useSettingsStore((state) => state.rightPanelWidth);
+  const topPanelCollapsed = useSettingsStore((state) => state.topPanelCollapsed);
+  const bottomPanelCollapsed = useSettingsStore((state) => state.bottomPanelCollapsed);
+  const appBackgroundColor = useSettingsStore((state) => state.appBackgroundColor);
+  const appColorPalette = useSettingsStore((state) => state.appColorPalette);
+  const backgroundImageEnabled = useSettingsStore((state) => state.backgroundImageEnabled);
+  const backgroundImage = useSettingsStore((state) => state.backgroundImage);
+  const backgroundImageUiMode = useSettingsStore((state) => state.backgroundImageUiMode);
+  const backgroundBlur = useSettingsStore((state) => state.backgroundBlur);
+  const backgroundOpacity = useSettingsStore((state) => state.backgroundOpacity);
+  const uiOpacity = useSettingsStore((state) => state.uiOpacity);
+  const normalFontWeight = useSettingsStore((state) => state.normalFontWeight);
+  const boldFontWeight = useSettingsStore((state) => state.boldFontWeight);
+  const quickCommandDisplayMode = useSettingsStore((state) => state.quickCommandDisplayMode);
   const resolvedAppColorPalette = appColorPalette ?? DEFAULT_APP_COLOR_PALETTE;
 
-  const { currentConfig: slotConfig } = useSlotConfigStore();
+  const slotConfig = useSlotConfigStore((state) => state.currentConfig);
   const activitySlotConfig = useActivitySlotConfig();
   const aiConfigured = useAiConfigStore(isAiConfigured);
-  const { getAllConnectors, connectionError, clearConnectionError, focusSessionId, sessions } = useTabsStore();
-  const focusSession = focusSessionId
-    ? sessions.find(s => s.id === focusSessionId)
-    : null;
+  const getAllConnectors = useTabsStore((state) => state.getAllConnectors);
+  const connectionError = useTabsStore((state) => state.connectionError);
+  const clearConnectionError = useTabsStore((state) => state.clearConnectionError);
+  const focusSession = useFocusedSession();
+  const focusId = focusSession?.id ?? null;
+  useLayoutEffect(() => connectionQualityScheduler.setFocusedSession(focusId), [focusId]);
   const hasBackgroundImage = backgroundImageEnabled && !!backgroundImage;
   const shouldDisableUiBlur = hasBackgroundImage && backgroundImageUiMode === "clear";
   const {
@@ -237,6 +240,7 @@ function App() {
     void initializeCredentialVault();
   }, [initializeCredentialVault]);
 
+  useLayoutEffect(manageTerminalCache, []);
   useEffect(() => managePinnedTabs(), []);
 
   useEffect(() => {
@@ -487,7 +491,7 @@ function App() {
         <CredentialVaultUnlockDialog />
         <SessionEntryDialogs />
         <SshPasswordPromptDialog />
-        {!IS_MOBILE && <SftpUploadConflictDialog />}
+        {!IS_MOBILE && <SftpConflictDialog />}
 
         {/* 全局 Toast 通知 */}
         <ToastContainer />

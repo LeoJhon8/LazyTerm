@@ -12,6 +12,8 @@ const MAX_RECONNECT_ATTEMPTS = 6;
 const MAX_CONCURRENT_RECONNECTS = 2;
 const STABLE_CONNECTION_RESET_MS = 30_000;
 const RECONNECT_DELAYS_MS = [500, 1_000, 2_000, 4_000, 8_000, 15_000] as const;
+const LOCAL_STABLE_MS = 5_000;
+const LOCAL_RESTART_DELAYS_MS = [500, 1_000, 2_000] as const;
 
 export interface RegisterConnectionOptions {
   sessionId: string;
@@ -20,6 +22,7 @@ export interface RegisterConnectionOptions {
   initialAttempt: number;
   reconnecting: boolean;
   preserveRetryCount?: boolean;
+  restartLocalOnDisconnect?: boolean;
   onState: (event: ConnectionStateEvent) => void;
   onReconnect: () => Promise<void>;
 }
@@ -30,6 +33,7 @@ interface ManagedConnection extends RegisterConnectionOptions {
   attemptCounted: boolean;
   failureReported: boolean;
   retryCount: number;
+  localConnectedAt?: number;
   retryTimer: number | null;
   stableTimer: number | null;
   retryQueued: boolean;
@@ -146,6 +150,11 @@ export class ConnectionSupervisor {
     }
 
     let event = normalizeConnectionStateEvent(sourceEvent);
+    if (entry.restartLocalOnDisconnect && event.phase === "disconnected" && !event.disconnectCause) {
+      if (this.scheduleLocalRestart(entry)) return;
+      // Leave the last process output visible and offer the same manual restart as interactive shells.
+      event = { ...event, disconnectCause: "local-exited", retryAttempt: entry.retryCount };
+    }
     if (event.phase === "disconnected" && event.disconnectCause) {
       this.clearRetryTimer(entry);
       this.clearStableTimer(entry);
@@ -209,7 +218,8 @@ export class ConnectionSupervisor {
       entry.reconnecting = false;
       this.clearRetryTimer(entry);
       entry.retryQueued = false;
-      this.scheduleStableReset(entry);
+      if (entry.restartLocalOnDisconnect) entry.localConnectedAt = performance.now();
+      else this.scheduleStableReset(entry);
     } else if (normalizedEvent.phase === "reconnecting") {
       this.clearStableTimer(entry);
     } else if (normalizedEvent.phase === "failed" || normalizedEvent.phase === "disconnected") {
@@ -231,6 +241,36 @@ export class ConnectionSupervisor {
     }
 
     entry.onState(normalizedEvent);
+  }
+
+  private scheduleLocalRestart(entry: ManagedConnection): boolean {
+    if (entry.retryTimer !== null) return true;
+    // An exit before the create_terminal reply also counts as a short-lived process.
+    const stable = entry.localConnectedAt !== undefined && performance.now() - entry.localConnectedAt >= LOCAL_STABLE_MS;
+    if (stable) entry.retryCount = 0;
+    const delay = stable ? 0 : LOCAL_RESTART_DELAYS_MS[entry.retryCount];
+    if (delay === undefined) return false;
+    if (!stable) entry.retryCount += 1;
+    entry.reconnecting = true;
+    entry.retryTimer = window.setTimeout(() => {
+      entry.retryTimer = null;
+      if (!this.isCurrent(entry.sessionId, entry.generation) || entry.connector.isConnected) return;
+      void entry.onReconnect().catch((error: unknown) => {
+        logger.error("FE/connection-supervisor/local", "Failed to restart local terminal", { error });
+      });
+    }, delay);
+    entry.onState({
+      phase: "reconnecting",
+      stage: "transport",
+      health: "degraded",
+      terminal: false,
+      generation: entry.generation,
+      attempt: entry.attempt,
+      retryPending: !stable,
+      retryAttempt: stable ? undefined : entry.retryCount,
+      retryAt: stable ? undefined : Date.now() + delay,
+    });
+    return true;
   }
 
   private scheduleReconnect(entry: ManagedConnection, failure: ConnectionFailure): boolean {

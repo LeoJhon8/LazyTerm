@@ -14,7 +14,7 @@ import { SftpSidebar } from "@/components/layout/SftpSidebar";
 import { getSftpPanelSide, SFTP_MODULE_ID } from "@/config/default-slot-config";
 import { computeWorkspaceLayout } from "@/components/layout/workspace-layout";
 import { useI18n } from "@/i18n";
-import { useTabsStore } from "@/store/tabs";
+import { useFocusedSession } from "@/store/panes";
 import { useViewMode } from "@/hooks/useViewMode";
 import { ResizeHandle } from "@/components/layout/ResizeHandle";
 import { cn } from "@/lib/utils";
@@ -23,25 +23,22 @@ import { useSftpPanelStore } from "@/store/sftp-panel";
 
 export function SlotManager() {
   const { t } = useI18n();
-  const {
-    leftPanelWidth,
-    rightPanelWidth,
-    topPanelHeight,
-    bottomPanelHeight,
-    topPanelCollapsed,
-    bottomPanelCollapsed,
-    uiOpacity,
-    backgroundImageEnabled,
-    backgroundImage,
-    quickCommandDisplayMode,
-  } = useSettingsStore();
+  const leftPanelWidth = useSettingsStore((state) => state.leftPanelWidth);
+  const rightPanelWidth = useSettingsStore((state) => state.rightPanelWidth);
+  const topPanelHeight = useSettingsStore((state) => state.topPanelHeight);
+  const bottomPanelHeight = useSettingsStore((state) => state.bottomPanelHeight);
+  const topPanelCollapsed = useSettingsStore((state) => state.topPanelCollapsed);
+  const bottomPanelCollapsed = useSettingsStore((state) => state.bottomPanelCollapsed);
+  const uiOpacity = useSettingsStore((state) => state.uiOpacity);
+  const backgroundImageEnabled = useSettingsStore((state) => state.backgroundImageEnabled);
+  const backgroundImage = useSettingsStore((state) => state.backgroundImage);
+  const quickCommandDisplayMode = useSettingsStore((state) => state.quickCommandDisplayMode);
   const currentConfig = useActivitySlotConfig();
   const setSlotCollapsed = useSlotConfigStore((state) => state.setSlotCollapsed);
   const setSftpVisibility = useSftpPanelStore((state) => state.setVisibility);
   const aiConfigured = useAiConfigStore(isAiConfigured);
-  const { focusSessionId, sessions } = useTabsStore();
   const { isFocus, isImmersive } = useViewMode();
-  const focusSession = sessions.find((session) => session.id === focusSessionId);
+  const focusSession = useFocusedSession();
   const {
     isRdpActive,
     shouldHideQuickCmdBar,

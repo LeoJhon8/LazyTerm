@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { ConnectionDialogContent, ConnectionFormLayout } from "./connection-dialog-layout";
 import { Input } from "@/components/ui/input";
-import { FormField } from "@/components/dialogs/connection-forms";
+import { FormField, NetworkPortInput } from "@/components/dialogs/connection-forms";
+import { isNetworkPort } from "@/lib/network-port";
 import type { RDPConfig } from "@/types/terminal";
 import { useI18n } from "@/i18n";
 import { resolveRdpBackend } from "@/lib/rdp-backend";
@@ -54,14 +55,16 @@ export function RdpConnectDialog({ open, onOpenChange, onSave, initialConfig, is
     return () => window.cancelAnimationFrame(frame);
   }, [open, initialConfig]);
 
+  const parsedPort = Number(port);
+  const validPort = isNetworkPort(parsedPort);
   const handleSave = () => {
-    if (!host || !username) {
+    if (!host || !username || !validPort) {
       return;
     }
 
     onSave({
       host,
-      port: parseInt(port, 10) || 3389,
+      port: parsedPort,
       username,
       credentialId: initialConfig?.credentialId,
       password: password || undefined,
@@ -75,7 +78,7 @@ export function RdpConnectDialog({ open, onOpenChange, onSave, initialConfig, is
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <ConnectionDialogContent title={isDirect ? t("发起临时 Windows 连接") : initialConfig ? t("编辑 Windows 配置") : t("新建 Windows 配置")} className="sm:max-w-125">
-        <ConnectionFormLayout onSubmit={handleSave} submitLabel={initialConfig ? "保存修改" : "立即创建"}>
+        <ConnectionFormLayout onSubmit={handleSave} submitLabel={initialConfig ? "保存修改" : "立即创建"} disabled={!validPort}>
           <FormField label={t("名称")} htmlFor="rdp-nickname">
             <Input id="rdp-nickname" value={nickname} onChange={(event) => setNickname(event.target.value)} />
           </FormField>
@@ -83,7 +86,7 @@ export function RdpConnectDialog({ open, onOpenChange, onSave, initialConfig, is
             <Input id="rdp-host" value={host} onChange={(event) => setHost(event.target.value)} required />
           </FormField>
           <FormField label={t("端口")} htmlFor="rdp-port" required>
-            <Input id="rdp-port" type="number" value={port} onChange={(event) => setPort(event.target.value)} required />
+            <NetworkPortInput id="rdp-port" value={port} onChange={setPort} />
           </FormField>
           <FormField label={t("用户名")} htmlFor="rdp-username" required>
             <Input id="rdp-username" value={username} onChange={(event) => setUsername(event.target.value)} required />

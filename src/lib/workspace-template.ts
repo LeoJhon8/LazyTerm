@@ -317,7 +317,6 @@ export function launchWorkspaceTemplate(
     for (const session of sessions) {
       const sessionId = tabsStore.addSession(
         toSessionData(session),
-        { notifyLifecycle: false },
       );
       createdSessionIds.push(sessionId);
       sessionIdByKey.set(session.key, sessionId);
@@ -377,7 +376,7 @@ export function launchWorkspaceTemplate(
     return { tabId, missingCredentialSessionTitles };
   } catch (error) {
     createdSessionIds.forEach((sessionId) => (
-      tabsStore.removeSession(sessionId, { notifyLifecycle: false })
+      tabsStore.removeSession(sessionId)
     ));
     panesStore.cleanupWorkspace(tabId);
     tabsStore.removeTab(tabId);

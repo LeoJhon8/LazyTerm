@@ -4,7 +4,7 @@ import { MoodButton } from "@/components/layout/MoodButton";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Maximize2, Minus, Settings, Square, X } from "lucide-react";
 import { useTabsStore, type TerminalSession } from "@/store/tabs";
-import { usePanesStore } from "@/store/panes";
+import { useFocusedSession, usePanesStore } from "@/store/panes";
 import { useSettingsStore } from "@/store/settings";
 import { useSettingsDialogStore } from "@/store/settings-dialog";
 import { useI18n } from "@/i18n";
@@ -61,8 +61,12 @@ function ImmersiveTab({ title, active, sessions, onClick }: {
  */
 export function ImmersiveHoverBar() {
   const { t } = useI18n();
-  const { immersiveHoverBarDelay, immersiveShowTabStrip } = useSettingsStore();
-  const { focusSessionId, sessions, tabs, activeTabId, setActiveTabId } = useTabsStore();
+  const immersiveHoverBarDelay = useSettingsStore((state) => state.immersiveHoverBarDelay);
+  const immersiveShowTabStrip = useSettingsStore((state) => state.immersiveShowTabStrip);
+  const sessions = useTabsStore((state) => state.sessions);
+  const tabs = useTabsStore((state) => state.tabs);
+  const activeTabId = useTabsStore((state) => state.activeTabId);
+  const setActiveTabId = useTabsStore((state) => state.setActiveTabId);
   const workspaces = usePanesStore((state) => state.workspaces);
   const openSettings = useSettingsDialogStore((s) => s.openSettings);
   const { setViewMode } = useViewMode();
@@ -75,10 +79,7 @@ export function ImmersiveHoverBar() {
   const isPointerInsideBarRef = useRef(false);
   const barRef = useRef<HTMLDivElement>(null);
 
-  const focusSession = useMemo(
-    () => sessions.find((s) => s.id === focusSessionId),
-    [focusSessionId, sessions],
-  );
+  const focusSession = useFocusedSession();
 
   const cancelHide = useCallback(() => {
     if (hideTimerRef.current) {

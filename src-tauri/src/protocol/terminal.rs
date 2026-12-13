@@ -1,11 +1,12 @@
 //! 本地终端命令模块（从 commands/terminal.rs 迁移）
 
+use super::output_decoder::OutputDecoder;
 use crate::{utils::create_hidden_command, AppState, LocalTerminalSession, ShellInfo};
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use serde::Serialize;
 use std::io::{Read as _, Write};
 use std::path::{Component, Path, PathBuf, Prefix};
-use tauri::{AppHandle, Emitter, Runtime, State};
+use tauri::{ipc::Channel, State};
 use uuid::Uuid;
 
 const GIT_BASH_INTEGRATION_SCRIPT: &str = r#"# Lazy Terminal Git Bash shell integration.
@@ -245,8 +246,8 @@ pub async fn get_local_terminal_directory(shell: String) -> Result<LocalTerminal
 
 /// 创建本地终端会话
 #[tauri::command]
-pub async fn create_terminal<R: Runtime>(
-    app: AppHandle<R>,
+pub async fn create_terminal(
+    on_output: Channel<Option<String>>,
     state: State<'_, AppState>,
     cwd: Option<String>,
     shell: Option<String>,
@@ -377,14 +378,19 @@ pub async fn create_terminal<R: Runtime>(
     let local_sessions = state.local_sessions.clone();
     std::thread::spawn(move || {
         let mut buffer = [0u8; 8192];
-        let event_name = format!("terminal-data-{}", session_id_clone);
-        let close_event_name = format!("terminal-close-{}", session_id_clone);
+        let mut decoder = OutputDecoder::default();
         while let Ok(n) = reader.read(&mut buffer) {
             if n == 0 {
                 break;
             }
-            let data = String::from_utf8_lossy(&buffer[..n]).to_string();
-            let _ = app.emit(&event_name, data);
+            let text = decoder.push(&buffer[..n]);
+            if !text.is_empty() {
+                let _ = on_output.send(Some(text));
+            }
+        }
+        let tail = decoder.finish();
+        if !tail.is_empty() {
+            let _ = on_output.send(Some(tail));
         }
 
         let should_emit_close = local_sessions
@@ -393,7 +399,7 @@ pub async fn create_terminal<R: Runtime>(
             .remove(&session_id_clone)
             .is_some();
         if should_emit_close {
-            let _ = app.emit(&close_event_name, ());
+            let _ = on_output.send(None);
         }
     });
 

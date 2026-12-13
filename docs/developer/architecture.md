@@ -93,10 +93,10 @@ flowchart TD
     Session --> Status["SessionConnectionStatus"]
 ```
 
-- `tabs.ts` 管理标签页、会话元数据、Connector 引用、焦点会话和连接状态。
+- `tabs.ts` 管理当前活动标签、会话元数据、连接器和连接状态。
 - `panes.ts` 为每个标签页维护一棵递归分屏树。叶子引用 `sessionId`，分裂节点保存方向和比例。
 - `PaneContainer` 递归渲染分屏树，`PaneView` 根据会话类型选择终端、RDP 或 VNC 视图。
-- `TabBar` 注册会话生命周期回调，使创建、关闭和焦点切换能够同步更新面板树。
+- `panes.ts` 从活动标签和焦点分屏确定命令目标。把标签拖入另一分屏时，整个源工作区的分屏树一同移动。
 - 活跃标签页和分屏树不持久化。需要复用的布局通过“工作区模板”捕获，并作为会话树中的配置保存。
 - 工作区模板保存会话定义、递归布局、分屏比例、焦点会话和面板字体覆盖，不保存明文凭据。
 
@@ -116,8 +116,8 @@ open() / close() / onConnectionState() / applyQualityPolicy?()
 | --- | --- | --- | --- |
 | 本地终端 | `LocalConnector` | `TerminalViewClass` | portable-pty |
 | SSH | `SshConnector` | `TerminalViewClass` | russh |
-| Telnet | `TelnetConnector` | `TerminalViewClass` | Tokio TCP |
-| 串口 | `SerialConnector` | `TerminalViewClass` | serialport |
+| Telnet | `StreamConnector` | `TerminalViewClass` | Tokio TCP |
+| 串口 | `StreamConnector` | `TerminalViewClass` | serialport |
 | RDP / FreeRDP | `RdpConnector` | `RemoteDesktopViewClass` | FreeRDP FFI + Canvas |
 | RDP / MsTscAx | `NativeRdpConnector` | `NativeRdpHostView` | Windows sidecar + 原生子窗口 |
 | VNC | `VncConnector` | `VncViewClass` | LibVNCClient FFI + Canvas |
@@ -177,7 +177,7 @@ SFTP、应用更新、Git 同步和 AI 对话不是持续渲染的 `SessionConne
 - 需要网络的协议在浏览器离线时排队，收到 `online` 事件后继续。
 - 连续稳定 30 秒后清零重试计数。
 - 不可重试错误或耗尽次数后设置 `terminal: true`，再由错误展示层给出用户提示。
-- 普通本地终端异常退出后由 `tabs.ts` 立即替换 Connector。启用了交互式启动命令的本地终端退出后保留输出，用户可以手动重新启动。
+- 普通本地终端连接满 5 秒后退出，`ConnectionSupervisor` 会立即重启它。连接不足 5 秒或创建请求返回前就退出时，最多重试 3 次，依次等待 0.5、1、2 秒。手动重启会重置计数。启用交互式启动命令的终端退出后保留输出，等待用户手动重启。
 - 自动或手动重连会替换 Connector。旧 Connector 先失效，再关闭其后端资源和监听器。
 
 错误由 `connectionErrors.ts` 归一为稳定的错误码、分类、阶段和 `retryable` 标记；`connectionErrorService.ts` 再把它转换为用户可见的摘要、建议和技术细节。
@@ -201,6 +201,7 @@ Connector 通过可选的 `applyQualityPolicy` 把策略转发给 RDP/VNC 后端
 | --- | --- | --- |
 | Tauri `invoke` | 有明确结果的命令 | 创建/关闭会话、输入、调整尺寸、SFTP、Git、更新 |
 | 会话级 Tauri event | 文本或低频状态 | 终端输出、关闭原因、VNC 光标/剪贴板、原生 RDP 状态 |
+| Tauri `Channel` | 有序通知 | 本地终端输出和退出、SFTP 进度与同名文件确认 |
 | Tauri `Channel<ArrayBuffer>` | 高频二进制流 | FreeRDP 和 VNC 帧数据 |
 | sidecar 控制通道 | 原生窗口控制 | MsTscAx 挂载、位置、遮罩、显示、聚焦和关闭 |
 
@@ -257,8 +258,10 @@ src-tauri/
     protocol/
       terminal.rs          # 本地 PTY
       ssh.rs               # SSH shell
+      ssh/tmux.rs          # tmux
       ssh_auth.rs          # SSH 连接与认证
-      sftp.rs              # SFTP 上传、下载、目录操作
+      sftp.rs              # SFTP 浏览与会话管理
+      sftp/                # 传输、取消与同名文件确认
       telnet.rs            # Telnet
       serial.rs            # 串口
       rdp.rs               # RDP commands
@@ -297,7 +300,7 @@ src-tauri/
 | AI 配置与对话 | `ai.ts` | localStorage | 否 |
 | Git 仓库路径与同步时间 | `git-sync.ts` | localStorage | 否 |
 
-`localStorage` 是配置的主数据源。`gitAwareStorage` 这个名称表示这些 Store 可以参与 Git 同步，并不表示每次 Store 更新都会自动写 Git。用户触发同步时，指定 key 才会被打包到仓库根目录的 `lazy-term-config.json`；从 Git 拉取后再覆盖对应的 localStorage 数据。
+配置保存在 `localStorage`。选择目录时不写文件。执行同步时，`src/services/gitConfig.ts` 将白名单内的配置打包为 `lazy-term-config.json`。拉取后先校验配置包，再写入本地存储。
 
 活动标签页和分屏布局不会在应用重启后自动恢复。工作区模板是当前设计中跨启动保存布局的显式机制。
 

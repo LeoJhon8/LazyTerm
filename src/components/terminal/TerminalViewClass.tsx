@@ -6,7 +6,7 @@ import { useTabsStore } from "@/store/tabs";
 import { DEFAULT_APP_COLOR_PALETTE, useSettingsStore } from "@/store/settings";
 import { useSlotConfigStore } from "@/store/slot-config";
 import { useHistoryStore } from "@/store/history";
-import { usePanesStore } from "@/store/panes";
+import { getFocusedSession, useFocusedPaneSession, usePanesStore } from "@/store/panes";
 import type { ITerminalConnector, SessionConnector } from "@/types/terminal";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -68,15 +68,10 @@ import {
 } from "./TerminalSearchBar";
 import { toast } from "@/components/ui/toast";
 import {
-  windowResizeCoordinator,
-  type WindowResizeSnapshot,
-} from "@/services/windowResizeCoordinator";
+  globalContainerCache, globalTerminalCache, observeTerminalContainer, OrderedTerminalOutput,
+  refreshTerminalViewport, syncTerminalDimensions, type TerminalInstance,
+} from "./terminal-runtime";
 
-// 全局 Terminal 实例缓存，确保切换 tab 时输出历史不丢失
-const globalTerminalCache = new Map<string, TerminalInstance>();
-const globalContainerCache = new Map<string, HTMLDivElement>();
-const MAX_TERMINAL_OUTPUT_BATCH = 256 * 1024;
-const TERMINAL_REMOTE_RESIZE_INTERVAL_MS = 96;
 const DEFAULT_TERMINAL_SEARCH_OPTIONS: TerminalSearchOptions = {
   caseSensitive: false,
   wholeWord: false,
@@ -136,189 +131,6 @@ function getTerminalSearchOpenEventName(sessionId: string) {
 
 function getTerminalSearchResultsEventName(sessionId: string) {
   return `lazy-term-search-results-${sessionId}`;
-}
-
-class OrderedTerminalOutput {
-  private pending: string[] = [];
-  private writing = false;
-  private disposed = false;
-  private readonly terminal: Terminal;
-
-  constructor(terminal: Terminal) {
-    this.terminal = terminal;
-  }
-
-  write(data: string) {
-    if (this.disposed || !data) return;
-    this.pending.push(data);
-    this.drain();
-  }
-
-  dispose() {
-    this.disposed = true;
-    this.pending = [];
-  }
-
-  private takeBatch() {
-    let batch = "";
-    while (this.pending.length > 0 && batch.length < MAX_TERMINAL_OUTPUT_BATCH) {
-      const next = this.pending[0];
-      const remaining = MAX_TERMINAL_OUTPUT_BATCH - batch.length;
-      if (next.length <= remaining) {
-        batch += next;
-        this.pending.shift();
-      } else {
-        batch += next.slice(0, remaining);
-        this.pending[0] = next.slice(remaining);
-      }
-    }
-    return batch;
-  }
-
-  private drain() {
-    if (this.disposed || this.writing || this.pending.length === 0) return;
-
-    const batch = this.takeBatch();
-    this.writing = true;
-    this.terminal.write(batch, () => {
-      this.writing = false;
-      this.drain();
-    });
-  }
-}
-
-/**
- * Terminal 视图组件
- */
-
-interface TerminalInstance {
-  terminal: Terminal;
-  output: OrderedTerminalOutput;
-  fitAddon: FitAddon;
-  searchAddon: SearchAddon;
-  searchResultsDisposable: { dispose(): void };
-  searchActive: boolean;
-  resizeUnsubscribe: () => void;
-  timeline: CommandTimelineController;
-  longCommandTracker: LongCommandTracker;
-  connector?: ITerminalConnector;
-  writeInput: (connector: ITerminalConnector, data: string) => void;
-  inputDisposable?: { dispose(): void };
-  parserDisposables?: Array<{ dispose(): void }>;
-  dataUnsubscribe?: () => void;
-  dispose: () => void;
-  webglAddon?: WebglAddon | null;
-  acAddon?: AutocompleteTerminalAddon | null;
-  visible: boolean;
-  termState: {
-    isTransitioning: boolean;
-    timeoutId?: number;
-    lastSentConnector?: ITerminalConnector;
-    lastSentCols?: number;
-    lastSentRows?: number;
-    lastRemoteResizeAt?: number;
-  };
-}
-
-function refreshTerminalViewport(terminal: Terminal) {
-  if (terminal.rows > 0) {
-    terminal.refresh(0, terminal.rows - 1);
-  }
-}
-
-function syncTerminalDimensions(
-  instance: TerminalInstance,
-  options: {
-    notifyRemote?: boolean;
-    refreshViewport?: boolean;
-    throttleRemote?: boolean;
-  } = {},
-) {
-  if (!instance.visible) return;
-
-  const {
-    notifyRemote = true,
-    refreshViewport = true,
-    throttleRemote = false,
-  } = options;
-  const { terminal, fitAddon, connector, termState } = instance;
-  const dims = fitAddon.proposeDimensions();
-  if (!dims || dims.cols <= 0 || dims.rows <= 0) return;
-
-  if (dims.cols !== terminal.cols || dims.rows !== terminal.rows) {
-    fitAddon.fit();
-  }
-
-  if (refreshViewport) {
-    refreshTerminalViewport(terminal);
-  }
-
-  if (!notifyRemote || !connector?.isConnected) return;
-
-  const now = performance.now();
-  if (
-    throttleRemote
-    && termState.lastRemoteResizeAt !== undefined
-    && now - termState.lastRemoteResizeAt < TERMINAL_REMOTE_RESIZE_INTERVAL_MS
-  ) {
-    return;
-  }
-
-  if (!instance.visible || instance.connector !== connector || !connector.isConnected) {
-    return;
-  }
-
-  const cols = terminal.cols;
-  const rows = terminal.rows;
-  if (
-    termState.lastSentConnector === connector
-    && termState.lastSentCols === cols
-    && termState.lastSentRows === rows
-  ) {
-    return;
-  }
-
-  termState.lastSentConnector = connector;
-  termState.lastSentCols = cols;
-  termState.lastSentRows = rows;
-  termState.lastRemoteResizeAt = now;
-  connector.resize?.(cols, rows);
-}
-
-function applyTerminalResizeSnapshot(
-  instance: TerminalInstance,
-  snapshot: WindowResizeSnapshot,
-) {
-  if (!instance.visible) return;
-
-  if (snapshot.sources.every((source) => source === "move")) {
-    return;
-  }
-
-  // Android's IME changes the native and visual viewports in separate steps.
-  // Keep the current terminal grid until layout settles to avoid repeated
-  // reflow, canvas refreshes and remote PTY resizes while the keyboard opens.
-  if (IS_MOBILE && snapshot.phase !== "idle") return;
-
-  const isAlternateScreen = instance.terminal.buffer.active.type === "alternate";
-  if (snapshot.phase !== "idle" && isAlternateScreen) {
-    refreshTerminalViewport(instance.terminal);
-    return;
-  }
-
-  syncTerminalDimensions(instance, {
-    notifyRemote: snapshot.phase !== "settling",
-    throttleRemote: snapshot.phase === "resizing",
-  });
-}
-
-function observeTerminalContainer(
-  instance: TerminalInstance,
-  container: HTMLDivElement,
-): () => void {
-  return windowResizeCoordinator.observe(container, (snapshot) => {
-    applyTerminalResizeSnapshot(instance, snapshot);
-  });
 }
 
 function shouldBlockIndexedColorChange(data: string): boolean {
@@ -389,57 +201,20 @@ function resolveAppIsDarkForTerminal(
   return appBackgroundColor === "dark" || (appBackgroundColor === "system" && systemPrefersDark);
 }
 
-function getEffectiveFontSizeForSession(
-  sessionId: string,
-  globalFontSize: number,
-  paneFontSizeOverrides: Record<string, number>
-): number {
-  const paneId = usePanesStore.getState().getPaneIdBySession(sessionId);
-  if (!paneId) return globalFontSize;
-
-  return paneFontSizeOverrides[paneId] ?? globalFontSize;
-}
-
-function extractCommand(lineText: string) {
-  const text = lineText.trim();
-  if (!text) return "";
-
-  if (text.startsWith("PS ")) {
-    const idx = text.indexOf("> ");
-    if (idx !== -1) return text.substring(idx + 2).trim();
-  }
-
-  if (/^[A-Za-z]:[\\/]/.test(text)) {
-    const idx = text.indexOf("> ");
-    if (idx !== -1) return text.substring(idx + 2).trim();
-  }
-
-  const unixMatch = text.match(/^[^@\s]+@[^:\s\\]+[:\s][^#$%]*?[#$%]\s+/);
-  if (unixMatch) {
-    return text.substring(unixMatch[0].length).trim();
-  }
-
-  const minimalMatch = text.match(/^([a-zA-Z0_9_\-/.~]+\s?)?[#$%❯➜]\s+/);
-  if (minimalMatch) {
-    return text.substring(minimalMatch[0].length).trim();
-  }
-
-  const arrowMatch = text.match(/^[>]{1,3}\s+/);
-  if (arrowMatch) {
-    return text.substring(arrowMatch[0].length).trim();
-  }
-
-  if (text && (text.endsWith(">") || text.endsWith("$") || text.endsWith("%") || text.endsWith("#"))) {
-    return "";
-  }
-
-  return text;
-}
-
-void extractCommand;
-
 function isTerminalConnector(connector: SessionConnector | undefined): connector is ITerminalConnector {
   return connector !== undefined && connector.protocol !== "rdp" && connector.protocol !== "vnc";
+}
+
+// Pane selection can come from a search field. Check focus again in the animation frame.
+function canFocusTerminal(sessionId: string) {
+  if (getFocusedSession()?.id !== sessionId) return false;
+  const active = document.activeElement;
+  if (!active || active.matches(".xterm-helper-textarea")) return true;
+  if (active.closest('[data-workspace-visible="false"]')) return true;
+  const owner = active.closest<HTMLElement>("[data-view-type][data-session-id]");
+  if (owner && owner.dataset.sessionId !== sessionId) return true;
+  if (active instanceof HTMLElement && active.isContentEditable) return false;
+  return !active.closest('input, textarea, select, [role="textbox"], [role="search"], [role="dialog"], [role="alertdialog"]');
 }
 
 export function TerminalViewClass(props: BaseSessionViewProps) {
@@ -452,11 +227,10 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
   );
 
   // Terminal 特有状态
-  const { sessions } = useTabsStore();
-  const isFocusedSession = useTabsStore((state) => state.focusSessionId === sessionId);
+  const isFocusedSession = useFocusedPaneSession() === sessionId;
   const isTakenOver = useAiTakeoverStore((state) => state.sessionId === sessionId && isTakeoverRunning(state.status));
   const reconnectSession = useTabsStore((s) => s.reconnectSession);
-  const { addCommand: addHistoryCommand } = useHistoryStore();
+  const addHistoryCommand = useHistoryStore((state) => state.addCommand);
   const fontSize = useSettingsStore((state) => state.fontSize);
   const fontFamily = useSettingsStore((state) => state.fontFamily);
   const terminalNormalFontWeight = useSettingsStore((state) => state.terminalNormalFontWeight);
@@ -486,9 +260,9 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
     resultCount: 0,
   });
   const [terminalSearchInvalidRegex, setTerminalSearchInvalidRegex] = useState(false);
-  const paneFontSizeOverrides = usePanesStore((state) => state.paneFontSizeOverrides);
+  const paneFontSizeOverride = usePanesStore((state) => state.paneFontSizeOverrides[paneId]);
   const setPaneFontSizeOverride = usePanesStore((state) => state.setPaneFontSizeOverride);
-  const effectiveFontSize = paneFontSizeOverrides[paneId] ?? fontSize;
+  const effectiveFontSize = paneFontSizeOverride ?? fontSize;
   const appIsDark = resolveAppIsDarkForTerminal(appBackgroundColor, appColorPalette, systemPrefersDark);
 
   // 使用全局缓存替代组件级别的 ref，确保切换 tab 时输出历史不丢失
@@ -512,8 +286,9 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
     locale,
   });
 
-  const activeSession = sessions.find((s) => s.id === sessionId);
+  const activeSession = useTabsStore((state) => state.sessions.find((session) => session.id === sessionId));
   const activeConnector = isTerminalConnector(activeSession?.connector) ? activeSession.connector : undefined;
+  const isInteractiveStartup = activeSession?.type === "local" && activeSession.config?.interactiveStartup;
   const hasBackgroundImage = backgroundImageEnabled && !!backgroundImage;
 
   addHistoryCommandRef.current = addHistoryCommand;
@@ -598,7 +373,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
               syncTerminalDimensions(instance);
             }
 
-            if (requireFocus) {
+            if (requireFocus && canFocusTerminal(targetSessionId)) {
               instance.terminal.focus();
               const helperTextarea = container.querySelector<HTMLTextAreaElement>(
                 ".xterm-helper-textarea"
@@ -627,8 +402,6 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
     if (!sessionId || !activeConnector) return;
 
     const connector = activeConnector;
-    const isInteractiveStartup = connector.protocol === "local"
-      && useTabsStore.getState().sessions.find((session) => session.id === sessionId)?.config?.interactiveStartup;
     const containerEl = containerMap.current.get(sessionId);
     if (!containerEl) return;
 
@@ -660,56 +433,45 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
       });
     };
 
-    const unsubPromise = setupEarlyListener();
+    const unsubPromise = setupEarlyListener().catch((error) => {
+      if (isMounted) logger.error("FE/terminal-view/listen", "Terminal listener failed", { error });
+    });
+
+    const dataUnsubscribe = () => {
+      if (!isCurrentConnector) return;
+      isCurrentConnector = false;
+      void unsubPromise.then((unsub) => unsub?.()).catch((error) => {
+        logger.warn("FE/terminal-view/listen", "Terminal listener cleanup failed", { error });
+      });
+    };
 
     const canInitializeTerminal = () => connector.isConnected || (
-      isInteractiveStartup && useTabsStore.getState().sessions.some((session) => (
+      connector.protocol === "local" && useTabsStore.getState().sessions.some((session) => (
         session.id === sessionId && session.connector === connector
         && session.connectionStatus.disconnectCause === "local-exited"
       ))
     );
     const initTerminal = async () => {
       while (!canInitializeTerminal() && isMounted) {
+        const session = useTabsStore.getState().sessions.find((item) => item.id === sessionId);
+        if (!session || session.connector !== connector || session.connectionStatus.terminal) return;
         await new Promise((r) => setTimeout(r, 100));
       }
 
       if (!isMounted || !canInitializeTerminal()) return;
 
-      if (existingInstance?.connector === connector) {
-        currentTermInstance = existingInstance;
-        existingInstance.visible = isVisible;
-        existingInstance.dataUnsubscribe?.();
-        existingInstance.dataUnsubscribe = () => {
-          isCurrentConnector = false;
-          unsubPromise.then((unsub: unknown) => {
-            if (typeof unsub === "function") unsub();
-          });
-        };
-
-        if (tempBuffer) {
-          existingInstance.output.write(tempBuffer);
-          tempBuffer = "";
-        }
-
-        if (isVisible) {
-          activateTerminal(sessionId);
-        }
-        return;
-      }
-
       // Connector 切换 (降级/重连) 处理
       if (existingInstance) {
-        if (existingInstance.connector === connector) return;
 
         logger.debug("FE/terminal-view/connector", `Connector changed: ${sessionId}`);
 
         existingInstance.dataUnsubscribe?.();
         existingInstance.inputDisposable?.dispose();
-        existingInstance.connector?.close();
         // 复用终端保留历史，但旧连接的鼠标上报模式不能带入新 PTY。
         // 通过输出队列确保重置位于旧输出之后、新连接（含 tmux）的初始化之前。
         // CAN 先取消断线时可能未接收完整的转义序列；仅重置鼠标模式，不清屏。
         existingInstance.output.write("\x18\x1b[?9;1000;1002;1003;1006;1016l");
+        const restartingLocal = existingInstance.connector?.protocol === "local" && connector.protocol === "local";
         existingInstance.connector = connector;
         existingInstance.visible = isVisible;
         existingInstance.termState.lastSentConnector = undefined;
@@ -732,7 +494,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
           }, 2000);
 
           existingInstance.output.write(
-            connector.protocol === "serial"
+            restartingLocal ? "\r\n" : connector.protocol === "serial"
               ? [
                   "\r\n",
                   `\x1b[33m${t("串口正在重新连接...")}\x1b[0m`,
@@ -748,12 +510,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
         }
 
         currentTermInstance = existingInstance;
-        existingInstance.dataUnsubscribe = () => {
-          isCurrentConnector = false;
-          unsubPromise.then((unsub: unknown) => {
-            if (typeof unsub === "function") unsub();
-          });
-        };
+        existingInstance.dataUnsubscribe = dataUnsubscribe;
         existingInstance.inputDisposable = existingInstance.terminal.onData((data) => {
           existingInstance.writeInput(connector, data);
         });
@@ -1232,12 +989,6 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
         writeInput(connector, data);
       });
 
-      const dataUnsubscribe = () => {
-        isCurrentConnector = false;
-        unsubPromise.then((unsub: unknown) => {
-          if (typeof unsub === "function") unsub();
-        });
-      };
       const unsubscribeCommandSubmitted = onTerminalCommandSubmitted(
         sessionId,
         ({ command }) => longCommandTracker.record(command),
@@ -1342,14 +1093,13 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
           window.clearTimeout(selectionCopyTimeoutId);
           terminalElement.removeEventListener("mousedown", handleSelectionMouseDown, { capture: true });
           document.removeEventListener("mouseup", handleSelectionMouseUp, { capture: true });
-          dataUnsubscribe();
+          instance.dataUnsubscribe?.();
           unsubscribeCommandSubmitted();
-          connector?.close();
           terminalElement.removeEventListener("wheel", handleWheel, { capture: true });
           terminalElement.removeEventListener("mousedown", handleSshMouseDown, { capture: true });
           document.removeEventListener("mousemove", handleSshMouseMove, { capture: true });
           document.removeEventListener("mouseup", handleSshMouseUp, { capture: true });
-          inputDisposable.dispose();
+          instance.inputDisposable?.dispose();
           parserDisposables.forEach((disposable) => disposable.dispose());
           keyDisposable.dispose();
           selectionDisposable.dispose();
@@ -1358,7 +1108,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
           if (synchronizedOutputRefreshFrameId !== null) {
             window.cancelAnimationFrame(synchronizedOutputRefreshFrameId);
           }
-          if (webglAddon) webglAddon.dispose();
+          instance.webglAddon?.dispose();
           if (instance.acAddon) instance.acAddon.dispose();
           searchResultsDisposable.dispose();
           searchAddon.dispose();
@@ -1402,14 +1152,9 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
 
     return () => {
       isMounted = false;
-      if (!currentTermInstance) {
-        isCurrentConnector = false;
-        unsubPromise.then((unsub: unknown) => {
-          if (typeof unsub === "function") unsub();
-        });
-      }
+      if (!currentTermInstance) dataUnsubscribe();
     };
-  }, [sessionId, activeConnector, activateTerminal, isVisible]);
+  }, [sessionId, activeConnector, activateTerminal, isVisible, isInteractiveStartup]);
 
   // 监听设置变化
   useEffect(() => {
@@ -1426,7 +1171,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
     }
 
     const { terminal } = instance;
-    const nextFontSize = getEffectiveFontSizeForSession(sessionId, fontSize, paneFontSizeOverrides);
+    const nextFontSize = effectiveFontSize;
 
     terminal.options.fontSize = nextFontSize;
     terminal.options.fontFamily = fontFamily;
@@ -1479,25 +1224,13 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
       requestAnimationFrame(() => {
         try {
           syncTerminalDimensions(instance);
-          terminal.focus();
+          if (instance.visible && canFocusTerminal(sessionId)) terminal.focus();
         } catch (e) {
           logger.warn("FE/terminal-view/fit", "Terminal fit failed after settings change", { e });
         }
       });
     }
-  }, [fontSize, paneFontSizeOverrides, fontFamily, terminalNormalFontWeight, terminalBoldFontWeight, terminalColorScheme, terminalCursorStyle, customThemes, terminalBackgroundMode, terminalBackgroundColor, appBackgroundColor, appIsDark, systemPrefersDark, sessionId, hasBackgroundImage, terminalAutocomplete, terminalTimelineEnabled, locale, isVisible]);
-
-  // 清理已被关闭的会话
-  useEffect(() => {
-    const currentIds = new Set(sessions.map((s) => s.id));
-
-    terminalMap.current.forEach((instance, id) => {
-      if (!currentIds.has(id)) {
-        instance.dispose();
-        terminalMap.current.delete(id);
-      }
-    });
-  }, [sessions]);
+  }, [effectiveFontSize, fontFamily, terminalNormalFontWeight, terminalBoldFontWeight, terminalColorScheme, terminalCursorStyle, customThemes, terminalBackgroundMode, terminalBackgroundColor, appBackgroundColor, appIsDark, systemPrefersDark, sessionId, hasBackgroundImage, terminalAutocomplete, terminalTimelineEnabled, locale, isVisible]);
 
   // 标签页切换激活
   useEffect(() => {
@@ -1512,7 +1245,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
     if (isVisible) {
       activateTerminal(sessionId);
     }
-  }, [sessionId, isVisible, activateTerminal]);
+  }, [sessionId, isVisible, isFocusedSession, activateTerminal]);
 
   useEffect(() => {
     if (isVisible && isFocusedSession && isTakenOver) {
@@ -1790,7 +1523,6 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
   const connectionProtocol = activeSession.type === "local"
     ? t("本地终端")
     : activeSession.type.toUpperCase();
-  const isInteractiveStartup = activeSession.type === "local" && activeSession.config?.interactiveStartup;
   const localTerminalExited = activeSession.connectionStatus.disconnectCause === "local-exited";
   const connectionTarget = activeSession.type === "ssh" && activeSession.config?.sshConfig
     ? `${activeSession.config.sshConfig.host}:${activeSession.config.sshConfig.port || 22}`
@@ -1906,7 +1638,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
         details={activeSession.type === "ssh" && activeSession.config?.sshConfig
           ? [{ label: t("用户名"), value: activeSession.config.sshConfig.username }]
           : undefined}
-        onReconnect={activeSession.type !== "local" || isInteractiveStartup ? () => reconnectSession(sessionId) : undefined}
+        onReconnect={activeSession.type !== "local" || isInteractiveStartup || localTerminalExited ? () => reconnectSession(sessionId) : undefined}
         reconnectLabel={isInteractiveStartup ? t("重新启动终端") : undefined}
       />
     </main>

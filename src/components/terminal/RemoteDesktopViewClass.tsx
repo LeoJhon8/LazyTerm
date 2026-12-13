@@ -63,8 +63,7 @@ export function RemoteDesktopViewClass(props: BaseSessionViewProps) {
   } = useBaseGraphicSessionView(props);
 
   // RDP 特有状态
-  const { sessions } = useTabsStore();
-  const activeSession = sessions.find((session) => session.id === sessionId);
+  const activeSession = useTabsStore((state) => state.sessions.find((session) => session.id === sessionId));
   const connector = activeSession?.connector?.protocol === "rdp" ? activeSession.connector : null;
   const backend = connector?.backend ?? activeSession?.config?.rdpConfig?.backend ?? "freerdp";
   const nativeConnector = activeSession && connector && backend === "msrdpax"

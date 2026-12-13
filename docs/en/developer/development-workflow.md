@@ -112,7 +112,7 @@ See [Architecture design](./architecture.md#adding-a-protocol).
 
 - When adding a persistent field, decide whether the Store needs `version` and `migrate`.
 - When user-visible wording changes meaning, update translation keys, call sites, and all language values, then remove the obsolete key.
-- Stores participating in Git sync must be explicitly added to the allowlist in `git-aware-storage.ts`.
+- Stores participating in Git sync must be explicitly added to the allowlist in `src/services/gitConfig.ts`.
 - Credentials, API keys, private-key contents, and passphrases belong only in the encrypted vault, never normal configuration or logs.
 - Active connections, tabs, and the current pane tree are not persisted by default. Changing this boundary requires architecture and recovery-design updates.
 

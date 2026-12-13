@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { detectPreferredLocale, getSystemLanguage } from "@/i18n/config";
-import { gitAwareStorage } from "@/store/git-aware-storage";
+import { appStorage } from "@/services/appStorage";
 
 /**
  * 快捷命令接口
@@ -142,7 +142,7 @@ export const useQuickCommandsStore = create<QuickCommandsState>()(
     }),
     {
       name: "lazy-term-quick-commands",
-      storage: createJSONStorage(() => gitAwareStorage),
+      storage: createJSONStorage(() => appStorage),
       version: 1,
       migrate: (persistedState) => {
         const state = typeof persistedState === "object" && persistedState !== null

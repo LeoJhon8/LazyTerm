@@ -30,7 +30,9 @@ export function ConnectionStatusOverlay({
   if (status.phase === "disconnected" && status.disconnectCause === "local-exited") {
     return (
       <div className={`absolute inset-x-0 bottom-0 flex h-12 items-center justify-between gap-3 border-t border-border bg-background px-4 ${zIndexClass}`}>
-        <div role="status" className="min-w-0 text-sm font-medium">{t("本地终端已退出")}</div>
+        <div role="status" className="min-w-0 text-sm font-medium">
+          {status.retryAttempt ? t("本地终端连续快速退出，已停止自动重启。") : t("本地终端已退出")}
+        </div>
         {onReconnect && (
           <Button size="sm" variant="outline" onClick={onReconnect}>
             <RefreshCcw className="h-4 w-4" />

@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
 import { useQuickCommandsStore } from "@/store/quick-commands";
 import { useSettingsStore } from "@/store/settings";
 import { useSettingsDialogStore } from "@/store/settings-dialog";
-import { useTabsStore } from "@/store/tabs";
+import { getFocusedSession, useFocusedSession } from "@/store/panes";
 import type { ITerminalConnector, SessionConnector } from "@/types/terminal";
 
 type MobilePanel = "sessions" | "history" | "commands" | null;
@@ -46,11 +46,9 @@ export function MobileAppShell() {
   const mobileHistoryVisible = useSettingsStore((state) => state.mobileHistoryVisible);
   const mobileQuickCommandsVisible = useSettingsStore((state) => state.mobileQuickCommandsVisible);
   const mobileTerminalKeysVisible = useSettingsStore((state) => state.mobileTerminalKeysVisible);
-  const focusSessionId = useTabsStore((state) => state.focusSessionId);
+  const focusSession = useFocusedSession();
+  const focusSessionId = focusSession?.id ?? null;
   const previousFocusSessionIdRef = useRef(focusSessionId);
-  const focusSession = useTabsStore((state) => (
-    state.sessions.find((session) => session.id === state.focusSessionId)
-  ));
   const openSettings = useSettingsDialogStore((state) => state.openSettings);
   const connector = focusSession?.connector;
   // Connector identity stays stable while connecting. Use the subscribed
@@ -137,7 +135,7 @@ export function MobileAppShell() {
   }, [mobileHistoryVisible, mobileQuickCommandsVisible]);
 
   const writeToTerminal = (data: string) => {
-    if (!canWrite || !isTerminalConnector(connector) || !connector.isConnected) return;
+    if (getFocusedSession()?.connector !== connector || !canWrite || !isTerminalConnector(connector) || !connector.isConnected) return;
     connector.write(data);
     const focusedElement = document.activeElement;
     const terminalHasFocus = focusedElement instanceof HTMLTextAreaElement
@@ -147,7 +145,7 @@ export function MobileAppShell() {
   };
 
   const runCommand = (command: string) => {
-    if (!focusSessionId || !canWrite) return;
+    if (!focusSessionId || !canWrite || getFocusedSession()?.id !== focusSessionId) return;
     emitTerminalCommandSubmitted(focusSessionId, command);
     writeToTerminal(`${command}\r`);
     setActivePanel(null);

@@ -128,11 +128,13 @@ dependencies = [
  "tauri-plugin-http",
  "tauri-plugin-notification",
  "tauri-plugin-opener",
+ "tempfile",
  "thiserror 1.0.69",
  "tokio",
  "tokio-stream",
  "uuid",
  "vcpkg",
+ "winapi-util",
  "winreg 0.55.0",
 ]
 

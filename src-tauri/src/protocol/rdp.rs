@@ -34,7 +34,7 @@ pub async fn create_rdp_session<R: Runtime>(
         error
     })?;
     let (control_tx, control_rx) = std_mpsc::channel::<RdpControlMsg>();
-    let (start_tx, start_rx) = std_mpsc::channel::<Result<(), String>>();
+    let (start_tx, start_rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
     state
         .rdp_sessions
         .lock()
@@ -99,7 +99,7 @@ pub async fn create_rdp_session<R: Runtime>(
         let _ = app_clone.emit(&format!("rdp-close-{}", session_id_clone), close_reason);
     });
 
-    match start_rx.recv() {
+    match start_rx.await {
         Ok(Ok(())) => Ok(session_id),
         Ok(Err(error)) => {
             log_rdp_error(&session_id, &target, "connect", &error);

@@ -6,6 +6,7 @@ import { useQuickCommandsStore, type QuickCommand } from "@/store/quick-commands
 import { QuickCommandManagerDialog } from "@/components/modules/QuickCommandManagerDialog";
 import { useSettingsStore } from "@/store/settings";
 import { useTabsStore } from "@/store/tabs";
+import { getFocusedSession } from "@/store/panes";
 import type { ITerminalConnector, SessionConnector } from "@/types/terminal";
 import {
   Dialog,
@@ -127,8 +128,8 @@ function SortableQuickCommand({
 export function QuickCmdBar() {
   const { t } = useI18n();
   const { commands, addCommand, removeCommand, updateCommand, reorderCommands } = useQuickCommandsStore();
-  const { quickCommandDisplayMode, quickCommandFontSize } = useSettingsStore();
-  const { focusSessionId, sessions } = useTabsStore();
+  const quickCommandDisplayMode = useSettingsStore((state) => state.quickCommandDisplayMode);
+  const quickCommandFontSize = useSettingsStore((state) => state.quickCommandFontSize);
   const [configOpen, setConfigOpen] = useState(false);
   const [managerOpen, setManagerOpen] = useState(false);
   const [editingCmd, setEditingCmd] = useState<QuickCommand | null>(null);
@@ -166,9 +167,9 @@ export function QuickCmdBar() {
     return connector !== undefined && connector.protocol !== "rdp" && connector.protocol !== "vnc";
   };
 
-// 发送命令到当前焦点会话的终端
+  // 发送命令到当前焦点会话的终端
   const handleCommandClick = (cmd: QuickCommand) => {
-    const focusSession = sessions.find((session) => session.id === focusSessionId);
+    const focusSession = getFocusedSession();
     if (focusSession?.connector?.isConnected && isTerminalConnector(focusSession.connector)) {
       const commandsToExecute = cmd.command.replace(/\r?\n/g, "\r");
       if (commandsToExecute.includes("\r")) {
@@ -182,7 +183,7 @@ export function QuickCmdBar() {
   // 发送命令到所有终端会话
   const sendToAllSessions = (cmd: QuickCommand) => {
     const commandsToExecute = cmd.command.replace(/\r?\n/g, "\r");
-    sessions.forEach((session) => {
+    useTabsStore.getState().sessions.forEach((session) => {
       if (
         session.connector?.isConnected
         && isTerminalConnector(session.connector)

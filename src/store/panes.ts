@@ -10,7 +10,7 @@ import {
   findLeafById,
   findLeafBySession,
   getAllLeaves,
-  splitLeaf,
+  insertPaneTree,
   removeLeaf,
   setLeafSession as setLeafSessionUtil,
   setSplitRatio as setSplitRatioUtil,
@@ -67,10 +67,7 @@ interface PanesState {
    */
   addPane: (sessionId: string) => string | null;
   
-  /**
-   * 分裂指定叶子面板
-   */
-  splitPane: (leafId: string, direction: SplitDirection, sessionId: string, dropZone?: DropZone) => string | null;
+  mergeWorkspace: (sourceId: string, leafId: string, direction: SplitDirection, zone: DropZone) => boolean;
   
   /**
    * 移除叶子面板
@@ -223,46 +220,34 @@ export const usePanesStore = create<PanesState>()(
       const targetId = focusedPaneId || getAllLeaves(rootNode)[0]?.id;
       if (!targetId) return null;
 
-      const { root: newRoot, newLeafId } = splitLeaf(
-        rootNode, targetId, "horizontal", sessionId, "right"
-      );
-
-      if (newRoot && newLeafId) {
-        set((state) => ({
-          workspaces: {
-            ...state.workspaces,
-            [tabId]: { rootNode: newRoot, focusedPaneId: newLeafId },
-          }
-        }));
-        logger.info("FE/store/panes", "Added pane via split", { tabId, targetId, newLeafId, sessionId });
-        return newLeafId;
-      }
-
-      return null;
+      const leaf = createLeaf(sessionId);
+      const nextRoot = insertPaneTree(rootNode, targetId, "horizontal", leaf, "right");
+      if (nextRoot === rootNode) return null;
+      set((state) => ({
+        workspaces: {
+          ...state.workspaces,
+          [tabId]: { rootNode: nextRoot, focusedPaneId: leaf.id },
+        },
+      }));
+      return leaf.id;
     },
 
-    splitPane: (leafId, direction, sessionId, dropZone = "right") => {
+    mergeWorkspace: (sourceId, leafId, direction, zone) => {
       const tabId = getActiveTabId();
-      if (!tabId) return null;
+      if (!tabId || tabId === sourceId) return false;
+      const workspaces = { ...get().workspaces };
+      const source = workspaces[sourceId];
+      const target = workspaces[tabId]?.rootNode;
+      if (!source?.rootNode || !target) return false;
+      const rootNode = insertPaneTree(target, leafId, direction, source.rootNode, zone);
+      if (rootNode === target) return false;
 
-      const ws = get().getActiveWorkspace();
-      const { rootNode } = ws;
-      
-      const { root: newRoot, newLeafId } = splitLeaf(
-        rootNode, leafId, direction, sessionId, dropZone
-      );
-
-      if (newRoot && newLeafId) {
-        set((state) => ({
-          workspaces: {
-            ...state.workspaces,
-            [tabId]: { rootNode: newRoot, focusedPaneId: newLeafId },
-          }
-        }));
-        return newLeafId;
-      }
-
-      return null;
+      // 面板 ID 和字体覆盖随原树保留，避免删除分屏后留下不可见会话。
+      delete workspaces[sourceId];
+      workspaces[tabId] = { rootNode, focusedPaneId: source.focusedPaneId ?? getNextFocusableLeaf(source.rootNode) };
+      set({ workspaces });
+      useTabsStore.getState().removeTab(sourceId);
+      return true;
     },
 
     removePane: (leafId) => {
@@ -379,10 +364,6 @@ export const usePanesStore = create<PanesState>()(
           [tabId]: { ...ws, focusedPaneId: leafId },
         }
       }));
-
-      // 同步更新 tabs store 的 focusSessionId
-      useTabsStore.getState().setFocusSession(leaf.sessionId);
-      logger.debug("FE/store/panes", "Focused pane and synced focusSession", { leafId, sessionId: leaf.sessionId });
     },
 
     clearPanes: () => {
@@ -471,10 +452,22 @@ export function usePaneSession(paneId: string) {
 
 /** 获取焦点面板的会话 ID */
 export function useFocusedPaneSession() {
-  return usePanesStore((state) => state.getFocusedPane()?.sessionId || null);
+  const tabId = useTabsStore((state) => state.activeTabId);
+  return usePanesStore((state) => {
+    const workspace = tabId ? state.workspaces[tabId] : undefined;
+    return workspace?.focusedPaneId
+      ? findLeafById(workspace.rootNode, workspace.focusedPaneId)?.sessionId ?? null
+      : null;
+  });
 }
 
-/** 获取面板数量 */
-export function usePaneCount() {
-  return usePanesStore((state) => state.getPaneCount());
+export function useFocusedSession() {
+  const id = useFocusedPaneSession();
+  return useTabsStore((state) => state.sessions.find((session) => session.id === id));
+}
+
+// 命令发送时直接读取当前布局，避免使用上一次渲染的目标。
+export function getFocusedSession() {
+  const id = usePanesStore.getState().getFocusedPane()?.sessionId;
+  return useTabsStore.getState().sessions.find((session) => session.id === id);
 }

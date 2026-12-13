@@ -650,7 +650,8 @@ export class SshConnector implements ITerminalConnector {
       if (this.backgroundModeUpdatePending === request) {
         this.backgroundModeUpdatePending = null;
       }
-      if (this.sessionId === sessionId) {
+      // Only drain a newer user selection. A rejected request must not resubmit itself.
+      if (this.sessionId === sessionId && this.backgroundModeEnabled !== requestedEnabled) {
         this.syncBackgroundMode();
       }
     });

@@ -282,16 +282,14 @@ pub struct TelnetSession {
 
 // ==================== SFTP 相关类型 ====================
 
-/// SFTP 上传进度
 #[derive(Debug, Clone, Serialize)]
-pub struct SftpUploadProgress {
-    pub file_index: usize,
+#[serde(rename_all = "camelCase")]
+pub struct SftpProgress {
     pub file_name: String,
-    pub local_path: String,
     pub file_size: u64,
-    pub file_sent: u64,
+    pub file_transferred: u64,
     pub overall_total: u64,
-    pub overall_sent: u64,
+    pub overall_transferred: u64,
 }
 
 /// SFTP 文件项
@@ -312,50 +310,12 @@ pub struct SftpUploadItem {
 }
 
 #[derive(Default)]
-pub struct SftpUploadControl {
+pub struct SftpTransferControl {
     pub cancelled: bool,
     pub pending_conflict: Option<(String, oneshot::Sender<bool>)>,
 }
 
-pub type SftpUploads = Arc<StdMutex<HashMap<String, SftpUploadControl>>>;
-
-/// 上传退出时清理取消状态和等待中的冲突确认。
-pub struct SftpUploadCancelGuard {
-    pub upload_id: String,
-    pub uploads: SftpUploads,
-}
-
-impl Drop for SftpUploadCancelGuard {
-    fn drop(&mut self) {
-        if let Ok(mut uploads) = self.uploads.lock() {
-            uploads.remove(&self.upload_id);
-        }
-    }
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct SftpDownloadProgress {
-    pub file_name: String,
-    pub remote_path: String,
-    pub local_path: String,
-    pub file_size: u64,
-    pub file_received: u64,
-    pub overall_total: u64,
-    pub overall_received: u64,
-}
-
-pub struct SftpDownloadCancelGuard {
-    pub download_id: String,
-    pub cancellations: Arc<StdMutex<HashMap<String, bool>>>,
-}
-
-impl Drop for SftpDownloadCancelGuard {
-    fn drop(&mut self) {
-        if let Ok(mut cancellations) = self.cancellations.lock() {
-            cancellations.remove(&self.download_id);
-        }
-    }
-}
+pub type SftpTransfers = Arc<StdMutex<HashMap<String, SftpTransferControl>>>;
 
 // ==================== Shell 相关类型 ====================
 

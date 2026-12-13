@@ -6,6 +6,7 @@
 //! VNC 协议基于 LibVNCClient FFI 实现，提供完整的 VNC 客户端功能。
 
 // SSH 是移动端首版唯一启用的协议。
+mod output_decoder;
 pub mod ssh;
 pub mod ssh_auth;
 pub use ssh::*;

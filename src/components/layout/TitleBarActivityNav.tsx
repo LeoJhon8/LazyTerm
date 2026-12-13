@@ -15,7 +15,7 @@ import {
 } from "@/components/layout/activity-registry";
 import { SFTP_MODULE_ID } from "@/config/default-slot-config";
 import { useSlotConfigStore } from "@/store/slot-config";
-import { useTabsStore } from "@/store/tabs";
+import { useFocusedSession } from "@/store/panes";
 import { useSettingsStore } from "@/store/settings";
 import { cn } from "@/lib/utils";
 import { isAiConfigured, useAiConfigStore } from "@/store/ai";
@@ -33,13 +33,12 @@ export function TitleBarActivityNav() {
     setActiveModule,
     setActiveAndExpand,
     toggleSlotCollapse,
-  } = useSlotConfigStore();
+  } = useSlotConfigStore.getState();
   const setSftpVisibility = useSftpPanelStore((state) => state.setVisibility);
   const sftpTransferActive = useSftpPanelStore((state) => state.transferActive);
-  const { focusSessionId, sessions } = useTabsStore();
   const viewMode = useSettingsStore((state) => state.viewMode);
   const aiConfigured = useAiConfigStore(isAiConfigured);
-  const focusSession = sessions.find((session) => session.id === focusSessionId);
+  const focusSession = useFocusedSession();
   const isRdpActive = focusSession?.type === "rdp" || focusSession?.type === "vnc";
 
   const { visibleActivities, overflowActivities } = getTitleBarActivities(currentConfig, aiConfigured, isRdpActive);
