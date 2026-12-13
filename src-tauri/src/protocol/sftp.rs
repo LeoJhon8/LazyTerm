@@ -1,4 +1,5 @@
-//! SFTP 文件传输命令模块（从 commands/sftp.rs 迁移）
+//! SFTP 文件传输。远端写入仅限用户发起的上传，包括创建上传所需的目录。
+//! 浏览和下载只读远端，取消或失败时也不得删除或重命名远端文件。
 
 use crate::error::safe_lock;
 use crate::protocol::sftp_utils;
@@ -9,15 +10,19 @@ use crate::{
     AppState, SftpDownloadCancelGuard, SftpDownloadProgress, SftpUploadCancelGuard, SftpUploadItem,
     SftpUploadProgress, SshConnectConfig,
 };
-use russh_sftp::client::SftpSession;
+use russh_sftp::client::{fs::File, SftpSession};
+use russh_sftp::protocol::OpenFlags;
 use serde::Serialize;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter, State};
+use tauri::ipc::{Channel, JavaScriptChannelId};
+use tauri::{AppHandle, Emitter, Manager, State, Webview};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::sync::oneshot;
 use uuid::Uuid;
 
 type SshHandle = russh::client::Handle<crate::protocol::ssh_auth::SshClientHandler>;
+const UPLOAD_CANCELLED: &str = "SFTP_UPLOAD_CANCELLED";
 
 pub struct SftpBrowserSession {
     _handle: Arc<SshHandle>,
@@ -203,100 +208,189 @@ async fn collect_download_files(
     Ok(())
 }
 
-/// 单文件 SFTP 上传
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SftpUploadConflict {
+    upload_id: String,
+    request_id: String,
+    local_path: String,
+    remote_path: String,
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SftpUploadResult {
+    skipped_indices: Vec<usize>,
+    bytes_sent: u64,
+}
+
+impl SftpUploadCancelGuard {
+    fn register(state: &AppState, upload_id: String) -> Result<Self, String> {
+        safe_lock(&state.sftp_uploads, |uploads| {
+            if uploads.contains_key(&upload_id) {
+                return Err("上传任务已存在".to_string());
+            }
+            uploads.insert(upload_id.clone(), Default::default());
+            Ok(())
+        })
+        .map_err(|e| e.to_string())??;
+        Ok(Self {
+            upload_id,
+            uploads: Arc::clone(&state.sftp_uploads),
+        })
+    }
+
+    fn check_running(&self) -> Result<(), String> {
+        let running = safe_lock(&self.uploads, |uploads| {
+            uploads
+                .get(&self.upload_id)
+                .is_some_and(|task| !task.cancelled)
+        })
+        .map_err(|e| e.to_string())?;
+        if running {
+            Ok(())
+        } else {
+            Err(UPLOAD_CANCELLED.to_string())
+        }
+    }
+
+    async fn open_target(
+        &self,
+        sftp: &SftpSession,
+        local_path: &str,
+        remote_path: &str,
+        on_conflict: Option<&Channel<SftpUploadConflict>>,
+    ) -> Result<Option<File>, String> {
+        self.check_running()?;
+        // 独占创建避免目录列表过期或同批次重名时直接截断目标。
+        let create_error = match sftp
+            .open_with_flags(
+                remote_path,
+                OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::EXCLUDE,
+            )
+            .await
+        {
+            Ok(file) => return Ok(Some(file)),
+            Err(error) => error,
+        };
+
+        // SFTP v3 的创建失败可能有多种原因，仅在确认目标文件存在时询问。
+        if !matches!(sftp.metadata(remote_path).await, Ok(metadata) if !metadata.is_dir()) {
+            return Err(map_sftp_error(
+                "创建远程文件失败",
+                &create_error,
+                Some(remote_path),
+            ));
+        }
+        let channel = on_conflict.ok_or_else(|| format!("远程文件已存在: {remote_path}"))?;
+        let request_id = Uuid::new_v4().to_string();
+        let (sender, receiver) = oneshot::channel();
+        safe_lock(&self.uploads, |uploads| {
+            let task = uploads
+                .get_mut(&self.upload_id)
+                .filter(|task| !task.cancelled)
+                .ok_or_else(|| UPLOAD_CANCELLED.to_string())?;
+            task.pending_conflict = Some((request_id.clone(), sender));
+            Ok::<_, String>(())
+        })
+        .map_err(|e| e.to_string())??;
+        channel
+            .send(SftpUploadConflict {
+                upload_id: self.upload_id.clone(),
+                request_id,
+                local_path: local_path.to_string(),
+                remote_path: remote_path.to_string(),
+            })
+            .map_err(|e| e.to_string())?;
+
+        let overwrite = receiver.await.map_err(|_| UPLOAD_CANCELLED.to_string())?;
+        self.check_running()?;
+        if !overwrite {
+            return Ok(None);
+        }
+
+        // 只有当前文件收到明确的覆盖确认，才允许截断目标。
+        sftp.create(remote_path)
+            .await
+            .map(Some)
+            .map_err(|e| map_sftp_error("写入远程文件失败", &e, Some(remote_path)))
+    }
+}
+
+#[tauri::command]
+pub fn resolve_sftp_upload_conflict(
+    state: State<'_, AppState>,
+    upload_id: String,
+    request_id: String,
+    overwrite: bool,
+) -> Result<(), String> {
+    safe_lock(&state.sftp_uploads, |uploads| {
+        let task = uploads
+            .get_mut(&upload_id)
+            .ok_or("上传任务不存在或已结束")?;
+        let (_, sender) = task
+            .pending_conflict
+            .take_if(|(id, _)| *id == request_id)
+            .ok_or("上传确认已失效")?;
+        sender
+            .send(overwrite)
+            .map_err(|_| UPLOAD_CANCELLED.to_string())
+    })
+    .map_err(|e| e.to_string())?
+}
+
+/// 单文件上传与批量上传使用相同的冲突确认流程。
 #[tauri::command]
 pub async fn sftp_upload_file(
+    webview: Webview,
+    state: State<'_, AppState>,
     config: SshConnectConfig,
     local_path: String,
     remote_path: String,
-) -> Result<(), String> {
-    // 使用 protocol::ssh_auth 中的 connect_and_authenticate 一站式完成连接和认证
-    let handle = ssh_auth::connect_and_authenticate(&config)
-        .await
-        .map_err(|e| e)?;
-
-    let channel = handle
-        .channel_open_session()
-        .await
-        .map_err(|e| format!("打开会话失败：{}", e))?;
-    channel
-        .request_subsystem(true, "sftp")
-        .await
-        .map_err(|e| format!("请求 SFTP 子系统失败：{}", e))?;
-
-    let stream = channel.into_stream();
-    let sftp = SftpSession::new(stream)
-        .await
-        .map_err(|e| format!("SFTP 初始化失败：{}", e))?;
-
+    on_conflict: Option<JavaScriptChannelId>,
+) -> Result<SftpUploadResult, String> {
     let meta = tokio::fs::metadata(&local_path)
         .await
         .map_err(|e| format!("读取本地文件失败：{} (path={})", e, local_path))?;
     if !meta.is_file() {
         return Err(format!("读取本地文件失败：不是文件 (path={})", local_path));
     }
-    let data = tokio::fs::read(&local_path)
-        .await
-        .map_err(|e| format!("读取本地文件失败：{} (path={})", e, local_path))?;
-
-    // 获取远程主目录并解析路径
-    let home_dir = sftp
-        .canonicalize(".")
-        .await
-        .unwrap_or_else(|_| "/".to_string());
-    let remote_path_resolved = sftp_utils::resolve_remote_path(&remote_path, &home_dir);
-
-    // 使用 sftp_utils 确保远程目录存在
-    sftp_utils::ensure_remote_dirs(&sftp, &remote_path_resolved)
-        .await
-        .map_err(|e| map_sftp_error("创建远程目录失败", &e, None))?;
-
-    match sftp.create(&remote_path_resolved).await {
-        Ok(mut file) => match file.write_all(&data).await {
-            Ok(_) => {
-                let _ = sftp.close().await;
-                Ok(())
-            }
-            Err(e) => Err(map_sftp_error(
-                "写入远程文件失败",
-                &e,
-                Some(&remote_path_resolved),
-            )),
-        },
-        Err(e) => Err(map_sftp_error(
-            "创建远程文件失败",
-            &e,
-            Some(&remote_path_resolved),
-        )),
-    }
+    sftp_upload_files(
+        webview,
+        state,
+        config,
+        None,
+        vec![SftpUploadItem {
+            local_path,
+            remote_path,
+            is_dir: Some(false),
+        }],
+        None,
+        Uuid::new_v4().to_string(),
+        on_conflict,
+    )
+    .await
 }
 
 /// 多文件 SFTP 上传（带进度）
 #[tauri::command]
 pub async fn sftp_upload_files(
-    app: AppHandle,
+    webview: Webview,
     state: State<'_, AppState>,
     config: SshConnectConfig,
     session_id: Option<String>,
     files: Vec<SftpUploadItem>,
-    progress_event: String,
+    progress_event: Option<String>,
     upload_id: String,
-) -> Result<(), String> {
+    on_conflict: Option<JavaScriptChannelId>,
+) -> Result<SftpUploadResult, String> {
+    let on_conflict = on_conflict.map(|channel| channel.channel_on(webview.clone()));
+    let mut result = SftpUploadResult::default();
     if files.is_empty() {
-        return Ok(());
+        return Ok(result);
     }
 
-    // 使用 safe_lock 安全获取锁
-    safe_lock(&state.sftp_upload_cancellations, |cancellations| {
-        cancellations.insert(upload_id.clone(), false);
-    })
-    .map_err(|e| e.to_string())?;
-
-    let _cancel_guard = SftpUploadCancelGuard {
-        upload_id: upload_id.clone(),
-        cancellations: Arc::clone(&state.sftp_upload_cancellations),
-    };
-
+    let upload = SftpUploadCancelGuard::register(&state, upload_id)?;
     let connection = get_or_connect_sftp(&state, &config, session_id.as_deref()).await?;
     let sftp = &connection.sftp;
     let home_dir = &connection.home_dir;
@@ -329,16 +423,9 @@ pub async fn sftp_upload_files(
         file_infos.push((index, item, false, size, file_name));
     }
 
-    let mut overall_sent = 0u64;
     let mut last_progress_emit: Option<Instant> = None;
     for (index, item, is_dir, file_size, file_name) in file_infos.into_iter() {
-        let cancelled = safe_lock(&state.sftp_upload_cancellations, |cancellations| {
-            cancellations.get(&upload_id).copied().unwrap_or(false)
-        })
-        .unwrap_or(false);
-        if cancelled {
-            return Err("上传已停止".to_string());
-        }
+        upload.check_running()?;
 
         // 使用 sftp_utils 解析远程路径（处理 ~/ 前缀）
         let remote_path_resolved = sftp_utils::resolve_remote_path(&item.remote_path, home_dir);
@@ -363,33 +450,48 @@ pub async fn sftp_upload_files(
             .await
             .map_err(|e| format!("读取本地文件失败: {} (path={})", e, item.local_path))?;
 
-        let mut remote_file = match sftp.create(&remote_path_resolved).await {
-            Ok(file) => file,
-            Err(e) => {
-                return Err(map_sftp_error(
-                    "创建远程文件失败",
-                    &e,
-                    Some(&remote_path_resolved),
-                ))
-            }
+        let Some(mut remote_file) = upload
+            .open_target(
+                sftp,
+                &item.local_path,
+                &remote_path_resolved,
+                on_conflict.as_ref(),
+            )
+            .await?
+        else {
+            result.skipped_indices.push(index);
+            overall_total -= file_size;
+            last_progress_emit = None;
+            continue;
         };
 
+        let emit_progress = |file_sent: u64, overall_sent: u64| {
+            if let Some(event) = &progress_event {
+                let progress = SftpUploadProgress {
+                    file_index: index,
+                    file_name: file_name.clone(),
+                    local_path: item.local_path.clone(),
+                    file_size,
+                    file_sent: file_sent.min(file_size),
+                    overall_total,
+                    overall_sent: overall_sent.min(overall_total),
+                };
+                let _ = webview.app_handle().emit(event, &progress);
+            }
+        };
         let mut sent = 0u64;
         let mut buffer = vec![0u8; 256 * 1024];
         loop {
-            let cancelled = safe_lock(&state.sftp_upload_cancellations, |cancellations| {
-                cancellations.get(&upload_id).copied().unwrap_or(false)
-            })
-            .unwrap_or(false);
-            if cancelled {
-                return Err("上传已停止".to_string());
-            }
+            upload.check_running()?;
 
             let n = local_file
                 .read(&mut buffer)
                 .await
                 .map_err(|e| format!("读取本地文件失败: {} (path={})", e, item.local_path))?;
             if n == 0 {
+                if file_size == 0 {
+                    emit_progress(0, result.bytes_sent);
+                }
                 break;
             }
             remote_file
@@ -397,62 +499,39 @@ pub async fn sftp_upload_files(
                 .await
                 .map_err(|e| map_sftp_error("写入远程文件失败", &e, Some(&remote_path_resolved)))?;
             sent += n as u64;
-            overall_sent += n as u64;
-            let is_file_complete = sent >= file_size;
-            let is_overall_complete = overall_total > 0 && overall_sent >= overall_total;
-            let should_emit_progress = is_file_complete
-                || is_overall_complete
+            result.bytes_sent += n as u64;
+            let should_emit_progress = sent >= file_size
+                || (overall_total > 0 && result.bytes_sent >= overall_total)
                 || last_progress_emit
                     .map(|last| last.elapsed() >= Duration::from_millis(500))
                     .unwrap_or(true);
 
             if should_emit_progress {
                 last_progress_emit = Some(Instant::now());
-                let progress = SftpUploadProgress {
-                    file_index: index,
-                    file_name: file_name.clone(),
-                    local_path: item.local_path.clone(),
-                    file_size,
-                    file_sent: sent.min(file_size),
-                    overall_total,
-                    overall_sent: overall_sent.min(overall_total),
-                };
-                let _ = app.emit(&progress_event, &progress);
+                emit_progress(sent, result.bytes_sent);
             }
-        }
-
-        if file_size == 0 {
-            let progress = SftpUploadProgress {
-                file_index: index,
-                file_name: file_name.clone(),
-                local_path: item.local_path.clone(),
-                file_size,
-                file_sent: 0,
-                overall_total,
-                overall_sent,
-            };
-            let _ = app.emit(&progress_event, &progress);
         }
     }
 
-    Ok(())
+    Ok(result)
 }
 
 /// 取消 SFTP 上传
 #[tauri::command]
 pub fn cancel_sftp_upload(state: State<'_, AppState>, upload_id: String) -> Result<(), String> {
-    safe_lock(&state.sftp_upload_cancellations, |cancellations| {
-        if let Some(cancelled) = cancellations.get_mut(&upload_id) {
-            *cancelled = true;
-            Ok(())
-        } else {
-            Err("上传任务不存在或已结束".to_string())
-        }
+    safe_lock(&state.sftp_uploads, |uploads| {
+        let task = uploads
+            .get_mut(&upload_id)
+            .ok_or("上传任务不存在或已结束")?;
+        task.cancelled = true;
+        // 丢弃发送端，立即唤醒正在等待用户选择的上传。
+        task.pending_conflict = None;
+        Ok(())
     })
     .map_err(|e| e.to_string())?
 }
 
-/// 列出远程目录
+/// 只读打开远端文件，将选中的文件和目录内容下载到本地。
 #[tauri::command]
 pub async fn sftp_download(
     app: AppHandle,

@@ -36,6 +36,7 @@ import { resolveSshCredential } from "@/store/credentials";
 import { useNotificationsStore } from "@/store/notifications";
 import { useSettingsStore } from "@/store/settings";
 import { useSftpPanelStore } from "@/store/sftp-panel";
+import { uploadSftpFiles } from "@/store/sftp-upload";
 import type { SSHConfig } from "@/types/terminal";
 import { useI18n } from "@/i18n";
 
@@ -534,7 +535,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
       return;
     }
 
-    const uploadId = `${targetNode.id}-${Date.now()}`;
+    const uploadId = crypto.randomUUID();
     const eventName = `sftp-upload-progress-${uploadId}`;
     const items = uploadItems.map((item) => ({
       local_path: item.path,
@@ -567,32 +568,32 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
           read: false,
         });
       });
-      await invokeTauri("sftp_upload_files", {
+      const result = await uploadSftpFiles({
         config: buildConfig(),
         sessionId,
         files: items,
         progressEvent: eventName,
         uploadId,
-      }, { scope: "FE/sftp-sidebar/upload" });
-      setMessage(t("上传完成"));
+      });
       updateNotification(notificationId, {
-        type: "success",
-        title: t("上传完成"),
+        type: result.uploadedPaths.length ? "success" : "info",
+        title: result.title,
         message: targetNode.name,
-        details: remotePaths.slice(0, 20),
+        details: result.uploadedPaths.slice(0, 20),
         read: false,
       });
       setUploadItems([]);
       await loadDirectory(currentPath, sessionId);
+      if (result.skippedCount) setMessage(result.title);
     } catch (uploadError) {
-      const cancelled = cancelledTransferIdsRef.current.delete(uploadId);
+      const cancelled = cancelledTransferIdsRef.current.delete(uploadId) || uploadError === "SFTP_UPLOAD_CANCELLED";
       const text = cancelled ? t("已取消上传") : t("上传失败: {error}", { error: String(uploadError) });
       setMessage(text);
       updateNotification(notificationId, {
         type: cancelled ? "warning" : "error",
         title: cancelled ? t("已取消上传") : t("上传失败"),
         message: targetNode.name,
-        details: [String(uploadError)],
+        details: cancelled ? [] : [String(uploadError)],
         read: false,
       });
     } finally {

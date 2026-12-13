@@ -62,7 +62,7 @@ The terminal view is built on xterm.js:
 - Terminal-buffer search with case-sensitive, whole-word, and regular-expression options.
 - Command history, quick commands, and optional autocomplete.
 - An optional command timeline for locating submitted commands.
-- Application or system notifications after long-running commands finish.
+- The SSH terminal can show OSC 9 notifications sent by remote programs. When the remote shell emits OSC 633 start and finish events, commands that reach the configured duration can trigger an in-app or system notification.
 - Automatic selection of a compatible rendering path when opacity or a background image is enabled.
 
 ## SFTP File Transfers
@@ -70,10 +70,10 @@ The terminal view is built on xterm.js:
 SSH profiles support independent SFTP operations:
 
 - After choosing upload or download from an SSH session, use the SFTP icon in the title bar to show or hide the file manager. The module is on the right by default. Use **Settings → Layout → Sidebar modules** to move it to the left.
-- Upload one or many files.
+- Only uploads write to the remote host, creating directories as needed. For each file that already exists, choose **Overwrite** or **Skip**. Skipping keeps the remote file and continues with the remaining items.
 - Download files or recursively download directory contents.
 - Show total and current-file progress.
-- Cancel an active upload or download.
+- Cancel an active upload or download. Canceling an upload leaves the data already written on the remote host, so the current file may be incomplete.
 
 When opened from an active SSH tab, SFTP reuses the authenticated SSH connection and keeps its SFTP session for the panel lifetime. When opened from a saved SSH profile, it creates a separate connection. Collapsing the panel does not cancel transfers, and SFTP still does not require an open terminal session.
 

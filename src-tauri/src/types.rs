@@ -311,16 +311,24 @@ pub struct SftpUploadItem {
     pub is_dir: Option<bool>,
 }
 
-/// SFTP 上传取消守卫
+#[derive(Default)]
+pub struct SftpUploadControl {
+    pub cancelled: bool,
+    pub pending_conflict: Option<(String, oneshot::Sender<bool>)>,
+}
+
+pub type SftpUploads = Arc<StdMutex<HashMap<String, SftpUploadControl>>>;
+
+/// 上传退出时清理取消状态和等待中的冲突确认。
 pub struct SftpUploadCancelGuard {
     pub upload_id: String,
-    pub cancellations: Arc<StdMutex<HashMap<String, bool>>>,
+    pub uploads: SftpUploads,
 }
 
 impl Drop for SftpUploadCancelGuard {
     fn drop(&mut self) {
-        if let Ok(mut cancellations) = self.cancellations.lock() {
-            cancellations.remove(&self.upload_id);
+        if let Ok(mut uploads) = self.uploads.lock() {
+            uploads.remove(&self.upload_id);
         }
     }
 }

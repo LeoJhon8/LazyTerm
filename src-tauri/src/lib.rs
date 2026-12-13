@@ -100,7 +100,7 @@ pub fn run() {
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         native_rdp_sessions: Arc::new(StdMutex::new(HashMap::new())),
         telnet_sessions: Arc::new(TokioMutex::new(HashMap::new())),
-        sftp_upload_cancellations: Arc::new(StdMutex::new(HashMap::new())),
+        sftp_uploads: Arc::new(StdMutex::new(HashMap::new())),
         sftp_download_cancellations: Arc::new(StdMutex::new(HashMap::new())),
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         sftp_browser_sessions: Arc::new(TokioMutex::new(HashMap::new())),
@@ -163,6 +163,7 @@ pub fn run() {
         protocol::close_native_rdp_session,
         protocol::sftp_upload_file,
         protocol::sftp_upload_files,
+        protocol::resolve_sftp_upload_conflict,
         protocol::cancel_sftp_upload,
         protocol::sftp_download,
         protocol::cancel_sftp_download,

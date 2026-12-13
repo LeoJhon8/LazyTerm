@@ -39,7 +39,7 @@ export function handleSshOsc9Notification(sessionId: string, payload: string) {
   useNotificationsStore.getState().addNotification({
     type: "info",
     source: "terminal",
-    title: tCurrent("SSH 可靠通知"),
+    title: tCurrent("SSH 终端通知"),
     message,
     details: [tCurrent("来自会话：{session}", { session: session.title })],
     target: { type: "session", sessionId },

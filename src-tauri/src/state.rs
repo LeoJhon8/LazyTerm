@@ -7,7 +7,7 @@ use crate::protocol::NativeRdpSession;
 use crate::protocol::SftpBrowserSession;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use crate::types::LocalTerminalSession;
-use crate::types::{RdpSession, SshTerminalSession, TelnetSession, VncSession};
+use crate::types::{RdpSession, SftpUploads, SshTerminalSession, TelnetSession, VncSession};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex as TokioMutex;
@@ -27,7 +27,7 @@ pub struct AppState {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub native_rdp_sessions: Arc<StdMutex<HashMap<String, NativeRdpSession>>>,
     pub telnet_sessions: Arc<TokioMutex<HashMap<String, TelnetSession>>>,
-    pub sftp_upload_cancellations: Arc<StdMutex<HashMap<String, bool>>>,
+    pub sftp_uploads: SftpUploads,
     pub sftp_download_cancellations: Arc<StdMutex<HashMap<String, bool>>>,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     pub sftp_browser_sessions: Arc<TokioMutex<HashMap<String, Arc<SftpBrowserSession>>>>,

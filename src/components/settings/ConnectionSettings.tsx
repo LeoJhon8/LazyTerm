@@ -71,11 +71,11 @@ export function ConnectionSettings() {
       <SettingsSection title={t("命令通知")}>
         <div className="settings-row flex flex-wrap items-center justify-between gap-4 px-4 py-2.5">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <Label htmlFor="ssh-reliable-notification" className="text-sm cursor-pointer">
-              {t("SSH 可靠通知")}
+            <Label htmlFor="ssh-terminal-notification" className="text-sm cursor-pointer">
+              {t("SSH 终端通知")}
             </Label>
             <span className="text-xs text-muted-foreground">
-              {t("仅在收到完成事件时通知。Bash、Zsh 和 Fish 在连接时使用临时脚本，随即清理，Shell 配置保持原样。")}
+              {t("SSH 命令完成通知依赖远端 Shell 发出的 OSC 633 命令开始和结束事件。")}
             </span>
             <span className="text-xs text-muted-foreground">
               {t("TUI 使用 OSC 9。Codex 需启用 tui.notifications，并将 tui.notification_method 设为 osc9。")}
@@ -85,7 +85,7 @@ export function ConnectionSettings() {
             </span>
           </div>
           <Switch
-            id="ssh-reliable-notification"
+            id="ssh-terminal-notification"
             checked={sshReliableNotificationEnabled}
             onCheckedChange={(checked) => setSettings({ sshReliableNotificationEnabled: !!checked })}
           />
@@ -97,7 +97,7 @@ export function ConnectionSettings() {
                 {t("长命令判定时间")}
               </Label>
               <span className="text-xs text-muted-foreground">
-                {t("普通 Shell 命令达到此时长才通知；TUI 主动通知不受此限制。")}
+                {t("耗时达到阈值才发送命令完成通知。OSC 9 通知收到后即可显示。")}
               </span>
             </div>
             <div className="flex shrink-0 items-center gap-2">

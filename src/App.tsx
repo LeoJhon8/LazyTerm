@@ -19,6 +19,7 @@ import { ImmersiveHoverBar } from "@/components/layout/ImmersiveHoverBar";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
 import { CredentialVaultUnlockDialog } from "@/components/dialogs/CredentialVaultUnlockDialog";
 import { SshPasswordPromptDialog } from "@/components/dialogs/SshPasswordPromptDialog";
+import { SftpUploadConflictDialog } from "@/components/dialogs/SftpUploadConflictDialog";
 import { SessionEntryDialogs } from "@/components/layout/SessionEntryDialogs";
 import { useCredentialsStore } from "@/store/credentials";
 import { migrateProfileCredentials } from "@/services/credentialProfileMigration";
@@ -486,6 +487,7 @@ function App() {
         <CredentialVaultUnlockDialog />
         <SessionEntryDialogs />
         <SshPasswordPromptDialog />
+        {!IS_MOBILE && <SftpUploadConflictDialog />}
 
         {/* 全局 Toast 通知 */}
         <ToastContainer />

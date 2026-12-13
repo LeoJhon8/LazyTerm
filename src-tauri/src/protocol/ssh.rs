@@ -15,90 +15,12 @@ use std::time::Duration;
 use tauri::Manager;
 use tauri::{AppHandle, Emitter, Runtime, State};
 use tokio::sync::{mpsc, oneshot};
-use uuid::Uuid;
 
 const TMUX_CHECK_COMMAND: &str =
     "if command -v tmux >/dev/null 2>&1; then tmux -V 2>/dev/null || printf 'tmux'; exit 0; else exit 127; fi";
 const TMUX_LIST_COMMAND: &str = "tmux list-sessions -F '#{session_name}|#{session_created}|#{session_activity}|#{session_attached}|#{session_windows}' 2>/dev/null || true";
 const TMUX_SESSION_ID_FORMAT: &str = "#{session_name}|#{session_id}";
-const SHELL_PROBE_COMMAND: &str = "printf '\\n__LAZYTERM_SHELL__:%s\\n' \"$SHELL\"";
 const PROBE_OUTPUT_LIMIT: usize = 32 * 1024;
-const BASH_SHELL_INTEGRATION: &str = r#"if [[ $- == *i* && -z ${LAZYTERM_SHELL_INTEGRATION_ACTIVE:-} ]]; then
-    LAZYTERM_SHELL_INTEGRATION_ACTIVE=1
-    export LAZYTERM_SHELL_INTEGRATION_ACTIVE
-
-    __lazyterm_prompt_begin() {
-        local __lazyterm_exit_code=$?
-        __lazyterm_last_exit_code=$__lazyterm_exit_code
-        printf '\033]633;D;%s\007' "$__lazyterm_exit_code"
-        return "$__lazyterm_exit_code"
-    }
-
-    __lazyterm_prompt_ready() {
-        local __lazyterm_exit_code=${__lazyterm_last_exit_code:-0}
-        if [[ ${PS1:-} != "${__lazyterm_wrapped_ps1:-}" ]]; then
-            __lazyterm_wrapped_ps1='\[\033]633;A\007\]'"${PS1:-}"'\[\033]633;B\007\]'
-            PS1=$__lazyterm_wrapped_ps1
-        fi
-        return "$__lazyterm_exit_code"
-    }
-
-    case "$(declare -p PROMPT_COMMAND 2>/dev/null)" in
-        "declare -a"*)
-            PROMPT_COMMAND=(
-                __lazyterm_prompt_begin
-                "${PROMPT_COMMAND[@]}"
-                __lazyterm_prompt_ready
-            )
-            ;;
-        *)
-            PROMPT_COMMAND="__lazyterm_prompt_begin${PROMPT_COMMAND:+;$PROMPT_COMMAND};__lazyterm_prompt_ready"
-            ;;
-    esac
-
-    PS0=$'\033]633;C\007'"${PS0:-}"
-fi
-"#;
-const ZSH_SHELL_INTEGRATION: &str = r#"if [[ -o interactive && -z ${LAZYTERM_SHELL_INTEGRATION_ACTIVE:-} ]]; then
-    typeset -gx LAZYTERM_SHELL_INTEGRATION_ACTIVE=1
-
-    __lazyterm_osc633_preexec() {
-        print -n -- $'\033]633;C\007'
-    }
-
-    __lazyterm_osc633_precmd() {
-        local __lazyterm_exit_code=$?
-        print -n -- $'\033]633;D;'"$__lazyterm_exit_code"$'\007'
-    }
-
-    typeset -ga preexec_functions precmd_functions
-    preexec_functions=(__lazyterm_osc633_preexec ${preexec_functions:#__lazyterm_osc633_preexec})
-    precmd_functions=(__lazyterm_osc633_precmd ${precmd_functions:#__lazyterm_osc633_precmd})
-    PROMPT=$'%{\033]633;A\007%}'"${PROMPT:-}"$'%{\033]633;B\007%}'
-fi
-"#;
-const FISH_SHELL_INTEGRATION: &str = r#"if status is-interactive; and not set -q LAZYTERM_SHELL_INTEGRATION_ACTIVE
-    set -gx LAZYTERM_SHELL_INTEGRATION_ACTIVE 1
-
-    function __lazyterm_osc633_preexec --on-event fish_preexec
-        printf '\033]633;C\007'
-    end
-
-    function __lazyterm_osc633_postexec --on-event fish_postexec
-        set -l __lazyterm_exit_code $status
-        printf '\033]633;D;%s\007' $__lazyterm_exit_code
-    end
-end
-"#;
-
-fn shell_integration_script(kind: &str) -> Option<&'static str> {
-    match kind {
-        "bash" => Some(BASH_SHELL_INTEGRATION),
-        "zsh" => Some(ZSH_SHELL_INTEGRATION),
-        "fish" => Some(FISH_SHELL_INTEGRATION),
-        _ => None,
-    }
-}
 
 async fn execute_probe_command(
     handle: &russh::client::Handle<ssh_auth::SshClientHandler>,
@@ -147,171 +69,6 @@ async fn execute_probe_command(
     .map_err(|_| "SSH 检测命令超时".to_string())?
 }
 
-async fn detect_shell_integration_kind(
-    handle: &russh::client::Handle<ssh_auth::SshClientHandler>,
-) -> Option<String> {
-    let (_, output) = match tokio::time::timeout(
-        Duration::from_secs(2),
-        execute_probe_command(handle, SHELL_PROBE_COMMAND),
-    )
-    .await
-    {
-        Ok(Ok(result)) => result,
-        Ok(Err(error)) => {
-            logging::warn(
-                "SSH/shell-integration",
-                format!("无法检测远端 Shell，跳过 Shell Integration: {error}"),
-            );
-            return None;
-        }
-        Err(_) => {
-            logging::warn(
-                "SSH/shell-integration",
-                "检测远端 Shell 超时，跳过 Shell Integration",
-            );
-            return None;
-        }
-    };
-
-    let shell = output.lines().find_map(|line| {
-        line.trim()
-            .strip_prefix("__LAZYTERM_SHELL__:")
-            .map(str::trim)
-    })?;
-    let shell_name = shell
-        .rsplit(|character| character == '/' || character == '\\')
-        .next()
-        .unwrap_or(shell)
-        .trim_start_matches('-')
-        .to_ascii_lowercase();
-    let integration_kind = match shell_name.as_str() {
-        "bash" => Some("bash"),
-        "zsh" => Some("zsh"),
-        "fish" => Some("fish"),
-        _ => None,
-    };
-
-    if integration_kind.is_none() {
-        logging::info(
-            "SSH/shell-integration",
-            format!("远端 Shell {shell:?} 暂不支持自动 Shell Integration"),
-        );
-    }
-    integration_kind.map(str::to_string)
-}
-
-async fn prepare_shell_integration_script(
-    handle: &russh::client::Handle<ssh_auth::SshClientHandler>,
-    kind: &str,
-) -> Result<String, String> {
-    let script = shell_integration_script(kind)
-        .ok_or_else(|| format!("不支持为 {kind} 准备 Shell Integration"))?;
-    let remote_path = format!(
-        "/tmp/.lazyterm-shell-integration-{}",
-        Uuid::new_v4().simple(),
-    );
-    let mut channel = handle
-        .channel_open_session()
-        .await
-        .map_err(|error| format!("打开 Shell Integration 临时文件通道失败: {error}"))?;
-    channel
-        .exec(true, format!("umask 077; command cat > '{remote_path}'"))
-        .await
-        .map_err(|error| format!("创建 Shell Integration 临时文件失败: {error}"))?;
-    channel
-        .data_bytes(script.as_bytes().to_vec())
-        .await
-        .map_err(|error| format!("写入 Shell Integration 临时文件失败: {error}"))?;
-    channel
-        .eof()
-        .await
-        .map_err(|error| format!("结束 Shell Integration 临时文件写入失败: {error}"))?;
-
-    let exit_status = tokio::time::timeout(Duration::from_secs(2), async {
-        let mut exit_status = None;
-        while let Some(message) = channel.wait().await {
-            match message {
-                ChannelMsg::ExitStatus {
-                    exit_status: status,
-                } => exit_status = Some(status),
-                ChannelMsg::Eof | ChannelMsg::Close => break,
-                _ => {}
-            }
-        }
-        exit_status
-    })
-    .await
-    .map_err(|_| "创建 Shell Integration 临时文件超时".to_string())?;
-    if exit_status != Some(0) {
-        return Err(format!(
-            "创建 Shell Integration 临时文件失败，退出状态: {exit_status:?}",
-        ));
-    }
-
-    Ok(remote_path)
-}
-
-async fn inject_shell_integration(
-    handle: &russh::client::Handle<ssh_auth::SshClientHandler>,
-    channel: &russh::Channel<russh::client::Msg>,
-    kind: &str,
-) -> Option<ShellIntegrationEchoFilter> {
-    let remote_path = match tokio::time::timeout(
-        Duration::from_secs(3),
-        prepare_shell_integration_script(handle, kind),
-    )
-    .await
-    {
-        Ok(Ok(path)) => path,
-        Ok(Err(error)) => {
-            logging::warn(
-                "SSH/shell-integration",
-                format!("无法准备远端 Shell Integration，当前会话不启用可靠命令通知: {error}"),
-            );
-            return None;
-        }
-        Err(_) => {
-            logging::warn(
-                "SSH/shell-integration",
-                "准备远端 Shell Integration 超时，当前会话不启用可靠命令通知",
-            );
-            return None;
-        }
-    };
-    let source_command = if kind == "fish" {
-        format!(" source '{remote_path}'; command rm -f -- '{remote_path}'\r")
-    } else {
-        format!(" . '{remote_path}'; command rm -f -- '{remote_path}'\r")
-    };
-    // The printable command and its executed OSC marker differ, so terminal echo
-    // cannot be mistaken for the acknowledgement (even across SSH packets).
-    let token = Uuid::new_v4().simple().to_string();
-    let prefix = format!(" command printf '\\033]633;LazyTermInit;{token}\\007';");
-    let marker = format!("\x1b]633;LazyTermInit;{token}\x07");
-    let command = format!("{prefix}{source_command}");
-
-    match channel.data_bytes(command.as_bytes().to_vec()).await {
-        Ok(()) => {
-            logging::info(
-                "SSH/shell-integration",
-                format!("已为当前 SSH 会话注入 {kind} Shell Integration"),
-            );
-            Some(ShellIntegrationEchoFilter {
-                command: command.trim_end_matches('\r').as_bytes().to_vec(),
-                marker: marker.into_bytes(),
-                pending: Vec::new(),
-            })
-        }
-        Err(error) => {
-            logging::warn(
-                "SSH/shell-integration",
-                format!("注入远端 Shell Integration 失败，当前会话不启用可靠命令通知: {error}"),
-            );
-            None
-        }
-    }
-}
-
 #[derive(Default)]
 struct SshOutputDecoder {
     pending: Vec<u8>,
@@ -350,107 +107,6 @@ impl SshOutputDecoder {
 
     fn finish(&mut self) -> String {
         String::from_utf8_lossy(&std::mem::take(&mut self.pending)).into_owned()
-    }
-}
-
-struct ShellIntegrationEchoFilter {
-    command: Vec<u8>,
-    marker: Vec<u8>,
-    pending: Vec<u8>,
-}
-
-impl ShellIntegrationEchoFilter {
-    // Ignore display-only escape sequences and soft-wrap line breaks when
-    // locating the echo, retaining offsets into the original terminal bytes.
-    fn echo_ranges(&self, end: usize) -> Vec<std::ops::Range<usize>> {
-        let mut visible = Vec::new();
-        let mut offsets = Vec::new();
-        let mut index = 0;
-        while index < end {
-            let byte = self.pending[index];
-            if byte == 0x1b && index + 1 < end {
-                match self.pending[index + 1] {
-                    b'[' => {
-                        index += 2;
-                        while index < end {
-                            let byte = self.pending[index];
-                            index += 1;
-                            if (0x40..=0x7e).contains(&byte) {
-                                break;
-                            }
-                        }
-                        continue;
-                    }
-                    b']' => {
-                        index += 2;
-                        while index < end {
-                            if self.pending[index] == 0x07 {
-                                index += 1;
-                                break;
-                            }
-                            if self.pending[index] == 0x1b
-                                && index + 1 < end
-                                && self.pending[index + 1] == b'\\'
-                            {
-                                index += 2;
-                                break;
-                            }
-                            index += 1;
-                        }
-                        continue;
-                    }
-                    _ => {}
-                }
-            }
-            if byte >= 0x20 && byte != 0x7f {
-                visible.push(byte);
-                offsets.push(index);
-            }
-            index += 1;
-        }
-        visible
-            .windows(self.command.len())
-            .enumerate()
-            .filter(|(_, window)| *window == self.command)
-            .map(|(index, _)| {
-                let mut echo_end = offsets[index + self.command.len() - 1] + 1;
-                if self.pending.get(echo_end) == Some(&b'\r') {
-                    echo_end += 1;
-                }
-                if self.pending.get(echo_end) == Some(&b'\n') {
-                    echo_end += 1;
-                }
-                offsets[index]..echo_end
-            })
-            .collect()
-    }
-
-    fn push(&mut self, data: &[u8]) -> Option<Vec<u8>> {
-        self.pending.extend_from_slice(data);
-        if let Some(end) = self
-            .pending
-            .windows(self.marker.len())
-            .position(|window| window == self.marker)
-        {
-            let mut output = Vec::new();
-            let mut preserved_from = 0;
-            for range in self.echo_ranges(end) {
-                output.extend_from_slice(&self.pending[preserved_from..range.start]);
-                // Replace the initial prompt when the shell renders its next
-                // prompt, without clearing the login banner or scrollback.
-                output.extend_from_slice(b"\r\x1b[2K");
-                preserved_from = range.end;
-            }
-            // Preserve startup output between the echo and acknowledgement, as
-            // well as all output if the shell did not echo the full command.
-            output.extend_from_slice(&self.pending[preserved_from..end]);
-            output.extend_from_slice(&self.pending[end + self.marker.len()..]);
-            return Some(output);
-        }
-        if self.pending.len() >= PROBE_OUTPUT_LIMIT {
-            return Some(std::mem::take(&mut self.pending));
-        }
-        None
     }
 }
 
@@ -772,16 +428,6 @@ pub async fn create_ssh_session<R: Runtime>(
             ));
         }
     };
-    let shell_integration_kind = if tmux_session_name.is_none() {
-        detect_shell_integration_kind(&handle).await
-    } else {
-        None
-    };
-    let mut integration_echo_filter = if let Some(kind) = shell_integration_kind.as_deref() {
-        inject_shell_integration(&handle, &channel, kind).await
-    } else {
-        None
-    };
     let handle = Arc::new(handle);
 
     let (control_tx, mut control_rx) = mpsc::unbounded_channel::<SshControlMsg>();
@@ -850,21 +496,9 @@ pub async fn create_ssh_session<R: Runtime>(
         let close_event_name = format!("terminal-close-{reader_session_id}");
         let mut remote_exit_status = None;
         let mut output_decoder = SshOutputDecoder::default();
-        let echo_deadline = tokio::time::Instant::now() + Duration::from_secs(3);
 
         let close_reason = loop {
-            let message = tokio::select! {
-                message = channel_reader.wait() => message,
-                _ = tokio::time::sleep_until(echo_deadline), if integration_echo_filter.is_some() => {
-                    if let Some(filter) = integration_echo_filter.take() {
-                        let text = output_decoder.push(&filter.pending);
-                        if !text.is_empty() {
-                            let _ = reader_app.emit(&event_name, text);
-                        }
-                    }
-                    continue;
-                }
-            };
+            let message = channel_reader.wait().await;
             if let Some(russh::ChannelMsg::ExtendedData { data, ext }) = &message {
                 logging::warn(
                     "SSH/channel",
@@ -877,16 +511,7 @@ pub async fn create_ssh_session<R: Runtime>(
             match message {
                 Some(russh::ChannelMsg::Data { data })
                 | Some(russh::ChannelMsg::ExtendedData { data, .. }) => {
-                    let output = if let Some(filter) = integration_echo_filter.as_mut() {
-                        let Some(output) = filter.push(&data) else {
-                            continue;
-                        };
-                        integration_echo_filter = None;
-                        std::borrow::Cow::Owned(output)
-                    } else {
-                        std::borrow::Cow::Borrowed(data.as_ref())
-                    };
-                    let text = output_decoder.push(&output);
+                    let text = output_decoder.push(&data);
                     if !text.is_empty() {
                         let _ = reader_app.emit(&event_name, text);
                     }
@@ -941,12 +566,7 @@ pub async fn create_ssh_session<R: Runtime>(
             }
         };
 
-        let mut remaining_output = if let Some(filter) = integration_echo_filter.take() {
-            output_decoder.push(&filter.pending)
-        } else {
-            String::new()
-        };
-        remaining_output.push_str(&output_decoder.finish());
+        let remaining_output = output_decoder.finish();
         if !remaining_output.is_empty() {
             let _ = reader_app.emit(&event_name, remaining_output);
         }

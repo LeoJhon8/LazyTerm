@@ -20,6 +20,7 @@ import { resolveSshCredential } from "@/store/credentials";
 import { useSettingsStore } from "@/store/settings";
 import { useI18n } from "@/i18n";
 import { useNotificationsStore } from "@/store/notifications";
+import { uploadSftpFiles } from "@/store/sftp-upload";
 
 interface SftpLocalFile {
   path: string;
@@ -468,8 +469,8 @@ export function SftpUploadDialog({ open, onOpenChange, targetNode }: SftpUploadD
   const handleUpload = async () => {
     if (!targetNode || files.length === 0 || !remotePath.trim()) return;
 
-      const config = resolveSshCredential(targetNode.config as SSHConfig);
-    const uploadId = `${targetNode.id}-${Date.now()}`;
+    const config = resolveSshCredential(targetNode.config as SSHConfig);
+    const uploadId = crypto.randomUUID();
     currentUploadIdRef.current = uploadId;
 
     try {
@@ -488,7 +489,7 @@ export function SftpUploadDialog({ open, onOpenChange, targetNode }: SftpUploadD
       progressNotificationIdRef.current = addNotification({
         type: "info",
         source: "sftp",
-        title: "SFTP 上传中",
+        title: t("SFTP 上传中"),
         message: `${targetNode.name} · ${formatUploadProgressMessage(0, selectedTotal)}`,
         details: buildUploadNotificationDetails(remotePaths),
       });
@@ -509,7 +510,7 @@ export function SftpUploadDialog({ open, onOpenChange, targetNode }: SftpUploadD
           lastNotificationProgressRef.current = now;
           updateNotification(progressNotificationIdRef.current, {
             type: "info",
-            title: "SFTP 上传中",
+            title: t("SFTP 上传中"),
             message: `${targetNode.name} · ${formatUploadProgressMessage(payload.overall_sent, payload.overall_total)}`,
             details: buildUploadNotificationDetails(
               remotePaths,
@@ -520,31 +521,30 @@ export function SftpUploadDialog({ open, onOpenChange, targetNode }: SftpUploadD
         }
       });
 
-      await invokeTauri(
-        "sftp_upload_files",
-        {
-          config: {
-            host: config.host,
-            port: config.port,
-            username: config.username,
-            password: config.password,
-            private_key_path: config.privateKeyPath,
-            auto_update_changed_host_keys: useSettingsStore.getState().autoUpdateChangedSshHostKeys,
-          },
-          files: items,
-          progressEvent: eventName,
-          uploadId: uploadId,
+      const result = await uploadSftpFiles({
+        config: {
+          host: config.host,
+          port: config.port,
+          username: config.username,
+          password: config.password,
+          private_key_path: config.privateKeyPath,
+          auto_update_changed_host_keys: useSettingsStore.getState().autoUpdateChangedSshHostKeys,
         },
-        { scope: "FE/sftp-dialog/upload" }
-      );
+        files: items,
+        progressEvent: eventName,
+        uploadId,
+      });
 
-      setMessage({ text: t("上传完成"), type: "success" });
+      const type = result.uploadedPaths.length ? "success" : "info";
+      setMessage({ text: result.title, type });
       if (progressNotificationIdRef.current) {
         updateNotification(progressNotificationIdRef.current, {
-          type: "success",
-          title: t("上传完成"),
-          message: `${targetNode.name} · ${formatUploadProgressMessage(selectedTotal, selectedTotal)}`,
-          details: buildUploadNotificationDetails(remotePaths),
+          type,
+          title: result.title,
+          message: result.bytesSent
+            ? `${targetNode.name} · ${formatUploadProgressMessage(result.bytesSent, result.bytesSent)}`
+            : targetNode.name,
+          details: buildUploadNotificationDetails(result.uploadedPaths),
           read: false,
         });
       }
@@ -552,6 +552,18 @@ export function SftpUploadDialog({ open, onOpenChange, targetNode }: SftpUploadD
         onOpenChange(false);
       }, 1000);
     } catch (error) {
+      if (error === "SFTP_UPLOAD_CANCELLED") {
+        setMessage({ text: t("已取消上传"), type: "info" });
+        if (progressNotificationIdRef.current) {
+          updateNotification(progressNotificationIdRef.current, {
+            type: "warning",
+            title: t("已取消上传"),
+            message: targetNode.name,
+            read: false,
+          });
+        }
+        return;
+      }
       logger.error("FE/sftp-dialog", "上传失败", error);
       const errorMessage = t("上传失败: {error}", { error: String(error) });
       setMessage({ text: errorMessage, type: "error" });
@@ -574,6 +586,7 @@ export function SftpUploadDialog({ open, onOpenChange, targetNode }: SftpUploadD
       }
     } finally {
       setUploading(false);
+      currentUploadIdRef.current = null;
       if (progressUnlistenRef.current) {
         progressUnlistenRef.current();
         progressUnlistenRef.current = null;
@@ -591,27 +604,10 @@ export function SftpUploadDialog({ open, onOpenChange, targetNode }: SftpUploadD
         { uploadId: currentUploadIdRef.current },
         { scope: "FE/sftp-dialog/cancel" }
       );
-      setMessage({ text: t("已取消上传"), type: "info" });
-      if (progressNotificationIdRef.current) {
-        updateNotification(progressNotificationIdRef.current, {
-          type: "warning",
-          title: t("已取消上传"),
-          message: targetNode?.name,
-          read: false,
-        });
-      } else {
-        addNotification({
-          type: "warning",
-          source: "sftp",
-          title: t("已取消上传"),
-          message: targetNode?.name,
-        });
-      }
     } catch (error) {
       logger.error("FE/sftp-dialog", "取消上传失败", error);
     } finally {
       setStopping(false);
-      setUploading(false);
     }
   };
 
