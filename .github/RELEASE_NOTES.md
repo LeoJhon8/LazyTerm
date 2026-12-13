@@ -1,14 +1,16 @@
-## 26.121.3029 更新 / Changes
+## 26.121.5375 更新 / Changes
 
-- 桌面版新增统一的 SFTP 文件管理侧栏。通过会话或标签页菜单打开后，可用标题栏的 SFTP 图标收起和展开。侧栏默认位于右侧，可在布局设置中移到左侧。
-- SFTP 在浏览期间保持会话，从已连接的标签页打开时可复用 SSH 连接，减少切换目录时的等待。
-- 支持拖入文件和目录以加入上传列表，支持递归下载目录。收起侧栏时，传输会继续。
-- 导航按钮区分浏览历史和上级目录。双击目录时显示加载反馈，较长的远程路径优先显示末尾。
+- SFTP 上传和下载遇到同名文件时，可逐个选择覆盖、跳过或停止传输。下载完成后才替换本地文件，若检测到目标在传输期间发生变化，下载会停止。
+- 递归下载保留空目录，在 macOS 上覆盖普通文件时保留读写和执行权限。修复了部分服务器刷新目录时路径不断变长的问题。
+- 将标签页拖入另一工作区时保留原有分屏布局。修复了切换分屏后终端抢走搜索框焦点的问题。
+- 改进终端启动输出和中文字符显示。普通本地终端连续快速退出时，最多自动重试 3 次，之后可手动重启。
+- JSON 备份和 Git 同步会检查会话端口，并指出需要修正的会话。选择 Git 仓库只保存目录，点击「同步文件」后才写入配置。「推送」只提交 `lazy-term-config.json`，再推送当前分支。
 
-- The desktop app has a unified SFTP file manager. Open it from a session or tab menu and toggle it with the SFTP icon in the title bar. It opens on the right by default and can move to the left in Layout settings.
-- The file manager keeps its SFTP session open while browsing and can reuse an active SSH tab's connection, reducing wait times when switching directories.
-- Drop files or folders onto the panel to add them to the upload list, or download folders recursively. Transfers continue when the panel is collapsed.
-- Separate buttons go back in browsing history or up to the parent directory. Double-clicking a folder shows a loading indicator. Long remote paths show the end of the path by default.
+- SFTP uploads and downloads let you overwrite, skip, or stop at each filename conflict. Downloads replace local files only after writing finishes and stop if the destination has changed.
+- Recursive downloads preserve empty folders. On macOS, overwriting a regular file preserves its read, write, and execute permissions. Refreshing a directory on some servers no longer adds repeated path prefixes.
+- Dragging a tab into another workspace preserves its split layout. Switching panes now lets you type in the search box without the terminal taking focus.
+- Improved startup output and rendering of multibyte characters. If a local shell repeatedly exits shortly after launch, LazyTerm retries up to three times and then offers a manual restart.
+- JSON backup and Git sync identify sessions with invalid ports. Selecting a Git folder only saves its location. Sync writes the configuration file. Push commits only `lazy-term-config.json` before pushing the current branch.
 
 ## 下载 / Downloads
 
