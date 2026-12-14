@@ -75,7 +75,10 @@ function resolveOverlayMode(
     return hasConnectionHistory ? "disconnected" : "failed";
   }
 
-  if (READY_STATES.includes(payload.state)) {
+  // 分屏或最大化会重新挂载视图。已连接的宿主可能只回放最近的窗口事件，
+  // 不会为了新视图再次发送 connected。实际显示仍由连接状态和认证弹窗共同控制。
+  if (READY_STATES.includes(payload.state)
+    || (hasConnectionHistory && ["hidden", "visible", "focused", "mounted", "state"].includes(payload.state))) {
     return "none";
   }
 

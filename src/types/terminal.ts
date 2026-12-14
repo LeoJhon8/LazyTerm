@@ -276,6 +276,7 @@ export interface INativeRdpConnector extends ISessionConnector {
   getLatestState(): NativeRdpStatePayload;
   hasEverConnected(): boolean;
   onState(handler: (payload: NativeRdpStatePayload) => void): Promise<void>;
+  onFocus(handler: () => void): () => void;
   onClose(handler: () => void): () => void;
   mount(rect: NativeHostRect): Promise<void>;
   setOverlayRect(rect: NativeHostRect | null): Promise<void>;

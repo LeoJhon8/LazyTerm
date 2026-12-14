@@ -327,22 +327,6 @@ export function setSplitRatio(
   return { ...root, children: newChildren };
 }
 
-/**
- * 最大化叶子节点 — 将树根替换为该叶子
- */
-export function maximizeLeaf(root: PaneNode | null, leafId: string): PaneNode | null {
-  if (!root) return null;
-
-  const leaf = findLeafById(root, leafId);
-  if (!leaf) {
-    logger.error("FE/pane-utils/maximizeLeaf", "Leaf not found", { leafId });
-    return root;
-  }
-
-  logger.info("FE/pane-utils/maximizeLeaf", "Maximized leaf", { leafId, sessionId: leaf.sessionId });
-  return { ...leaf }; // 返回叶子的副本作为新的根
-}
-
 // ========== 工具函数 ==========
 
 /** 限制比例范围 */

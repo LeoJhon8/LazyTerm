@@ -66,7 +66,7 @@ interface TabsState {
   // --- Workspace Tabs ---
   tabs: TabWorkspace[];
   activeTabId: string | null;
-  addTab: (tabData: Partial<TabWorkspace>) => string;
+  addTab: (tabData: Partial<TabWorkspace>, afterTabId?: string) => string;
   removeTab: (id: string) => void;
   setActiveTabId: (id: string | null) => void;
   updateTab: (id: string, updates: Partial<Pick<TabWorkspace, "title">>) => void;
@@ -353,17 +353,25 @@ export const useTabsStore = create<TabsState>()(
           }));
         },
 
-        addTab: (tabData) => {
+        addTab: (tabData, afterTabId) => {
           const id = tabData.id || Math.random().toString(36).substring(2, 11);
           const title = tabData.title || "Terminal";
           const tab = { id, title, pinned: tabData.pinned };
 
-          set((state) => ({
-            tabs: tab.pinned
-              ? [...state.tabs.filter((item) => item.pinned), tab, ...state.tabs.filter((item) => !item.pinned)]
-              : [...state.tabs, tab],
-            activeTabId: id,
-          }));
+          set((state) => {
+            const tabs = [...state.tabs];
+            const anchor = afterTabId ? tabs.findIndex((item) => item.id === afterTabId) : -1;
+            // 固定标签始终排在前面，从固定工作区分出的普通标签放在普通区最左侧。
+            let index = tabs.length;
+            if (anchor >= 0 && Boolean(tabs[anchor].pinned) === Boolean(tab.pinned)) {
+              index = anchor + 1;
+            } else if (tab.pinned || anchor >= 0) {
+              const firstUnpinned = tabs.findIndex((item) => !item.pinned);
+              if (firstUnpinned >= 0) index = firstUnpinned;
+            }
+            tabs.splice(index, 0, tab);
+            return { tabs, activeTabId: id };
+          });
           return id;
         },
 

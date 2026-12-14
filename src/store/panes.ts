@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { tCurrent } from "@/i18n";
 import { logger } from "@/lib/logger";
 import { useTabsStore } from "./tabs";
 import {
@@ -14,7 +15,6 @@ import {
   removeLeaf,
   setLeafSession as setLeafSessionUtil,
   setSplitRatio as setSplitRatioUtil,
-  maximizeLeaf as maximizeLeafUtil,
   getNextFocusableLeaf,
   getLeafCount,
 } from "@/lib/pane-utils";
@@ -74,13 +74,8 @@ interface PanesState {
    */
   removePane: (leafId: string) => boolean;
   
-  /**
-   * 最大化叶子面板
-   */
-  maximizePane: (leafId: string) => {
-    keptSessionId: string | null;
-    detachedSessionIds: string[];
-  } | null;
+  /** 将最大化面板移到右侧新标签，其余面板保留在原工作区。 */
+  maximizePane: (leafId: string) => boolean;
   
   /**
    * 设置叶子面板的会话
@@ -280,42 +275,37 @@ export const usePanesStore = create<PanesState>()(
     },
 
     maximizePane: (leafId) => {
-      const tabId = getActiveTabId();
-      if (!tabId) return null;
+      const tabs = useTabsStore.getState();
+      const tabId = tabs.activeTabId;
+      if (!tabId) return false;
 
-      const ws = get().getActiveWorkspace();
-      const leaves = getAllLeaves(ws.rootNode);
-      const keptLeaf = leaves.find((leaf) => leaf.id === leafId);
-      if (!keptLeaf) {
-        logger.error("FE/store/panes", "Leaf not found for maximize", { tabId, leafId });
-        return null;
-      }
+      const ws = get().workspaces[tabId];
+      if (ws?.rootNode?.type !== "split") return false;
+      const maximizedLeaf = findLeafById(ws.rootNode, leafId);
+      if (!maximizedLeaf) return false;
 
-      const detachedSessionIds = leaves
-        .filter((leaf) => leaf.id !== leafId)
-        .map((leaf) => leaf.sessionId)
-        .filter((sessionId): sessionId is string => !!sessionId);
-      const newRoot = maximizeLeafUtil(ws.rootNode, leafId);
-      const removedLeafIds = new Set(leaves.filter((leaf) => leaf.id !== leafId).map((leaf) => leaf.id));
+      // 仅折叠被选面板的父节点，保留其余分屏的方向、比例、面板 ID 和字号。
+      const remainingRoot = removeLeaf(ws.rootNode, leafId);
+      if (!remainingRoot) return false;
+      const remainingLeaves = getAllLeaves(remainingRoot);
+      const remainingFocus = remainingLeaves.find((leaf) => leaf.id === ws.focusedPaneId)
+        ?? remainingLeaves[0];
+      const titles = new Map(tabs.sessions.map((session) => [session.id, session.title]));
+      const maximizedTabId = tabs.addTab({
+        title: titles.get(maximizedLeaf.sessionId) || tCurrent("新标签"),
+      }, tabId);
+
       set((state) => ({
         workspaces: {
           ...state.workspaces,
-          [tabId]: { rootNode: newRoot, focusedPaneId: leafId },
+          [tabId]: { rootNode: remainingRoot, focusedPaneId: remainingFocus.id },
+          [maximizedTabId]: { rootNode: maximizedLeaf, focusedPaneId: leafId },
         },
-        paneFontSizeOverrides: Object.fromEntries(
-          Object.entries(state.paneFontSizeOverrides).filter(([id]) => !removedLeafIds.has(id))
-        ),
       }));
-      logger.info("FE/store/panes", "Maximized pane and detached sibling sessions", {
-        tabId,
-        leafId,
-        keptSessionId: keptLeaf.sessionId,
-        detachedSessionIds,
+      tabs.updateTab(tabId, {
+        title: remainingLeaves.map((leaf) => titles.get(leaf.sessionId) || tCurrent("新标签")).join(" | "),
       });
-      return {
-        keptSessionId: keptLeaf.sessionId,
-        detachedSessionIds,
-      };
+      return true;
     },
 
     setPaneSession: (leafId, sessionId) => {

@@ -46,12 +46,6 @@ internal sealed class HostApplicationContext : ApplicationContext
 
         _hostForm = new HostForm(Emit);
         _hostForm.FormClosed += (_, _) => ExitThread();
-        _hostForm.HostClicked += () => Emit(new SidecarOutboundMessage
-        {
-            Type = "focused",
-            Detail = "宿主窗口收到点击，焦点已回到 sidecar 子窗口。",
-            Rect = _hostForm.CurrentRect,
-        });
 
         // Ensure the window handle exists before background threads call BeginInvoke.
         _ = _hostForm.Handle;
@@ -301,7 +295,6 @@ internal sealed class HostForm : Form
     private bool _rectUpdatePosted;
     private NativeHostRectPayload? _overlayRect;
 
-    public event Action? HostClicked;
     public NativeHostRectPayload? CurrentRect { get; private set; }
 
     public HostForm(Action<SidecarOutboundMessage> emit)
@@ -382,9 +375,11 @@ internal sealed class HostForm : Form
         _horizontalScrollBar.Scroll += (_, _) => LayoutRemoteDesktop();
         _verticalScrollBar.Scroll += (_, _) => LayoutRemoteDesktop();
 
-        _panel.Click += (_, _) => HostClicked?.Invoke();
-        _titleLabel.Click += (_, _) => HostClicked?.Invoke();
-        _detailLabel.Click += (_, _) => HostClicked?.Invoke();
+        // MsTscAx 的子窗口自行接收鼠标输入，点击远程桌面不会冒泡到外层 Panel。
+        Activated += ReportHostFocus;
+        _panel.Click += ReportHostFocus;
+        _titleLabel.Click += ReportHostFocus;
+        _detailLabel.Click += ReportHostFocus;
 
         _stateTimer = new System.Windows.Forms.Timer { Interval = 1000 };
         _stateTimer.Tick += (_, _) => PollConnectionState();
@@ -659,6 +654,15 @@ internal sealed class HostForm : Form
         _showRequested = false;
         EmitState("state", "收到 hide 请求，准备隐藏并停放宿主窗口。", CurrentRect);
         UpdateHostVisibility();
+    }
+
+    private void ReportHostFocus(object? sender, EventArgs e)
+    {
+        // 初次 Show 和停放在屏幕外的窗口不能改变工作区的焦点。
+        if (_hostVisible && _showRequested && !_disposing)
+        {
+            EmitState("focused", "远程桌面宿主窗口已获得焦点。", CurrentRect);
+        }
     }
 
     public void FocusHost()

@@ -34,6 +34,7 @@ export class NativeRdpConnector implements INativeRdpConnector {
   private closeUnlisten: UnlistenFn | null = null;
   private stateUnlisten: UnlistenFn | null = null;
   private closeHandlers = new Set<() => void>();
+  private readonly focusHandlers = new Set<() => void>();
   private readonly connectionStateEmitter = new ConnectionStateEmitter("FE/connector/native-rdp/connection-state");
   private stateHandlers = new Set<(payload: NativeRdpStatePayload) => void>();
   private listenersReady = false;
@@ -150,6 +151,12 @@ export class NativeRdpConnector implements INativeRdpConnector {
     }
     await this.ensureEventListeners(this.requestedSessionId);
     this.readiness.mark(this.readinessCycle, "listeners");
+  }
+
+  // 焦点只来自新事件，不能像 onState 一样在重新挂载分屏时回放上次状态。
+  onFocus(handler: () => void): () => void {
+    this.focusHandlers.add(handler);
+    return () => this.focusHandlers.delete(handler);
   }
 
   onClose(handler: () => void): () => void {
@@ -343,6 +350,9 @@ export class NativeRdpConnector implements INativeRdpConnector {
       });
     }
     this.notifyStateHandlers(payload);
+    if (payload.state === "focused" && this.visibilityApplied && !this.authenticationWarningVisible) {
+      this.focusHandlers.forEach((handler) => handler());
+    }
   }
 
   private notifyStateHandlers(payload: NativeRdpStatePayload): void {

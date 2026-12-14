@@ -93,7 +93,8 @@ export function startTabDrag(
 
   // 监听全局鼠标移动来追踪指针位置
   pointerMoveHandler = (e: PointerEvent) => {
-    if (tabDragState.input === "pointer" && (e.buttons & 1) === 0) {
+    if (tabDragState.input !== "pointer") return;
+    if ((e.buttons & 1) === 0) {
       cancelTabDrag("pointer-lost");
       return;
     }
@@ -110,7 +111,7 @@ export function startTabDrag(
 /**
  * 结束标签拖拽（由 TabBar 调用）
  */
-export function endTabDrag() {
+export function endTabDrag(allowSplit: boolean) {
   if (!tabDragState.isDragging || !tabDragState.sessionId) {
     detachPointerTracking();
     return;
@@ -123,7 +124,7 @@ export function endTabDrag() {
   resetTabDragState();
 
   window.dispatchEvent(new CustomEvent(TAB_DRAG_END_EVENT, {
-    detail: { sessionId, x, y },
+    detail: allowSplit ? { sessionId, x, y } : null,
   }));
 }
 

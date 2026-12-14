@@ -19,11 +19,6 @@ import {
   ArrowLeftToLine,
   ArrowRightToLine,
   Copy,
-  Server,
-  Terminal,
-  AppWindow,
-  ScreenShare,
-  Usb,
   LayoutTemplate,
   Radio,
   Upload,
@@ -43,6 +38,7 @@ import { flushSync } from "react-dom";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 import { SshBackgroundModeMenuItem } from "@/components/layout/SshBackgroundModeControl";
+import { SessionIcon } from "@/components/layout/SessionIcon";
 import { togglePinnedTab } from "@/lib/pinned-tabs";
 
 function getTabIcon(type: TerminalSession["type"] | undefined, isSplit?: boolean) {
@@ -50,22 +46,7 @@ function getTabIcon(type: TerminalSession["type"] | undefined, isSplit?: boolean
     return <Columns className="tab-session-icon opacity-70" />;
   }
 
-  switch (type) {
-    case "ssh":
-      return <Server className="tab-session-icon connection-icon connection-icon-remote" />;
-    case "rdp":
-      return <AppWindow className="tab-session-icon connection-icon connection-icon-remote" />;
-    case "vnc":
-      return <ScreenShare className="tab-session-icon connection-icon connection-icon-remote" />;
-    case "serial":
-      return <Usb className="tab-session-icon connection-icon connection-icon-device" />;
-    case "telnet":
-      return <Terminal className="tab-session-icon connection-icon connection-icon-shell" />;
-    case "local":
-      return <Terminal className="tab-session-icon connection-icon connection-icon-shell" />;
-    default:
-      return null;
-  }
+  return type ? <SessionIcon type={type} className="tab-session-icon" /> : null;
 }
 
 export function SortableTab({
@@ -73,6 +54,7 @@ export function SortableTab({
   title,
   displayTitle,
   active,
+  pointerDrag,
   pinned,
   canCloseLeft,
   canCloseRight,
@@ -104,6 +86,7 @@ export function SortableTab({
   title: string;
   displayTitle: string;
   active: boolean;
+  pointerDrag: { initialTabId: string | null } | null;
   pinned?: boolean;
   canCloseLeft: boolean;
   canCloseRight: boolean;
@@ -140,7 +123,14 @@ export function SortableTab({
     transform,
     transition,
     isDragging,
+    activeIndex,
+    overIndex,
+    isOver,
   } = useSortable({ id });
+  const pointerSorting = pointerDrag !== null;
+  const insertionSide = pointerSorting && isOver && !isDragging && activeIndex >= 0 && overIndex >= 0
+    ? (activeIndex < overIndex ? "after" : "before")
+    : undefined;
   const [contextMenuKey, setContextMenuKey] = useState(0);
   const contextMenuTriggerRef = useRef<HTMLDivElement | null>(null);
 
@@ -197,13 +187,16 @@ export function SortableTab({
   return (
     <div
       ref={setNodeRef}
+      data-tab-id={id}
+      data-insert={insertionSide}
+      data-split-target={pointerSorting && active && !isDragging ? "true" : undefined}
       style={{
-        transform: CSS.Transform.toString(transform),
-        transition,
-        opacity: isDragging ? 0.7 : 1,
-        zIndex: isDragging ? 20 : undefined,
+        transform: pointerSorting ? undefined : CSS.Transform.toString(transform),
+        transition: pointerSorting ? undefined : transition,
+        opacity: isDragging ? (pointerSorting ? 0.35 : 0.7) : 1,
+        zIndex: isDragging && !pointerSorting ? 20 : undefined,
       }}
-      className="shrink-0"
+      className={cn("relative shrink-0", pointerSorting && "pointer-events-none")}
     >
       <ContextMenu
         key={contextMenuKey}
@@ -217,9 +210,15 @@ export function SortableTab({
                 active
                   ? "tab-item-active"
                   : ""
-              } ${isDragging ? "bg-background/90 shadow-lg ring-1 ring-border/70" : ""}`}
+              } ${isDragging && !pointerSorting ? "bg-background/90 shadow-lg ring-1 ring-border/70" : ""}`}
               aria-label={tabTooltip}
               aria-current={active ? "page" : undefined}
+              style={pointerDrag ? {
+                // 悬停切换工作区时保持原字重，避免文字宽度变化推挤相邻标签。
+                fontWeight: id === pointerDrag.initialTabId
+                  ? "var(--app-font-weight-bold)"
+                  : "var(--app-font-weight-medium)",
+              } : undefined}
               onClick={() => onSwitch(id)}
               onKeyUp={handleKeyUp}
               onPointerEnter={loadTags}

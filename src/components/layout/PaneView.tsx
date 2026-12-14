@@ -1,6 +1,7 @@
 import { HoverTooltip } from "@/components/ui/tooltip";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { X, Maximize2 } from "lucide-react";
+import { X, Maximize2, PanelBottom, PanelLeft, PanelRight, PanelTop } from "lucide-react";
+import { SessionIcon } from "./SessionIcon";
 
 import { usePanesStore } from "@/store/panes";
 import { useTabsStore } from "@/store/tabs";
@@ -10,6 +11,7 @@ import {
   VncViewClass,
 } from "@/components/terminal";
 import { cn } from "@/lib/utils";
+import { IS_DESKTOP } from "@/lib/platform";
 import { getDropZone, dropZoneToDirection, type DropZone } from "@/lib/pane-utils";
 import { logger } from "@/lib/logger";
 import {
@@ -25,9 +27,10 @@ import { connectionQualityScheduler } from "@/services/connection/ConnectionQual
 interface PaneViewProps {
   paneId: string;
   isVisible: boolean;
+  isSplit: boolean;
 }
 
-export function PaneView({ paneId, isVisible }: PaneViewProps) {
+export function PaneView({ paneId, isVisible, isSplit }: PaneViewProps) {
   const activeTabId = useTabsStore((state) => state.activeTabId);
   const focusedPaneId = usePanesStore((state) =>
     activeTabId ? state.workspaces[activeTabId]?.focusedPaneId : null
@@ -36,13 +39,6 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
   const removePane = usePanesStore((state) => state.removePane);
   const maximizePane = usePanesStore((state) => state.maximizePane);
   const mergeWorkspace = usePanesStore((state) => state.mergeWorkspace);
-  const paneCount = usePanesStore((state) =>
-    activeTabId
-      ? (state.workspaces[activeTabId]?.rootNode
-        ? state.getAllLeaves(activeTabId).length
-        : 0)
-      : 0
-  );
 
   const [dropZone, setDropZone] = useState<DropZone | null>(null);
   const [isTabDragging, setIsTabDragging] = useState(false);
@@ -51,8 +47,21 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
   const leaf = usePanesStore((state) => state.getLeafById(paneId));
   const isFocused = focusedPaneId === paneId;
   const session = useTabsStore((state) => state.sessions.find((item) => item.id === leaf?.sessionId));
-  const isNativeRdpPane = session?.type === "rdp" && session.connector?.protocol === "rdp" && session.connector.backend === "msrdpax";
-  const showDockedPaneControls = paneCount > 1 && isNativeRdpPane;
+  const nativeRdp = session?.connector?.protocol === "rdp" && session.connector.backend === "msrdpax"
+    ? session.connector
+    : null;
+  const isNativeRdpPane = nativeRdp !== null;
+  const showDockedPaneControls = isSplit && (IS_DESKTOP || isNativeRdpPane);
+
+  useEffect(() => {
+    if (!nativeRdp || !isVisible || !isSplit) return;
+    return nativeRdp.onFocus(() => {
+      if (useTabsStore.getState().activeTabId !== activeTabId) return;
+      if (usePanesStore.getState().getActiveWorkspace().focusedPaneId !== paneId) {
+        focusPane(paneId);
+      }
+    });
+  }, [nativeRdp, isVisible, isSplit, activeTabId, paneId, focusPane]);
 
   useEffect(() => {
     const sessionId = session?.id;
@@ -125,7 +134,7 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
 
       const { x, y } = detail;
       setIsTabDragging(true);
-      setDropZone(getDropZoneAt(x, y));
+      setDropZone(detail.sessionId === useTabsStore.getState().activeTabId ? null : getDropZoneAt(x, y));
     };
 
     const handleDragEnd = (event: Event) => {
@@ -169,7 +178,7 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
     window.addEventListener(TAB_DRAG_END_EVENT, handleDragEnd);
     window.addEventListener(TAB_DRAG_CANCEL_EVENT, handleDragCancel);
 
-    if (tabDragState.isDragging) {
+    if (tabDragState.input === "pointer" && tabDragState.sessionId !== useTabsStore.getState().activeTabId) {
       setIsTabDragging(true);
       setDropZone(getDropZoneAt(tabDragState.pointerX, tabDragState.pointerY));
     }
@@ -206,39 +215,18 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
   const handleMaximize = useCallback((event: React.MouseEvent) => {
     event.stopPropagation();
 
-    const currentTabId = useTabsStore.getState().activeTabId;
-    const result = maximizePane(paneId);
-    if (!currentTabId || !result) {
-      return;
-    }
-
-    const tabsStore = useTabsStore.getState();
-    const keptSession = result.keptSessionId
-      ? tabsStore.sessions.find((item) => item.id === result.keptSessionId) ?? null
-      : null;
-
-    if (keptSession) {
-      tabsStore.updateTab(currentTabId, { title: keptSession.title });
-    }
-
-    result.detachedSessionIds.forEach((sessionId) => {
-      const detachedSession = useTabsStore.getState().sessions.find((item) => item.id === sessionId);
-      useTabsStore.getState().addTab({
-        title: detachedSession?.title ?? "Terminal",
-      });
-      usePanesStore.getState().addPane(sessionId);
-    });
-
-    useTabsStore.getState().setActiveTabId(currentTabId);
-    focusPane(paneId);
+    if (!maximizePane(paneId)) return;
     requestAnimationFrame(() => {
       window.dispatchEvent(new Event("lazy-term-focus"));
     });
-  }, [focusPane, maximizePane, paneId]);
+  }, [maximizePane, paneId]);
 
   if (!leaf || !session) {
     return null;
   }
+
+  // 只在指针进入原生 RDP 面板时让出拖放区域，标签栏内排序保持远程画面可见。
+  const previewNativeDrop = isNativeRdpPane && isTabDragging && dropZone !== null;
 
   return (
     <div
@@ -246,17 +234,39 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
       data-focused={isFocused ? "true" : "false"}
       className={cn(
         "workspace-pane group relative flex h-full w-full min-h-0 flex-col overflow-hidden transition-colors",
-        paneCount > 1 && "border border-border/40",
-        paneCount > 1 && isFocused && "border-primary/70",
+        isSplit && "border",
+        isSplit && !IS_DESKTOP && (isFocused ? "border-primary/70" : "border-border/40"),
       )}
       onClick={handlePaneClick}
       onFocusCapture={handlePaneClick}
     >
       {showDockedPaneControls && (
-        <div className="relative z-20 flex h-8 shrink-0 items-center justify-end border-b border-border/50 bg-background/95 pl-2 backdrop-blur-sm">
-          <div className="mr-auto truncate text-[11px] text-muted-foreground/70">
-            {session.title}
-          </div>
+        <div
+          className={cn(
+            "relative z-20 flex shrink-0 items-center border-b",
+            IS_DESKTOP
+              ? "pane-header"
+              : "h-8 justify-end border-border/50 bg-background/95 pl-2 backdrop-blur-sm",
+          )}
+          onMouseDown={(event) => {
+            // 点击当前标题的空白处时保留终端输入焦点。
+            if (IS_DESKTOP && isFocused && !(event.target as Element).closest("button")) {
+              event.preventDefault();
+            }
+          }}
+        >
+          {IS_DESKTOP ? (
+            <div className="pane-title flex min-w-0 flex-1 items-center gap-1.5">
+              <SessionIcon type={session.type} className="size-3.5 shrink-0" />
+              <HoverTooltip content={session.title}>
+                <span className="truncate">{session.title}</span>
+              </HoverTooltip>
+            </div>
+          ) : (
+            <div className="mr-auto truncate text-[11px] text-muted-foreground/70">
+              {session.title}
+            </div>
+          )}
           <PaneControlButtons
             onClose={handleClose}
             onMaximize={handleMaximize}
@@ -272,7 +282,7 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
             key={session.id}
             paneId={paneId}
             sessionId={session.id}
-            isVisible={isVisible}
+            isVisible={isVisible && !previewNativeDrop}
           />
         ) : session.type === "vnc" ? (
           <VncViewClass
@@ -291,9 +301,15 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
         )}
       </div>
 
+      {previewNativeDrop && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-background px-4 text-sm text-muted-foreground">
+          <SessionIcon type={session.type} className="size-5 shrink-0" />
+          <span className="truncate">{session.title}</span>
+        </div>
+      )}
       {isTabDragging && dropZone && <DropZoneOverlay zone={dropZone} />}
 
-      {!showDockedPaneControls && paneCount > 1 && (
+      {!showDockedPaneControls && isSplit && (
         <PaneControls
           onClose={handleClose}
           onMaximize={handleMaximize}
@@ -304,13 +320,16 @@ export function PaneView({ paneId, isVisible }: PaneViewProps) {
   );
 }
 
+const dropZoneIcons = { left: PanelLeft, right: PanelRight, top: PanelTop, bottom: PanelBottom };
+
 function DropZoneOverlay({ zone }: { zone: DropZone }) {
   const { t } = useI18n();
+  const ZoneIcon = dropZoneIcons[zone];
   const overlayStyle: Record<DropZone, string> = {
     left: "left-0 top-0 h-full w-1/2",
-    right: "right-0 top-0 h-full w-1/2",
+    right: "left-1/2 top-0 h-full w-1/2",
     top: "left-0 top-0 h-1/2 w-full",
-    bottom: "left-0 bottom-0 h-1/2 w-full",
+    bottom: "left-0 top-1/2 h-1/2 w-full",
   };
   const overlayLabel: Record<DropZone, string> = {
     left: t("← 左侧分屏"),
@@ -323,13 +342,18 @@ function DropZoneOverlay({ zone }: { zone: DropZone }) {
     <div className="pointer-events-none absolute inset-0 z-50">
       <div
         className={cn(
-          "absolute rounded-sm border-2 border-primary/60 bg-primary/15 transition-all duration-150",
+          "absolute transition-all duration-150 motion-reduce:transition-none",
+          IS_DESKTOP ? "pane-drop-zone" : "rounded-sm border-2 border-primary/60 bg-primary/15",
           overlayStyle[zone],
         )}
       >
         <div className="absolute inset-0 flex items-center justify-center">
-          <div className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-lg">
-            {overlayLabel[zone]}
+          <div className={cn(
+            "rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-lg",
+            IS_DESKTOP && "pane-drop-label",
+          )}>
+            {IS_DESKTOP && <ZoneIcon className="size-4 shrink-0" aria-hidden="true" />}
+            <span>{overlayLabel[zone]}</span>
           </div>
         </div>
       </div>
@@ -379,7 +403,7 @@ function PaneControlButtons({
   const { t } = useI18n();
 
   return (
-    <div className={cn("flex items-center gap-1 pr-2", compact ? "" : "pt-1")}>
+    <div className={cn("pane-actions flex items-center gap-1 pr-2", compact ? "" : "pt-1")}>
       {showMaximize && (
         <HoverTooltip content={t("最大化面板")}>
           <button

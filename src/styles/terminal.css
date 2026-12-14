@@ -81,13 +81,149 @@
   border-radius: 2px;
 }
 
+/* 桌面分屏只在工作区最外层留白，嵌套分屏共用同一间距。 */
+.workspace-split {
+  --split-gap: 6px;
+  padding: var(--split-gap);
+}
+
+.workspace-split .workspace-pane {
+  container-type: inline-size;
+  border-radius: 6px;
+  border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
+  transition: border-color 150ms;
+}
+
+.workspace-split .workspace-pane:hover {
+  border-color: color-mix(in srgb, var(--foreground) 28%, transparent);
+}
+
+.workspace-split .workspace-pane[data-focused="true"] {
+  border-color: var(--primary);
+}
+
+.pane-header {
+  height: 28px;
+  padding: 0 4px 0 9px;
+  gap: 4px;
+  background: color-mix(in srgb, var(--muted) 45%, var(--panel-strong));
+  border-color: var(--panel-border);
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-weight: var(--app-font-weight-medium);
+  user-select: none;
+  transition: background-color 150ms, color 150ms;
+}
+
+.workspace-pane[data-focused="true"] .pane-header {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--primary) 10%, var(--panel-strong));
+  font-weight: var(--app-font-weight-bold);
+}
+
+.workspace-pane[data-focused="true"] .pane-title .connection-icon {
+  color: var(--primary);
+}
+
+.pane-header .pane-actions {
+  flex: none;
+  gap: 2px;
+  padding: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms;
+}
+
+.workspace-pane:is([data-focused="true"], :hover) .pane-header .pane-actions,
+.pane-header .pane-actions:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.pane-header .pane-actions button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+}
+
+.pane-header .pane-actions button svg {
+  width: 13px;
+  height: 13px;
+}
+
+@container (max-width: 140px) {
+  .pane-header {
+    padding-left: 4px;
+    gap: 2px;
+  }
+
+  .pane-title .connection-icon {
+    display: none;
+  }
+}
+
+.workspace-split .split-resize-handle {
+  flex-basis: var(--split-gap);
+}
+
+.workspace-split .split-resize-handle > div {
+  background: color-mix(in srgb, var(--foreground) 24%, transparent);
+  border-radius: 999px;
+}
+
+.workspace-split .split-resize-handle[data-direction="horizontal"] > div {
+  width: 2px;
+  height: min(36px, 50%);
+}
+
+.workspace-split .split-resize-handle[data-direction="vertical"] > div {
+  width: min(36px, 50%);
+  height: 2px;
+}
+
+.workspace-split .split-resize-handle:hover > div {
+  background: var(--primary);
+}
+
+.workspace-split .split-resize-handle[data-dragging="true"] > div {
+  background: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.pane-drop-zone {
+  container-type: inline-size;
+}
+
+.pane-drop-zone::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1px solid color-mix(in srgb, var(--primary) 80%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+.pane-drop-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+@container (max-width: 180px) {
+  .pane-drop-label {
+    padding: 4px;
+  }
+
+  .pane-drop-label span {
+    display: none;
+  }
+}
+
 /* ========================================
    欢迎页品牌化样式
    ======================================== */
-
-.desktop-shell .workspace-pane:not([data-focused="true"]) {
-  border-color: transparent;
-}
 
 .desktop-shell .welcome-card {
   border-color: transparent;
