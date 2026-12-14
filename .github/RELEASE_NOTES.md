@@ -1,14 +1,20 @@
-## 26.121.6370 更新 / Changes
+## 26.121.6719 更新 / Changes
 
-- 桌面端分屏常驻显示会话名称和图标。当前面板的标题栏和边框高亮，最大化和关闭按钮不再遮挡终端首行。
-- 最大化时，选中的面板在工作区右侧独立打开，其余面板保留原有分屏布局、比例和字号。从固定工作区分出的标签排在普通标签区首位。
-- 拖动标签时，竖线标出插入位置，松手后再调整顺序。在目标标签上停留约 400 毫秒即可预览该工作区，再拖入面板选择分屏方向。按 Esc 可取消并返回原工作区。
-- 改进 Windows 原生远程桌面与其他会话混合分屏时的拖放预览和焦点高亮同步。
+### Android
 
-- Desktop panes now show the session name and icon in a dedicated header. The active pane has a highlighted header and border, and the maximize and close buttons leave the first terminal line visible.
-- Maximizing a pane opens it in a tab to the right of the workspace. The remaining panes keep their layout, split ratios, and font sizes. Panes from pinned workspaces open at the start of the unpinned group.
-- A vertical line shows where a tab will land. Tabs move only when you drop. Pause over a tab for about 400 ms to preview its workspace, then drag into a pane to choose a split direction. Press Esc to return to the original workspace.
-- Improved drop previews and focus highlighting when native Windows Remote Desktop shares a workspace with other sessions.
+- 通过标签栏的键盘图标打开或收起终端软键盘。轻点、滚动和选字不会自动弹出键盘。双指缩放可调整字号，查看历史输出时可一键回到底部。
+- 长按终端文字即可选词，拖动手柄调整范围。工具栏提供复制、粘贴、复制整屏、全选和查找，长按按钮可查看说明。「复制整屏」仅复制可见文字，「全选」包含历史输出。
+- 开启「选中即复制」后，首次长按选词会保留剪贴板内容，方便直接粘贴。拖动调整选区后，松手即可自动复制。
+- 编辑快捷栏时，可点选修饰键和方向键组合出 Shift+←，也可直接输入 Ctrl+A 或 Shift+Tab。长按方向组合键可连续发送。
+- 单行快捷命令可选择「仅填入」，确认后再手动执行。历史命令可复制、编辑后执行或保存为快捷命令。新增会话切换列表和连接状态提示。
+
+### Android changes
+
+- Use the keyboard icon in the tab bar to show or hide the terminal keyboard. Tapping, scrolling and selecting text no longer open it. Pinch to change the font size or jump back to the bottom with one tap.
+- Long-press a word and drag the handles to adjust the selection. The toolbar offers Copy, Paste, Copy screen, Select all and Find. Hold a button for details. Copy screen copies visible text, while Select all includes scrollback.
+- With Copy on select enabled, the initial long press preserves your clipboard so you can paste. Drag to adjust the selection and release to copy it automatically.
+- Tap modifiers and arrows to create shortcuts such as Shift+←, or type combinations such as Ctrl+A and Shift+Tab. Hold an arrow shortcut to repeat it.
+- Use Insert only to review a single-line quick command before running it. Copy a history entry, edit it before running, or save it as a quick command. The new session switcher shows connection status.
 
 ## 下载 / Downloads
 
