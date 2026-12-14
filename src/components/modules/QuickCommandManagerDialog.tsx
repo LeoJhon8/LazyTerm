@@ -221,13 +221,13 @@ function SortableManagerRow({
   );
 }
 
-function CommandEditor({
+export function CommandEditor({
   command,
   mode,
   onSave,
   onCancel,
 }: {
-  command?: QuickCommand;
+  command?: Pick<QuickCommand, "label" | "command">;
   mode: "new" | "edit";
   onSave: (values: { label: string; command: string }) => void;
   onCancel: () => void;

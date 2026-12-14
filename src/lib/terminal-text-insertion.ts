@@ -1,4 +1,4 @@
-export type TerminalTextInsertionSource = "ai";
+export type TerminalTextInsertionSource = "ai" | "quick-command";
 
 export interface TerminalTextInsertionDetail {
   text: string;

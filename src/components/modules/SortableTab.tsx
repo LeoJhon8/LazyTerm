@@ -36,6 +36,7 @@ import { CSS } from "@dnd-kit/utilities";
 import type { SessionConnectionPhase } from "@/types/terminal";
 import { flushSync } from "react-dom";
 import { cn } from "@/lib/utils";
+import { IS_ANDROID } from "@/lib/platform";
 import { useI18n } from "@/i18n";
 import { SshBackgroundModeMenuItem } from "@/components/layout/SshBackgroundModeControl";
 import { SessionIcon } from "@/components/layout/SessionIcon";
@@ -231,7 +232,7 @@ export function SortableTab({
                 {tabIcon}
                 {connectionPhase && (
                   <span className={cn(
-                    "h-1.5 w-1.5 shrink-0 rounded-full",
+                    "h-1.5 w-1.5 shrink-0 rounded-full", IS_ANDROID && "size-2.5",
                     connectionPhase === "connected" ? "bg-emerald-600/80 dark:bg-emerald-400/80" :
                       connectionPhase === "failed" ? "bg-destructive" :
                         connectionPhase === "disconnected" ? "bg-amber-600 dark:bg-amber-400" :
@@ -248,7 +249,7 @@ export function SortableTab({
                 )}
               </span>
 
-              <Button
+              {(!IS_ANDROID || active) && <Button
                 variant="ghost"
                 size="icon-xs"
                 className={`tab-close text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0 ${
@@ -259,12 +260,12 @@ export function SortableTab({
                 aria-label={t("关闭 {title}", { title })}
               >
                 <X />
-              </Button>
+              </Button>}
             </div>
           </HoverTooltip>
         </ContextMenuTrigger>
         <ContextMenuContent className="min-w-40 text-xs">
-          {sessionType === "ssh" && sessionId ? (
+          {!IS_ANDROID && sessionType === "ssh" && sessionId ? (
             <>
               <ContextMenuItem className="py-1 text-xs" onSelect={() => onSftpUpload(sessionId)}>
                 <Upload className="mr-2 h-3.5 w-3.5" />

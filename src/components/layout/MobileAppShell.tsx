@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MoodButton } from "@/components/layout/MoodButton";
 import {
   FolderOpen,
   History,
+  Keyboard,
+  KeyboardOff,
   ListChecks,
   Send,
   Settings2,
@@ -15,13 +17,16 @@ import { QuickCommandManagerDialog } from "@/components/modules/QuickCommandMana
 import { SessionModule } from "@/components/modules/SessionModule";
 import { TabBar } from "@/components/modules/TabBar";
 import { MobileTerminalKeyBar } from "@/components/terminal/MobileTerminalKeyBar";
+import { AndroidConnectionStatus } from "@/components/terminal/AndroidConnectionStatus";
+import { toast } from "@/components/ui/toast";
+import { requestTerminalTextInsertion } from "@/lib/terminal-text-insertion";
 import { MobileTerminalKeyBarEditorDialog } from "@/components/terminal/MobileTerminalKeyBarEditorDialog";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useI18n } from "@/i18n";
 import { useAndroidBackHandler } from "@/hooks/useAndroidBackHandler";
 import { ANDROID_BACK_PRIORITY } from "@/lib/android-back";
-import { IS_IOS } from "@/lib/platform";
+import { IS_ANDROID, IS_IOS } from "@/lib/platform";
 import { emitTerminalCommandSubmitted } from "@/lib/terminal-command-events";
 import { cn } from "@/lib/utils";
 import { useQuickCommandsStore } from "@/store/quick-commands";
@@ -34,6 +39,13 @@ type MobilePanel = "sessions" | "history" | "commands" | null;
 
 function isTerminalConnector(connector: SessionConnector | undefined): connector is ITerminalConnector {
   return connector !== undefined && connector.protocol !== "rdp" && connector.protocol !== "vnc";
+}
+
+function focusedTerminalInput() {
+  const active = document.activeElement;
+  return active instanceof HTMLTextAreaElement && active.classList.contains("xterm-helper-textarea")
+    ? active
+    : null;
 }
 
 export function MobileAppShell() {
@@ -49,12 +61,43 @@ export function MobileAppShell() {
   const focusSession = useFocusedSession();
   const focusSessionId = focusSession?.id ?? null;
   const previousFocusSessionIdRef = useRef(focusSessionId);
+  const [imeVisible, setImeVisible] = useState(false);
+  const showKeys = mobileTerminalKeysVisible && (!IS_ANDROID || (!activePanel && !!focusSessionId));
   const openSettings = useSettingsDialogStore((state) => state.openSettings);
   const connector = focusSession?.connector;
   // Connector identity stays stable while connecting. Use the subscribed
   // status so React's compiler does not cache a mutable isConnected getter.
   const canWrite = focusSession?.connectionStatus.phase === "connected"
     && isTerminalConnector(connector);
+
+  useEffect(() => {
+    if (!IS_ANDROID) return;
+    const onImeVisibility = (event: Event) => {
+      const visible = (event as CustomEvent<boolean>).detail;
+      setImeVisible(visible);
+      // Android Back hides the IME without necessarily blurring xterm.
+      if (!visible) focusedTerminalInput()?.blur();
+    };
+    window.addEventListener("lazy-term-ime-visibility", onImeVisibility);
+    return () => window.removeEventListener("lazy-term-ime-visibility", onImeVisibility);
+  }, []);
+
+  const showTerminalKeyboard = useCallback(() => {
+    if (!focusSessionId) return;
+    const input = shellRef.current?.querySelector<HTMLTextAreaElement>(
+      `[data-view-type="terminal"][data-session-id="${CSS.escape(focusSessionId)}"] .xterm-helper-textarea`,
+    );
+    if (!input || input.readOnly) return;
+    // xterm may already have focus for hardware input without an IME.
+    if (input === document.activeElement && input.inputMode === "none") input.blur();
+    input.inputMode = "text";
+    input.focus({ preventScroll: true });
+  }, [focusSessionId]);
+
+  useLayoutEffect(() => {
+    // Transfer an open keyboard before the old tab becomes invisible.
+    if (IS_ANDROID && imeVisible && focusedTerminalInput()?.inputMode === "text") showTerminalKeyboard();
+  }, [showTerminalKeyboard, imeVisible]);
 
   useEffect(() => {
     const shell = shellRef.current;
@@ -120,6 +163,7 @@ export function MobileAppShell() {
     }
 
     setActivePanel(null);
+    if (IS_ANDROID) return;
     window.requestAnimationFrame(() => {
       window.dispatchEvent(new Event("lazy-term-focus"));
     });
@@ -137,10 +181,8 @@ export function MobileAppShell() {
   const writeToTerminal = (data: string) => {
     if (getFocusedSession()?.connector !== connector || !canWrite || !isTerminalConnector(connector) || !connector.isConnected) return;
     connector.write(data);
-    const focusedElement = document.activeElement;
-    const terminalHasFocus = focusedElement instanceof HTMLTextAreaElement
-      && focusedElement.classList.contains("xterm-helper-textarea")
-      && focusedElement.closest<HTMLElement>("[data-session-id]")?.dataset.sessionId === focusSessionId;
+    if (IS_ANDROID) return;
+    const terminalHasFocus = focusedTerminalInput()?.closest<HTMLElement>("[data-session-id]")?.dataset.sessionId === focusSessionId;
     if (!terminalHasFocus) window.dispatchEvent(new Event("lazy-term-focus"));
   };
 
@@ -148,6 +190,20 @@ export function MobileAppShell() {
     if (!focusSessionId || !canWrite || getFocusedSession()?.id !== focusSessionId) return;
     emitTerminalCommandSubmitted(focusSessionId, command);
     writeToTerminal(`${command}\r`);
+    setActivePanel(null);
+  };
+
+  const insertCommand = (command: string) => {
+    if (!focusSessionId || !canWrite || getFocusedSession()?.id !== focusSessionId) return;
+    // A newline or control character can submit input even without an appended Enter.
+    if (/\p{Cc}/u.test(command)) {
+      toast.info(t("仅可填入不含控制字符的单行命令。"));
+      return;
+    }
+    if (!requestTerminalTextInsertion(focusSessionId, command, "quick-command")) {
+      toast.error(t("当前终端未连接"));
+      return;
+    }
     setActivePanel(null);
   };
 
@@ -171,7 +227,9 @@ export function MobileAppShell() {
       ref={shellRef}
       className={cn(
         "mobile-app-shell",
-        !mobileTerminalKeysVisible && "mobile-terminal-keys-hidden",
+        IS_ANDROID && "android-shell",
+        IS_ANDROID && imeVisible && !activePanel && "android-ime-open",
+        !showKeys && "mobile-terminal-keys-hidden",
       )}
     >
       <header className="mobile-app-header">
@@ -180,7 +238,10 @@ export function MobileAppShell() {
             <span className="truncate text-sm font-semibold tracking-wide">LazyTerm</span>
             <MoodButton />
           </div>
-          <div className="truncate text-[10px] text-muted-foreground">{focusSession?.title || "SSH"}</div>
+          <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+            <span className="truncate">{focusSession?.title || "SSH"}</span>
+            {IS_ANDROID && focusSession && <AndroidConnectionStatus phase={focusSession.connectionStatus.phase} />}
+          </div>
         </div>
         <Button
           type="button"
@@ -194,8 +255,40 @@ export function MobileAppShell() {
         </Button>
       </header>
 
-      <div className="mobile-tabbar">
+      <div
+        className="mobile-tabbar"
+        onMouseDown={(event) => {
+          if (IS_ANDROID && imeVisible && focusedTerminalInput()
+            && event.target instanceof Element && event.target.closest(".tab-item")) {
+            event.preventDefault();
+          }
+        }}
+      >
         <TabBar onTabActivate={() => setActivePanel(null)} />
+        {IS_ANDROID && !activePanel && focusSessionId && (
+          <Button
+            type="button" variant="ghost" size="icon" className="h-11 shrink-0"
+            aria-label={imeVisible ? t("收起键盘") : t("显示键盘")}
+            onPointerDown={(event) => event.preventDefault()}
+            onClick={() => {
+              if (imeVisible) {
+                if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+              } else {
+                showTerminalKeyboard();
+              }
+            }}
+          >
+            {imeVisible ? <KeyboardOff /> : <Keyboard />}
+          </Button>
+        )}
+        {IS_ANDROID && (
+          <Button
+            type="button" variant="ghost" size="icon" className="android-compact-settings h-11 shrink-0"
+            onClick={() => openSettings()} aria-label={t("系统设置")}
+          >
+            <Settings2 />
+          </Button>
+        )}
       </div>
 
       <main className="mobile-terminal-stage">
@@ -204,7 +297,9 @@ export function MobileAppShell() {
         {activePanel && (
           <aside className="mobile-workspace-panel">
             {activePanel === "sessions" && <SessionModule onTmuxSessionOpen={() => setActivePanel(null)} />}
-            {activePanel === "history" && mobileHistoryVisible && <HistoryModule />}
+            {activePanel === "history" && mobileHistoryVisible && (
+              <HistoryModule onSent={IS_ANDROID ? () => setActivePanel(null) : undefined} />
+            )}
             {activePanel === "commands" && mobileQuickCommandsVisible && (
               <div className="module-shell">
                 <div className="module-header shrink-0 border-b-0">
@@ -214,24 +309,36 @@ export function MobileAppShell() {
                   </Button>
                 </div>
                 <ScrollArea className="min-h-0 flex-1">
-                  <div className="grid gap-2 p-3">
+                  <div className="grid grid-cols-1 gap-2 p-3">
                     {commands.length === 0 ? (
                       <div className="py-10 text-center text-sm text-muted-foreground">{t("暂无快捷命令")}</div>
                     ) : commands.map((command) => (
-                      <Button
-                        key={command.id}
-                        type="button"
-                        variant="outline"
-                        className="h-auto min-h-12 justify-between gap-3 px-4 py-3 text-left"
-                        disabled={!canWrite}
-                        onClick={() => runCommand(command.command)}
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm font-medium">{command.label}</span>
-                          <code className="block truncate text-[11px] text-muted-foreground">{command.command}</code>
-                        </span>
-                        <Send className="h-4 w-4 shrink-0" />
-                      </Button>
+                      <div key={command.id} className="flex min-w-0 items-stretch gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-auto min-h-12 min-w-0 flex-1 justify-between gap-3 px-4 py-3 text-left"
+                          disabled={!canWrite}
+                          onClick={() => runCommand(command.command)}
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium">{command.label}</span>
+                            <code className="block truncate text-[11px] text-muted-foreground">{command.command}</code>
+                          </span>
+                          <Send className="h-4 w-4 shrink-0" />
+                        </Button>
+                        {IS_ANDROID && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="h-auto shrink-0 px-3 text-xs"
+                            disabled={!canWrite}
+                            onClick={() => insertCommand(command.command)}
+                          >
+                            {t("仅填入")}
+                          </Button>
+                        )}
+                      </div>
                     ))}
                   </div>
                 </ScrollArea>
@@ -246,7 +353,7 @@ export function MobileAppShell() {
         )}
       </main>
 
-      {mobileTerminalKeysVisible && (
+      {showKeys && (
         <MobileTerminalKeyBar
           disabled={!canWrite}
           onEdit={() => setTerminalKeyEditorOpen(true)}

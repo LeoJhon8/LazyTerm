@@ -21,7 +21,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { GripVertical, Plus } from "lucide-react";
+import { Check, ChevronDown, GripVertical, Plus } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { AndroidConnectionStatus } from "@/components/terminal/AndroidConnectionStatus";
 import { useSettingsStore } from "@/store/settings";
 import { getAllLeaves } from "@/lib/pane-utils";
 import {
@@ -65,7 +67,7 @@ import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 import { WorkspaceTemplateDialog } from "@/components/modules/WorkspaceTemplateDialog";
 import { SshBackgroundModeDialog, SshEndTmuxSessionDialog, SshActiveTmuxTagsDialog } from "@/components/layout/SshBackgroundModeControl";
-import { IS_MOBILE } from "@/lib/platform";
+import { IS_ANDROID, IS_MOBILE } from "@/lib/platform";
 import { emitQuickConnect } from "@/lib/quick-connect-event";
 import { useSftpPanelStore, type SftpPanelMode } from "@/store/sftp-panel";
 import { SortableTab } from "./SortableTab";
@@ -786,7 +788,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
     </Button>
   );
 
-  const tabTitles = new Map(tabs.map((tab) => {
+  const tabDetails = new Map(tabs.map((tab) => {
     const rootNode = workspaces[tab.id]?.rootNode;
     const leaves = rootNode ? getAllLeaves(rootNode) : [];
     const leafSessions = leaves.map((leaf) => sessions.find((session) => session.id === leaf.sessionId));
@@ -796,20 +798,19 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
     const displayTitle = leaves.length > 1
       ? leafSessions.map((session) => getSessionTabTitle(session, session?.title || t("新标签"))).join(" | ")
       : getSessionTabTitle(leafSessions[0], tab.title);
-    return [tab.id, { title, displayTitle }];
+    const tabSessions = leafSessions.filter((session): session is TerminalSession => Boolean(session));
+    const connectionPhase = tabSessions.find((session) => session.connectionStatus.phase === "failed")?.connectionStatus.phase
+      ?? tabSessions.find((session) => session.connectionStatus.phase === "disconnected")?.connectionStatus.phase
+      ?? tabSessions.find((session) => ["connecting", "authenticating", "reconnecting"].includes(session.connectionStatus.phase))?.connectionStatus.phase
+      ?? tabSessions[0]?.connectionStatus.phase;
+    return [tab.id, { title, displayTitle, leaves, tabSessions, connectionPhase }];
   }));
 
   const renderTab = (tab: TabWorkspace) => {
-    const ws = workspaces[tab.id];
-    const leaves = ws?.rootNode ? getAllLeaves(ws.rootNode) : [];
+    const { title, displayTitle, leaves, tabSessions, connectionPhase } = tabDetails.get(tab.id)!;
     const isSplit = leaves.length > 1;
     const canDuplicate = leaves.length === 1 && !!leaves[0]?.sessionId;
-    const singleSession = !isSplit && leaves[0]?.sessionId
-      ? sessions.find((session) => session.id === leaves[0].sessionId)
-      : undefined;
-    const tabSessions = leaves
-      .map((leaf) => sessions.find((session) => session.id === leaf.sessionId))
-      .filter((session): session is TerminalSession => Boolean(session));
+    const singleSession = canDuplicate ? tabSessions[0] : undefined;
     const backgroundModeEnabled = tabSessions.some((session) =>
       session.type === "ssh" && session.sshBackgroundModeEnabled === true
     );
@@ -823,12 +824,6 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
       session.type === "ssh"
       && (session.sshTmuxPersistenceActive === true || session.sshTmuxPersistenceEnabled === true)
     )?.sshTmuxSessionName;
-    const connectionPhase = tabSessions.find((session) => session.connectionStatus.phase === "failed")?.connectionStatus.phase
-      ?? tabSessions.find((session) => session.connectionStatus.phase === "disconnected")?.connectionStatus.phase
-      ?? tabSessions.find((session) => ["connecting", "authenticating", "reconnecting"].includes(session.connectionStatus.phase))?.connectionStatus.phase
-      ?? tabSessions[0]?.connectionStatus.phase;
-
-    const { title, displayTitle } = tabTitles.get(tab.id)!;
 
     return (
       <SortableTab
@@ -910,7 +905,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
                 <div className={cn("tab-drag-preview", drag.pointer && "translate-y-11")}>
                   <GripVertical className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
                   <span className="truncate">
-                    {tabTitles.get(drag.id)?.displayTitle || t("标签")}
+                    {tabDetails.get(drag.id)?.displayTitle || t("标签")}
                   </span>
                 </div>
               ) : null}
@@ -926,6 +921,27 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
         </div>
       ) : null}
 
+      {IS_ANDROID && tabs.length > 1 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="icon" className="h-11 shrink-0" aria-label={t("切换会话")}>
+              <ChevronDown />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="max-h-[min(60dvh,var(--radix-dropdown-menu-content-available-height))] w-[min(20rem,90vw)] overflow-y-auto">
+            {[...pinnedTabs, ...unpinnedTabs].map(({ id }) => {
+              const { displayTitle, connectionPhase } = tabDetails.get(id)!;
+              return (
+                <DropdownMenuItem key={id} className="min-h-11 gap-2" onSelect={() => handleTabSwitch(id)}>
+                  <Check className={cn("size-4 shrink-0", id !== activeTabId && "invisible")} />
+                  <span className="min-w-0 flex-1 break-all">{displayTitle}</span>
+                  {connectionPhase && <AndroidConnectionStatus phase={connectionPhase} />}
+                </DropdownMenuItem>
+              );
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <SshBackgroundModeDialog
         sessionId={sshBackgroundSessionId}
         open={sshBackgroundSessionId !== null}

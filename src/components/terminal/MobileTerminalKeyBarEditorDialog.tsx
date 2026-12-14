@@ -32,12 +32,17 @@ import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
 import {
   DEFAULT_MOBILE_TERMINAL_KEYS,
+  MOBILE_TERMINAL_ARROWS,
+  MOBILE_TERMINAL_MODIFIERS,
   createCustomMobileTerminalKey,
   getMobileTerminalKeyItemId,
+  mobileTerminalKeyLabels,
   parseMobileTerminalKeyCombination,
   resolveMobileTerminalKeyDefinition,
   type MobileTerminalKeyItem,
   type MobileTerminalKeyParseError,
+  type MobileTerminalKeyParseResult,
+  type MobileTerminalKeyToken,
 } from "@/lib/mobile-terminal-keys";
 import { useSettingsStore } from "@/store/settings";
 
@@ -99,6 +104,62 @@ function SortableKeyChip({
   );
 }
 
+function CombinationPicker({
+  result,
+  onChange,
+}: {
+  result: MobileTerminalKeyParseResult;
+  onChange: (input: string) => void;
+}) {
+  const modifiers = MOBILE_TERMINAL_MODIFIERS.filter((key) => result.keys?.includes(key));
+  const primary = result.ok ? result.keys.at(-1) : undefined;
+
+  const update = (selected: typeof modifiers, mainKey?: MobileTerminalKeyToken) => {
+    const prefix = selected.map((key) => mobileTerminalKeyLabels[key] + "+").join("");
+    onChange(prefix + (mainKey ? mobileTerminalKeyLabels[mainKey] : ""));
+  };
+
+  return (
+    <div className="mt-3 grid grid-cols-12 gap-1.5">
+      {MOBILE_TERMINAL_MODIFIERS.map((key) => {
+        const selected = modifiers.includes(key);
+        return (
+          <Button
+            key={key}
+            type="button"
+            variant={selected ? "default" : "outline"}
+            aria-pressed={selected}
+            disabled={!selected && modifiers.length >= 2}
+            className="col-span-4 px-0 font-mono text-xs"
+            onClick={() => {
+              const next = MOBILE_TERMINAL_MODIFIERS.filter((modifier) =>
+                modifier === key ? !selected : modifiers.includes(modifier),
+              );
+              update(next, primary);
+            }}
+          >
+            {mobileTerminalKeyLabels[key]}
+          </Button>
+        );
+      })}
+      {MOBILE_TERMINAL_ARROWS.map((key) => (
+        <Button
+          key={key}
+          type="button"
+          variant={primary === key ? "default" : "outline"}
+          aria-pressed={primary === key}
+          aria-label={mobileTerminalKeyLabels[key]}
+          disabled={modifiers.length > 2}
+          className="col-span-3 px-0 font-mono text-lg"
+          onClick={() => update(modifiers, primary === key ? undefined : key)}
+        >
+          {mobileTerminalKeyLabels[key]}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 function getParseErrorMessage(
   t: ReturnType<typeof useI18n>["t"],
   error: MobileTerminalKeyParseError,
@@ -151,7 +212,9 @@ export function MobileTerminalKeyBarEditorDialog({
     ? null
     : parseResult.ok
       ? isDuplicate ? t("该组合键已在快捷栏中") : null
-      : getParseErrorMessage(t, parseResult.error, parseResult.token);
+      : parseResult.error === "missing-primary" && (parseResult.keys?.length ?? 0) <= 2
+        ? null
+        : getParseErrorMessage(t, parseResult.error, parseResult.token);
 
   const itemIds = terminalKeys.map(getMobileTerminalKeyItemId);
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
@@ -228,8 +291,9 @@ export function MobileTerminalKeyBarEditorDialog({
           <section className="mt-5">
             <h3 className="text-sm font-semibold">{t("自定义组合键")}</h3>
             <p className="mt-1 text-xs leading-5 text-muted-foreground">
-              {t("输入一至三个按键并用加号连接，例如 Ctrl+W 或 Ctrl+Alt+K。")}
+              {t("点选修饰键和方向键，或直接输入 Ctrl+A、Shift+Tab 等组合。")}
             </p>
+            <CombinationPicker result={parseResult} onChange={setCombinationInput} />
             <form className="mt-3" onSubmit={handleAddCombination}>
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
@@ -243,10 +307,12 @@ export function MobileTerminalKeyBarEditorDialog({
                     autoCorrect="off"
                     spellCheck={false}
                   />
-                  <p className="mt-1.5 min-h-4 text-[11px] leading-4 text-muted-foreground">
+                  <p aria-live="polite" className="mt-1.5 min-h-4 text-xs leading-4 text-muted-foreground">
                     {validationMessage
                       ? <span className="text-destructive">{validationMessage}</span>
-                      : t("支持 Ctrl、Alt、Shift、A-Z、Esc、Tab、方向键、Home、End 和 Del。")}
+                      : parseResult.ok
+                        ? t("预览：{key}", { key: parseResult.definition.label })
+                        : t("请选择或输入一个普通按键")}
                   </p>
                 </div>
                 <Button

@@ -45,8 +45,9 @@ import {
 } from "@/components/ui/context-menu";
 import "@xterm/xterm/css/xterm.css";
 import { cn } from "@/lib/utils";
-import { IS_MOBILE } from "@/lib/platform";
+import { IS_ANDROID, IS_MOBILE } from "@/lib/platform";
 import { attachTerminalTouchScroll } from "./terminal-touch-scroll";
+import { AndroidTerminalControls } from "./AndroidTerminalControls";
 import { normalizePasteTextForConnector } from "@/lib/terminal-paste";
 import { onTerminalTextInsertionRequested } from "@/lib/terminal-text-insertion";
 import { TerminalAutocompleteUI } from "./TerminalAutocompleteUI";
@@ -248,6 +249,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
   const terminalTimelineEnabled = useSettingsStore((state) => state.terminalTimelineEnabled);
   const terminalRightClickBehavior = useSettingsStore((state) => state.terminalRightClickBehavior);
   const [terminalContextMenuOpen, setTerminalContextMenuOpen] = useState(false);
+  const [androidTerminal, setAndroidTerminal] = useState<TerminalInstance | null>(null);
   const [pendingTerminalLink, setPendingTerminalLink] = useState<string | null>(null);
   const [terminalSearchOpen, setTerminalSearchOpen] = useState(false);
   const [terminalSearchFocusRequest, setTerminalSearchFocusRequest] = useState(0);
@@ -355,7 +357,8 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
   const activateTerminal = useCallback(
     function activateTerminalInternal(
       targetSessionId?: string | null,
-      requireFocus: boolean = true,
+      // Android WebView can open the IME when the hidden xterm textarea gains focus.
+      requireFocus: boolean = !IS_ANDROID,
       showLatest: boolean = false,
       retryCount: number = 0
     ) {
@@ -406,6 +409,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
     if (!containerEl) return;
 
     const existingInstance = terminalMap.current.get(sessionId);
+    if (IS_ANDROID && existingInstance) setAndroidTerminal(existingInstance);
     if (existingInstance?.connector === connector) {
       existingInstance.visible = isVisible;
       acAddonRef.current = existingInstance.acAddon ?? null;
@@ -754,6 +758,14 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
       }
 
       term.open(containerEl);
+      // xterm focuses its textarea on mousedown, including compatibility mouse
+      // events after touch. Only the keyboard button opts it into soft input.
+      const androidInput = IS_ANDROID ? term.textarea : undefined;
+      const disableSoftInput = () => {
+        if (androidInput) androidInput.inputMode = "none";
+      };
+      disableSoftInput();
+      androidInput?.addEventListener("blur", disableSoftInput);
       // 缓存终端会在组件重挂载时移动到新容器，鼠标监听必须跟随终端元素。
       const terminalElement = term.element!;
       const output = new OrderedTerminalOutput(term);
@@ -945,7 +957,10 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
           || !term.hasSelection()
         ) return;
 
-        void writeText(term.getSelection()).catch((error) => {
+        const text = term.getSelection();
+        // A long press on empty grid cells also exposes the Android paste action.
+        if (IS_ANDROID && !text) return;
+        void writeText(text).catch((error) => {
           logger.error("FE/terminal-view/selection", "Failed to write to clipboard", { error });
         });
       };
@@ -981,7 +996,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
         capture: true,
       });
       terminalElement.addEventListener("mousedown", handleSshMouseDown, { capture: true });
-      const disposeTouchScroll = IS_MOBILE ? attachTerminalTouchScroll(term) : undefined;
+      const touchScroll = IS_MOBILE && !IS_ANDROID ? attachTerminalTouchScroll(term) : undefined;
       document.addEventListener("mousemove", handleSshMouseMove, { capture: true });
       document.addEventListener("mouseup", handleSshMouseUp, { capture: true });
 
@@ -1074,6 +1089,10 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
         searchAddon,
         searchResultsDisposable,
         searchActive: false,
+        onTouchSelection: IS_ANDROID ? (phase) => {
+          if (phase === "copy") finishSelectionGesture();
+          else selectionGestureActive = phase === "start";
+        } : undefined,
         resizeUnsubscribe: () => undefined,
         timeline,
         longCommandTracker,
@@ -1088,7 +1107,8 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
         visible: isVisible,
 
         dispose: () => {
-          disposeTouchScroll?.();
+          touchScroll?.dispose();
+          androidInput?.removeEventListener("blur", disableSoftInput);
           selectionCopyDisposed = true;
           window.clearTimeout(selectionCopyTimeoutId);
           terminalElement.removeEventListener("mousedown", handleSelectionMouseDown, { capture: true });
@@ -1122,6 +1142,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
       instance.resizeUnsubscribe = observeTerminalContainer(instance, containerEl);
 
       terminalMap.current.set(sessionId, instance);
+      if (IS_ANDROID) setAndroidTerminal(instance);
       const unregisterAiTerminal = registerAiTerminal(sessionId, {
         connector: () => instance.connector,
         isAlternateScreen: () => term.buffer.active.type === "alternate",
@@ -1224,7 +1245,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
       requestAnimationFrame(() => {
         try {
           syncTerminalDimensions(instance);
-          if (instance.visible && canFocusTerminal(sessionId)) terminal.focus();
+          if (!IS_ANDROID && instance.visible && canFocusTerminal(sessionId)) terminal.focus();
         } catch (e) {
           logger.warn("FE/terminal-view/fit", "Terminal fit failed after settings change", { e });
         }
@@ -1317,7 +1338,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
     if (!isVisible) return;
 
     const timer = setTimeout(() => {
-      activateTerminal(sessionId, true);
+      activateTerminal(sessionId);
     }, 300);
 
     return () => clearTimeout(timer);
@@ -1449,11 +1470,13 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
 
     try {
       await writeText(instance.terminal.getSelection());
+      if (IS_ANDROID) toast.success(t("已复制到剪贴板"));
       if (clearSelection) {
         instance.terminal.clearSelection();
       }
     } catch (error) {
       logger.error("FE/terminal-view/clipboard", "Failed to copy terminal selection", { error });
+      if (IS_ANDROID) toast.error(t("复制失败"));
     }
   };
 
@@ -1473,6 +1496,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
       }
     } catch (error) {
       logger.error("FE/terminal-view/clipboard", "Failed to paste terminal clipboard", { error });
+      if (IS_ANDROID) toast.error(t("粘贴失败"));
     }
   };
 
@@ -1540,7 +1564,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
         "bg-transparent",
         isInteractiveStartup && "is-interactive-startup"
       )}
-      onClick={() => activateTerminal(sessionId)}
+      onClick={IS_ANDROID ? undefined : () => activateTerminal(sessionId)}
       onWheelCapture={handleTerminalWheel}
       onContextMenu={terminalRightClickBehavior === "quick-copy-paste" ? handleQuickCopyPaste : undefined}
       data-view-type="terminal"
@@ -1631,6 +1655,16 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
           className="terminal-xterm-wrapper h-full w-full overflow-hidden"
         />
       </div>
+      {IS_ANDROID && isVisible && androidTerminal && (
+        <AndroidTerminalControls
+          instance={androidTerminal}
+          paneId={paneId}
+          clampFontSize={clampTerminalFontSize}
+          onCopy={() => void copyTerminalSelection(true)}
+          onPaste={() => void pasteTerminalClipboard()}
+          onSearch={openTerminalSearch}
+        />
+      )}
       <ConnectionStatusOverlay
         status={activeSession.connectionStatus}
         protocol={connectionProtocol}
@@ -1687,7 +1721,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
           {terminalView}
         </ContextMenuTrigger>
         <ContextMenuContent
-        className="min-w-52 text-xs"
+        className={cn("min-w-52 text-xs", IS_ANDROID && "max-h-[80dvh] overflow-y-auto [&_[role=menuitem]]:min-h-11 [&_[role=menuitem]]:text-sm")}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
           activateTerminal(sessionId);
@@ -1699,14 +1733,14 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
           onSelect={() => { void copyTerminalSelection(); }}
         >
           {t("复制所选内容")}
-          <ContextMenuShortcut>Ctrl+Shift+C</ContextMenuShortcut>
+          {!IS_ANDROID && <ContextMenuShortcut>Ctrl+Shift+C</ContextMenuShortcut>}
         </ContextMenuItem>
         <ContextMenuItem
           className="py-1.5 text-xs"
           onSelect={() => { void pasteTerminalClipboard(); }}
         >
           {t("粘贴剪贴板")}
-          <ContextMenuShortcut>Ctrl+Shift+V</ContextMenuShortcut>
+          {!IS_ANDROID && <ContextMenuShortcut>Ctrl+Shift+V</ContextMenuShortcut>}
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem
@@ -1718,7 +1752,7 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
           }}
         >
           {t("查找终端内容")}
-          <ContextMenuShortcut>Ctrl+F</ContextMenuShortcut>
+          {!IS_ANDROID && <ContextMenuShortcut>Ctrl+F</ContextMenuShortcut>}
         </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem

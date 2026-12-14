@@ -75,6 +75,7 @@ export interface TerminalInstance {
   searchAddon: SearchAddon;
   searchResultsDisposable: { dispose(): void };
   searchActive: boolean;
+  onTouchSelection?: (phase: "start" | "release" | "copy") => void;
   resizeUnsubscribe: () => void;
   timeline: CommandTimelineController;
   longCommandTracker: LongCommandTracker;

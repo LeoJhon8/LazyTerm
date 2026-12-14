@@ -18,6 +18,7 @@ class MainActivity : TauriActivity() {
 
   private var appWebView: WebView? = null
   private var webViewBaseBottomMargin = 0
+  private var imeVisible = false
   private var backDispatchInFlight = false
   private var lastRootBackAt = 0L
 
@@ -37,6 +38,7 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     appWebView = webView
+    imeVisible = false
     webViewBaseBottomMargin =
       (webView.layoutParams as? ViewGroup.MarginLayoutParams)?.bottomMargin ?: 0
 
@@ -64,7 +66,15 @@ class MainActivity : TauriActivity() {
   }
 
   private fun applyImeInset(view: View, insets: WindowInsetsCompat) {
-    val imeBottom = if (insets.isVisible(WindowInsetsCompat.Type.ime())) {
+    val visible = insets.isVisible(WindowInsetsCompat.Type.ime())
+    if (imeVisible != visible) {
+      imeVisible = visible
+      appWebView?.evaluateJavascript(
+        "window.dispatchEvent(new CustomEvent('lazy-term-ime-visibility', {detail: $visible}))",
+        null
+      )
+    }
+    val imeBottom = if (visible) {
       insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
     } else {
       0

@@ -1,7 +1,20 @@
 import type { Terminal } from "@xterm/xterm";
+import { IS_ANDROID } from "@/lib/platform";
+
+const DRAG_THRESHOLD = 8;
+const LONG_PRESS_MS = 420;
 
 /** Adapt Android touch gestures to xterm's local history or remote mouse mode. */
-export function attachTerminalTouchScroll(terminal: Terminal): () => void {
+export function attachTerminalTouchScroll(terminal: Terminal, android?: {
+  preview: (size: number | null) => void;
+  commit: (size: number) => void;
+  selection: {
+    begin: (x: number, y: number) => boolean;
+    move: (x: number, y: number) => void;
+    end: () => void;
+    dismiss: () => boolean;
+  };
+}) {
   const element = terminal.element!;
   const screen = element.querySelector<HTMLElement>(".xterm-screen")!;
   let touchId: number | null = null;
@@ -10,9 +23,18 @@ export function attachTerminalTouchScroll(terminal: Terminal): () => void {
   let lastY = 0;
   let lastTime = 0;
   let dragging = false;
+  let suppressTap = false;
+  let longPress: number | undefined;
+  let selecting = false;
+  let selectionMoved = false;
   let remainder = 0;
   let velocity = 0;
   let frame: number | null = null;
+  let pinch: { distance: number; initialSize: number; size: number } | null = null;
+  const distanceBetween = (touches: TouchList) => Math.hypot(
+    touches[0].clientX - touches[1].clientX,
+    touches[0].clientY - touches[1].clientY,
+  );
 
   const stopMomentum = () => {
     if (frame !== null) cancelAnimationFrame(frame);
@@ -45,12 +67,27 @@ export function attachTerminalTouchScroll(terminal: Terminal): () => void {
     }
   };
   const cancelGesture = () => {
+    window.clearTimeout(longPress);
+    if (selecting) android?.selection.dismiss();
+    selecting = false;
+    selectionMoved = false;
+    if (pinch) android?.preview(null);
+    pinch = null;
     touchId = null;
     dragging = false;
     stopMomentum();
   };
   const onStart = (event: TouchEvent) => {
+    // A tap that stops a fling should not also focus xterm's textarea.
+    suppressTap = IS_ANDROID && frame !== null;
     cancelGesture();
+    if (android && event.touches.length === 2) {
+      event.preventDefault();
+      android.selection.dismiss();
+      const size = terminal.options.fontSize ?? 14;
+      pinch = { distance: Math.max(1, distanceBetween(event.touches)), initialSize: size, size };
+      return;
+    }
     if (event.touches.length !== 1) return;
     const touch = event.touches[0];
     touchId = touch.identifier;
@@ -58,18 +95,46 @@ export function attachTerminalTouchScroll(terminal: Terminal): () => void {
     startY = lastY = touch.clientY;
     lastTime = performance.now();
     velocity = remainder = 0;
+    if (android && !suppressTap) {
+      longPress = window.setTimeout(() => {
+        selecting = android.selection.begin(startX, startY);
+      }, LONG_PRESS_MS);
+    }
   };
   const onMove = (event: TouchEvent) => {
+    if (pinch && android && event.touches.length === 2) {
+      event.preventDefault();
+      event.stopPropagation();
+      const size = Math.round(pinch.initialSize * distanceBetween(event.touches) / pinch.distance);
+      if (size !== pinch.size) {
+        pinch.size = size;
+        android.preview(size);
+      }
+      return;
+    }
     if (event.touches.length !== 1) {
       cancelGesture();
       return;
     }
     const touch = event.touches[0];
     if (touch.identifier !== touchId) return;
+    if (selecting) {
+      event.preventDefault();
+      event.stopPropagation();
+      // A slight wobble at a word boundary must not replace the clipboard.
+      if (!selectionMoved && Math.hypot(touch.clientX - startX, touch.clientY - startY) < DRAG_THRESHOLD) return;
+      selectionMoved = true;
+      android?.selection.move(touch.clientX, touch.clientY);
+      return;
+    }
     if (!dragging) {
       const distance = Math.abs(touch.clientY - startY);
-      if (distance < 8 || distance < Math.abs(touch.clientX - startX)) return;
+      const horizontal = Math.abs(touch.clientX - startX);
+      if (Math.max(distance, horizontal) >= DRAG_THRESHOLD) window.clearTimeout(longPress);
+      if (IS_ANDROID && horizontal >= DRAG_THRESHOLD) suppressTap = true;
+      if (distance < DRAG_THRESHOLD || distance < horizontal) return;
       dragging = true;
+      android?.selection.dismiss();
     }
     event.preventDefault();
     event.stopPropagation();
@@ -81,13 +146,30 @@ export function attachTerminalTouchScroll(terminal: Terminal): () => void {
     lastTime = now;
   };
   const onEnd = (event: TouchEvent) => {
+    window.clearTimeout(longPress);
+    if (pinch && android) {
+      event.preventDefault();
+      event.stopPropagation();
+      // A reflow resizes the remote PTY. Commit only once when the gesture ends.
+      if (pinch.size !== pinch.initialSize) android.commit(pinch.size);
+      cancelGesture();
+      return;
+    }
     if (touchId === null) return;
     touchId = null;
-    if (!dragging) return;
-    dragging = false;
+    if (selecting) {
+      selecting = false;
+      android?.selection.end();
+      suppressTap = true;
+    } else if (!dragging && android?.selection.dismiss()) {
+      suppressTap = true;
+    }
+    if (!dragging && !suppressTap) return;
     // Suppress the compatibility click so a scroll does not open the keyboard.
     event.preventDefault();
     event.stopPropagation();
+    if (!dragging) return;
+    dragging = false;
     if (!isLocalHistory() || performance.now() - lastTime > 100) return;
     let previousTime = performance.now();
     const tick = (now: number) => {
@@ -107,17 +189,33 @@ export function attachTerminalTouchScroll(terminal: Terminal): () => void {
     frame = requestAnimationFrame(tick);
   };
 
-  screen.addEventListener("touchstart", onStart, { passive: true });
+  // Keep Radix's long-press timer and WebView's context menu out of touch selection.
+  const onPointerDown = (event: PointerEvent) => {
+    if (event.pointerType === "touch") event.stopPropagation();
+  };
+  const onContextMenu = (event: MouseEvent) => {
+    if (touchId === null && !pinch && (event as PointerEvent).pointerType !== "touch") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  };
+  if (android) {
+    screen.addEventListener("pointerdown", onPointerDown);
+    element.addEventListener("contextmenu", onContextMenu, true);
+  }
+  screen.addEventListener("touchstart", onStart, { passive: !android });
   screen.addEventListener("touchmove", onMove, { passive: false });
   screen.addEventListener("touchend", onEnd, { passive: false });
   screen.addEventListener("touchcancel", cancelGesture);
   window.addEventListener("blur", cancelGesture);
-  return () => {
+  const dispose = () => {
     cancelGesture();
+    screen.removeEventListener("pointerdown", onPointerDown);
+    element.removeEventListener("contextmenu", onContextMenu, true);
     screen.removeEventListener("touchstart", onStart);
     screen.removeEventListener("touchmove", onMove);
     screen.removeEventListener("touchend", onEnd);
     screen.removeEventListener("touchcancel", cancelGesture);
     window.removeEventListener("blur", cancelGesture);
   };
+  return { dispose, stopMomentum };
 }

@@ -20,12 +20,15 @@ import type { ITerminalConnector, SessionConnector } from "@/types/terminal";
 import { useI18n } from "@/i18n";
 import { emitTerminalCommandSubmitted } from "@/lib/terminal-command-events";
 import { ModuleSearchHeader } from "./ModuleSearchHeader";
+import { IS_ANDROID } from "@/lib/platform";
+import { AndroidHistoryRow } from "./AndroidHistoryRow";
+import { toast } from "@/components/ui/toast";
 
 function isTerminalConnector(connector: SessionConnector | undefined): connector is ITerminalConnector {
   return connector !== undefined && connector.protocol !== "rdp" && connector.protocol !== "vnc";
 }
 
-export function HistoryModule() {
+export function HistoryModule({ onSent }: { onSent?: () => void } = {}) {
   const { t } = useI18n();
   const commands = useHistoryStore((state) => state.commands);
   const clearCommands = useHistoryStore((state) => state.clearCommands);
@@ -48,6 +51,9 @@ export function HistoryModule() {
     if (focusSession?.connector?.isConnected && isTerminalConnector(focusSession.connector)) {
       emitTerminalCommandSubmitted(focusSession.id, command);
       focusSession.connector.write(command + "\r");
+      onSent?.();
+    } else if (IS_ANDROID) {
+      toast.info(t("当前终端未连接"));
     }
   };
 
@@ -89,7 +95,15 @@ export function HistoryModule() {
                 <p>{searchQuery.trim() ? t("无匹配结果") : t("暂无历史记录")}</p>
               </div>
             )}
-            {filteredCommands.length > 0 && filteredCommands.map((cmd) => (
+            {filteredCommands.map((cmd) => IS_ANDROID ? (
+              <AndroidHistoryRow
+                key={cmd.id}
+                command={cmd.command}
+                onSend={sendCommand}
+                onSendAll={() => setSendToAllState({ open: true, command: cmd.command })}
+                onRemove={() => removeCommand(cmd.id)}
+              />
+            ) : (
               <div
                 key={cmd.id}
                 className="group relative flex h-8 w-full items-center overflow-hidden rounded-md transition-colors hover:bg-accent/50 focus-within:bg-accent/50"
@@ -149,6 +163,7 @@ export function HistoryModule() {
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => setSendToAllState({ open: false, command: "" })}>{t("取消")}</AlertDialogCancel>
             <AlertDialogAction onClick={() => {
+              let sent = false;
               useTabsStore.getState().sessions.forEach((session) => {
                 if (
                   session.connector?.isConnected
@@ -156,9 +171,12 @@ export function HistoryModule() {
                 ) {
                   emitTerminalCommandSubmitted(session.id, sendToAllState.command);
                   session.connector.write(sendToAllState.command + "\r");
+                  sent = true;
                 }
               });
               setSendToAllState({ open: false, command: "" });
+              if (sent) onSent?.();
+              else if (IS_ANDROID) toast.info(t("当前终端未连接"));
             }}>{t("确认发送")}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

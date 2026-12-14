@@ -4,6 +4,7 @@ import type {
   IMarker,
   Terminal,
 } from "@xterm/xterm";
+import { IS_ANDROID } from "@/lib/platform";
 import { parseTerminalCommandLine } from "./terminal-command-line";
 
 export const MAX_TERMINAL_TIMELINE_ENTRIES = 500;
@@ -310,7 +311,7 @@ export class CommandTimelineController {
         return;
       }
       this.terminal.scrollToLine(entry.marker.line);
-      this.terminal.focus();
+      if (!IS_ANDROID) this.terminal.focus();
     });
 
     entry.label = { root, time };

@@ -1,3 +1,5 @@
+import { IS_ANDROID } from "@/lib/platform";
+
 export const MOBILE_TERMINAL_BUILTIN_KEY_IDS = [
   "escape",
   "tab",
@@ -9,22 +11,23 @@ export const MOBILE_TERMINAL_BUILTIN_KEY_IDS = [
 ] as const;
 
 export type MobileTerminalBuiltinKeyId = (typeof MOBILE_TERMINAL_BUILTIN_KEY_IDS)[number];
-export type MobileTerminalKeyModifier = "ctrl" | "alt" | "shift";
+export const MOBILE_TERMINAL_MODIFIERS = ["ctrl", "alt", "shift"] as const;
+const MOBILE_TERMINAL_LETTERS = [
+  "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m",
+  "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z",
+] as const;
+export const MOBILE_TERMINAL_ARROWS = [
+  "arrow-left", "arrow-up", "arrow-down", "arrow-right",
+] as const;
+const MOBILE_TERMINAL_SPECIAL_KEYS = [
+  ...MOBILE_TERMINAL_ARROWS,
+  "escape", "tab", "enter", "delete",
+  "home", "end", "space", "backspace",
+] as const;
+export type MobileTerminalKeyModifier = (typeof MOBILE_TERMINAL_MODIFIERS)[number];
 export type MobileTerminalPrimaryKey =
-  | "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m"
-  | "n" | "o" | "p" | "q" | "r" | "s" | "t" | "u" | "v" | "w" | "x" | "y" | "z"
-  | "escape"
-  | "tab"
-  | "enter"
-  | "space"
-  | "backspace"
-  | "delete"
-  | "arrow-up"
-  | "arrow-down"
-  | "arrow-left"
-  | "arrow-right"
-  | "home"
-  | "end";
+  | (typeof MOBILE_TERMINAL_LETTERS)[number]
+  | (typeof MOBILE_TERMINAL_SPECIAL_KEYS)[number];
 export type MobileTerminalKeyToken = MobileTerminalKeyModifier | MobileTerminalPrimaryKey;
 
 export type MobileTerminalKeyItem =
@@ -49,7 +52,7 @@ export type MobileTerminalKeyParseError =
 
 export type MobileTerminalKeyParseResult =
   | { ok: true; keys: MobileTerminalKeyToken[]; definition: MobileTerminalKeyDefinition }
-  | { ok: false; error: MobileTerminalKeyParseError; token?: string };
+  | { ok: false; error: MobileTerminalKeyParseError; token?: string; keys?: MobileTerminalKeyToken[] };
 
 export const DEFAULT_MOBILE_TERMINAL_KEYS: MobileTerminalKeyItem[] = [
   { kind: "builtin", keyId: "escape" },
@@ -71,24 +74,8 @@ const BUILTIN_DEFINITIONS: Record<MobileTerminalBuiltinKeyId, Omit<MobileTermina
   "arrow-right": { label: "→", data: "\u001b[C", repeatable: true, width: "normal" },
 };
 
-const modifierOrder: MobileTerminalKeyModifier[] = ["ctrl", "alt", "shift"];
-const modifierSet = new Set<string>(modifierOrder);
-const primaryKeys = [
-  ..."abcdefghijklmnopqrstuvwxyz".split(""),
-  "escape",
-  "tab",
-  "enter",
-  "space",
-  "backspace",
-  "delete",
-  "arrow-up",
-  "arrow-down",
-  "arrow-left",
-  "arrow-right",
-  "home",
-  "end",
-] as MobileTerminalPrimaryKey[];
-const primaryKeySet = new Set<string>(primaryKeys);
+const modifierSet = new Set<string>(MOBILE_TERMINAL_MODIFIERS);
+const primaryKeySet = new Set<string>([...MOBILE_TERMINAL_LETTERS, ...MOBILE_TERMINAL_SPECIAL_KEYS]);
 const builtinKeySet = new Set<string>(MOBILE_TERMINAL_BUILTIN_KEY_IDS);
 
 const tokenAliases: Record<string, MobileTerminalKeyToken> = {
@@ -102,13 +89,17 @@ const tokenAliases: Record<string, MobileTerminalKeyToken> = {
   down: "arrow-down",
   left: "arrow-left",
   right: "arrow-right",
+  arrowup: "arrow-up",
+  arrowdown: "arrow-down",
+  arrowleft: "arrow-left",
+  arrowright: "arrow-right",
   "↑": "arrow-up",
   "↓": "arrow-down",
   "←": "arrow-left",
   "→": "arrow-right",
 };
 
-const tokenLabels: Record<MobileTerminalKeyToken, string> = {
+export const mobileTerminalKeyLabels: Record<MobileTerminalKeyToken, string> = {
   ctrl: "Ctrl",
   alt: "Alt",
   shift: "Shift",
@@ -130,12 +121,12 @@ const tokenLabels: Record<MobileTerminalKeyToken, string> = {
 };
 
 function normalizeToken(value: string): MobileTerminalKeyToken | null {
-  const normalized = value.trim().toLocaleLowerCase();
+  const normalized = value.trim().toLowerCase();
   if (!normalized) return null;
   if (modifierSet.has(normalized) || primaryKeySet.has(normalized)) {
     return normalized as MobileTerminalKeyToken;
   }
-  return tokenAliases[normalized] ?? null;
+  return Object.hasOwn(tokenAliases, normalized) ? tokenAliases[normalized] : null;
 }
 
 function normalizeCombination(value: unknown): MobileTerminalKeyToken[] | null {
@@ -149,7 +140,7 @@ function normalizeCombination(value: unknown): MobileTerminalKeyToken[] | null {
     tokens.push(token);
   }
 
-  const modifiers = modifierOrder.filter((modifier) => tokens.includes(modifier));
+  const modifiers = MOBILE_TERMINAL_MODIFIERS.filter((modifier) => tokens.includes(modifier));
   const primaries = tokens.filter((token) => !modifierSet.has(token));
   if (primaries.length !== 1 || modifiers.length + primaries.length > 3) return null;
   return [...modifiers, primaries[0]];
@@ -222,13 +213,13 @@ function createDefinitionFromKeys(
   id = "custom-preview",
 ): MobileTerminalKeyDefinition {
   const primary = keys.find((token) => !modifierSet.has(token)) as MobileTerminalPrimaryKey;
-  const label = keys.map((token) => tokenLabels[token]).join("+");
-  const isSingleArrow = keys.length === 1 && primary.startsWith("arrow-");
+  const label = keys.map((token) => mobileTerminalKeyLabels[token]).join("+");
+  const isArrow = primary.startsWith("arrow-");
   return {
     id,
     label,
     data: encodePrimaryKey(primary, keys),
-    repeatable: isSingleArrow,
+    repeatable: isArrow && (keys.length === 1 || IS_ANDROID),
     width: label.length > 5 ? "wide" : "normal",
   };
 }
@@ -247,7 +238,7 @@ export function parseMobileTerminalKeyCombination(input: string): MobileTerminal
   }
 
   const primaryCount = tokens.filter((token) => !modifierSet.has(token)).length;
-  if (primaryCount === 0) return { ok: false, error: "missing-primary" };
+  if (primaryCount === 0) return { ok: false, error: "missing-primary", keys: tokens };
   if (primaryCount > 1) return { ok: false, error: "multiple-primary" };
 
   const keys = normalizeCombination(tokens);

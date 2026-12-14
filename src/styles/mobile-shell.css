@@ -196,3 +196,88 @@
 .mobile-app-shell [role="button"] {
   touch-action: manipulation;
 }
+
+.android-shell {
+  display: flex;
+  flex-direction: column;
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+
+.android-shell > * {
+  flex-shrink: 0;
+}
+
+.android-shell .mobile-terminal-stage {
+  flex: 1 1 0;
+}
+
+.android-shell .mobile-tabbar {
+  display: flex;
+  align-items: center;
+}
+
+.android-shell .tabbar-surface {
+  flex: 1;
+}
+
+.android-shell .tab-close {
+  width: 32px;
+  height: 36px;
+  margin-right: -6px;
+}
+
+.android-shell button.touch-none,
+.android-shell .xterm-screen {
+  touch-action: none;
+}
+
+.android-shell .xterm-helper-textarea {
+  pointer-events: none;
+}
+
+.android-shell .mobile-terminal-key-button {
+  flex: none;
+  padding-inline: 9px;
+  white-space: nowrap;
+}
+
+.android-shell .android-compact-settings {
+  display: none;
+}
+
+.android-ime-open {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.android-ime-open .mobile-app-header,
+.android-ime-open .mobile-bottom-nav {
+  display: none;
+}
+
+.android-ime-open .android-compact-settings {
+  display: inline-flex;
+}
+
+@media (orientation: landscape) {
+  .android-shell {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  .android-shell .mobile-app-header {
+    display: none;
+  }
+
+  .android-shell .android-compact-settings {
+    display: inline-flex;
+  }
+
+  .android-shell .mobile-bottom-nav-item {
+    flex-direction: row;
+    min-height: 40px;
+    gap: 6px;
+  }
+
+  .android-shell .mobile-terminal-keys {
+    height: 40px;
+  }
+}

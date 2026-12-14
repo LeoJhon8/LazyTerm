@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { IS_MOBILE } from "@/lib/platform";
+import { IS_ANDROID, IS_MOBILE } from "@/lib/platform";
 import { type SessionNode } from "@/store/ssh-profiles";
 import { useCredentialsStore } from "@/store/credentials";
 import { getSshTmuxTargetKey, useSshTmuxSessionsStore } from "@/store/ssh-tmux-sessions";
@@ -73,6 +73,7 @@ export function NodeRowContent({
       className={cn(
         "session-row flex items-center gap-2 py-1 px-2 rounded-md text-sm leading-5 relative border-y border-transparent",
         !isOverlay && "group",
+        IS_ANDROID && !isOverlay && "min-h-11 pr-11",
         !isOverlay && !isSelected && "hover:bg-accent/50",
         isSelected && !isOverlay && "session-row-selected",
         isOverlay && sessionDragOverlayClass,
@@ -156,13 +157,13 @@ function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy,
               <button
                 {...(!IS_MOBILE ? { ...attributes, ...listeners } : {})}
                 type="button"
-                className={cn("session-row flex w-full items-center gap-2 rounded-md border-y border-transparent px-2 py-1 text-left text-sm leading-5 text-muted-foreground hover:bg-accent/50 hover:text-foreground", IS_MOBILE && "pr-9")}
+                className={cn("session-row flex w-full items-center gap-2 rounded-md border-y border-transparent px-2 py-1 text-left text-sm leading-5 text-muted-foreground hover:bg-accent/50 hover:text-foreground", IS_MOBILE && "pr-9", IS_ANDROID && "min-h-11 pr-11")}
                 style={{ paddingLeft: depth * 14 + 24 }}
                 aria-label={label}
                 onClick={(event) => {
-                  if (event.detail === 0) onConnect();
+                  if (IS_ANDROID || event.detail === 0) onConnect();
                 }}
-                onDoubleClick={onConnect}
+                onDoubleClick={IS_ANDROID ? undefined : onConnect}
               >
                 <TmuxSessionLabel name={name} />
               </button>
@@ -184,7 +185,7 @@ function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy,
             type="button"
             tabIndex={-1}
             aria-label={t("拖动 {key} 调整顺序", { key: name })}
-            className="absolute inset-y-0 right-1 flex w-8 touch-none items-center justify-center rounded-md text-muted-foreground"
+            className={cn("absolute inset-y-0 right-1 flex w-8 touch-none items-center justify-center rounded-md text-muted-foreground", IS_ANDROID && "right-0 w-11")}
           >
             <GripVertical className="h-4 w-4" />
           </button>
@@ -265,9 +266,9 @@ export function DraggableDroppableRow({
             }
           }}
           onContextMenu={(event) => onSelect(node, event)}
-          onDoubleClick={() => node.type !== 'folder' && onAction('connect', node)}
+          onDoubleClick={IS_ANDROID ? undefined : () => node.type !== 'folder' && onAction('connect', node)}
         >
-          <div ref={setDraggableRef} {...attributes} {...listeners} className={cn(isDragging && "opacity-20", tmuxLoading && "pr-6")}>
+          <div ref={setDraggableRef} {...(IS_ANDROID ? {} : { ...attributes, ...listeners })} className={cn(isDragging && "opacity-20", tmuxLoading && "pr-6")}>
             <NodeRowContent
               node={node}
               depth={depth}
@@ -277,12 +278,28 @@ export function DraggableDroppableRow({
               isSelected={isSelected}
             />
           </div>
-          {tmuxLoading && <LoaderCircle aria-hidden className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
+          {IS_ANDROID && !node.isRoot && (
+            <button
+              type="button"
+              {...attributes}
+              {...listeners}
+              aria-label={t("拖动 {key} 调整顺序", { key: node.name })}
+              className="absolute inset-y-0 right-0 flex w-11 touch-none items-center justify-center text-muted-foreground"
+              onPointerDown={(event) => {
+                event.stopPropagation();
+                listeners?.onPointerDown?.(event);
+              }}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <GripVertical className="size-4" />
+            </button>
+          )}
+          {tmuxLoading && <LoaderCircle aria-hidden className={cn("pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground", IS_ANDROID && "right-11")} />}
           {tmuxSessions && (
             <button
               type="button"
-              className="absolute inset-y-0 flex w-[18px] items-center justify-center rounded text-muted-foreground hover:text-foreground"
-              style={{ left: depth * 14 + 6 }}
+              className={cn("absolute inset-y-0 flex w-[18px] items-center justify-center rounded text-muted-foreground hover:text-foreground", IS_ANDROID && "w-8")}
+              style={{ left: depth * 14 + (IS_ANDROID ? 0 : 6) }}
               aria-label={t("{name} 的 tmux 会话", { name: node.name })}
               aria-expanded={tmuxExpanded}
               aria-controls={tmuxGroupId}
