@@ -166,7 +166,7 @@ export class NativeRdpConnector implements INativeRdpConnector {
     };
   }
 
-  async mount(rect: NativeHostRect): Promise<void> {
+  async mount(rect: NativeHostRect, fitToWindow = false): Promise<void> {
     const sessionId = await this.getSessionIdOrNull();
     if (!sessionId) {
       return;
@@ -180,7 +180,7 @@ export class NativeRdpConnector implements INativeRdpConnector {
       scaleFactor: rect.scaleFactor,
       generation: rect.generation,
     };
-    await invokeTauri("mount_native_rdp_session", { sessionId, rect: normalizedRect }, { scope: "FE/connector/native-rdp/mount" });
+    await invokeTauri("mount_native_rdp_session", { sessionId, rect: normalizedRect, fitToWindow }, { scope: "FE/connector/native-rdp/mount" });
   }
 
   async setOverlayRect(rect: NativeHostRect | null): Promise<void> {
@@ -274,6 +274,11 @@ export class NativeRdpConnector implements INativeRdpConnector {
 
   private emitState(payload: NativeRdpStatePayload) {
     if (this.finalStateLocked && !FINAL_NATIVE_STATES.includes(payload.state)) {
+      return;
+    }
+
+    if (payload.state === "resize-failed") {
+      this.notifyStateHandlers(payload);
       return;
     }
 

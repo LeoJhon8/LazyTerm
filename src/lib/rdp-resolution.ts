@@ -1,3 +1,7 @@
+export function getRdpFitWindowEventName(sessionId: string): string {
+  return `lazy-rdp-fit-window-${sessionId}`;
+}
+
 export interface RdpResolutionPreset {
   value: string;
   width: number;

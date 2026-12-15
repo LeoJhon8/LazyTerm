@@ -19,6 +19,7 @@ import {
   ArrowLeftToLine,
   ArrowRightToLine,
   Copy,
+  Maximize,
   LayoutTemplate,
   Radio,
   Upload,
@@ -41,6 +42,7 @@ import { useI18n } from "@/i18n";
 import { SshBackgroundModeMenuItem } from "@/components/layout/SshBackgroundModeControl";
 import { SessionIcon } from "@/components/layout/SessionIcon";
 import { togglePinnedTab } from "@/lib/pinned-tabs";
+import { getRdpFitWindowEventName } from "@/lib/rdp-resolution";
 
 function getTabIcon(type: TerminalSession["type"] | undefined, isSplit?: boolean) {
   if (isSplit) {
@@ -265,6 +267,19 @@ export function SortableTab({
           </HoverTooltip>
         </ContextMenuTrigger>
         <ContextMenuContent className="min-w-40 text-xs">
+          {sessionType === "rdp" && sessionId ? (
+            <>
+              <ContextMenuItem
+                className="py-1 text-xs"
+                disabled={connectionPhase !== "connected"}
+                onSelect={() => window.dispatchEvent(new Event(getRdpFitWindowEventName(sessionId)))}
+              >
+                <Maximize className="mr-2 h-3.5 w-3.5" />
+                {t("适应窗口大小")}
+              </ContextMenuItem>
+              <ContextMenuSeparator />
+            </>
+          ) : null}
           {!IS_ANDROID && sessionType === "ssh" && sessionId ? (
             <>
               <ContextMenuItem className="py-1 text-xs" onSelect={() => onSftpUpload(sessionId)}>

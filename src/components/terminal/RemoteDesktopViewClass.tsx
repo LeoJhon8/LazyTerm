@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { logger } from "@/lib/logger";
+import { getRdpFitWindowEventName } from "@/lib/rdp-resolution";
 import { useTabsStore } from "@/store/tabs";
 import { NativeRdpHostView } from "@/components/terminal/NativeRdpHostView";
 import type { INativeRdpConnector, IRdpConnector, RdpFramePayload, RdpAction } from "@/types/terminal";
@@ -86,6 +87,15 @@ export function RemoteDesktopViewClass(props: BaseSessionViewProps) {
   const suppressedKeysRef = useRef(new Set<string>());
   const [cursorStyle, setCursorStyle] = useState("default");
   const [inputError, setInputError] = useState<string | null>(null);
+  const [fitViewport, setFitViewport] = useState<{ width: number; height: number } | null>(null);
+
+  // Some servers ignore display control. Fit the existing frame until the
+  // requested resolution arrives, keeping input mapped to the remote pixels.
+  const scale = frameSize && fitViewport
+    ? Math.min(fitViewport.width / frameSize.width, fitViewport.height / frameSize.height)
+    : 1;
+  const displayWidth = frameSize ? Math.round(frameSize.width * scale) : 0;
+  const displayHeight = frameSize ? Math.round(frameSize.height * scale) : 0;
 
   useEffect(() => {
     setCursorStyle("default");
@@ -129,22 +139,37 @@ export function RemoteDesktopViewClass(props: BaseSessionViewProps) {
       return;
     }
 
-    const publishInitialViewport = () => {
+    const publishViewport = (force = false) => {
       const rect = container.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        canvasConnector.setInitialViewportSize(rect.width, rect.height);
+        canvasConnector.setViewportSize(rect.width, rect.height, force);
       }
     };
 
-    publishInitialViewport();
+    const fitEvent = getRdpFitWindowEventName(sessionId);
+    const fitToWindow = () => {
+      const { clientWidth: width, clientHeight: height } = container;
+      if (width <= 0 || height <= 0) return;
+      setFitViewport({ width, height });
+      publishViewport(true);
+    };
+    window.addEventListener(fitEvent, fitToWindow);
+    publishViewport();
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
     const observer = new ResizeObserver(() => {
+      const { clientWidth, clientHeight } = container;
+      setFitViewport((current) => current?.width === clientWidth && current.height === clientHeight ? current : null);
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(publishInitialViewport, 200);
+      resizeTimer = setTimeout(publishViewport, 200);
     });
     observer.observe(container);
-    return () => { observer.disconnect(); clearTimeout(resizeTimer); };
-  }, [canvasConnector, containerRef]);
+    return () => {
+      window.removeEventListener(fitEvent, fitToWindow);
+      setFitViewport(null);
+      observer.disconnect();
+      clearTimeout(resizeTimer);
+    };
+  }, [canvasConnector, containerRef, sessionId]);
 
   useLayoutEffect(() => {
     const container = containerRef.current;
@@ -156,8 +181,8 @@ export function RemoteDesktopViewClass(props: BaseSessionViewProps) {
     const updateMetrics = () => {
       const viewportWidth = container.clientWidth;
       const viewportHeight = container.clientHeight;
-      const contentWidth = frameSize?.width ?? 0;
-      const contentHeight = frameSize?.height ?? 0;
+      const contentWidth = displayWidth;
+      const contentHeight = displayHeight;
       const maxLeft = Math.max(0, contentWidth - viewportWidth);
       const maxTop = Math.max(0, contentHeight - viewportHeight);
       const left = Math.min(container.scrollLeft, maxLeft);
@@ -195,7 +220,7 @@ export function RemoteDesktopViewClass(props: BaseSessionViewProps) {
       observer.disconnect();
       container.removeEventListener("scroll", updateMetrics);
     };
-  }, [canvasConnector, containerRef, frameSize]);
+  }, [canvasConnector, containerRef, displayWidth, displayHeight]);
 
   useEffect(() => {
     setVisibleScrollbars((current) => ({
@@ -644,7 +669,7 @@ export function RemoteDesktopViewClass(props: BaseSessionViewProps) {
           <canvas
             ref={canvasRef}
             className={frameSize ? "block shrink-0 select-none" : HIDDEN_CLASSNAME}
-            style={frameSize ? { width: frameSize.width, height: frameSize.height, cursor: cursorStyle } : undefined}
+            style={frameSize ? { width: displayWidth, height: displayHeight, cursor: cursorStyle } : undefined}
           />
         </div>
       </div>

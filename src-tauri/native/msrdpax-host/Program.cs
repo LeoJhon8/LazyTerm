@@ -209,7 +209,7 @@ internal sealed class HostApplicationContext : ApplicationContext
                     Emit(new SidecarOutboundMessage { Type = "error", Detail = "mount 缺少 rect。" });
                     return;
                 }
-                _hostForm.QueueRectUpdate(message.Rect);
+                _hostForm.QueueRectUpdate(message.Rect, message.FitToWindow);
                 return;
             case "overlay":
                 _hostForm.BeginInvoke(new Action(() => _hostForm.SetOverlayRect(message.Rect)));
@@ -292,6 +292,7 @@ internal sealed class HostForm : Form
     private bool _verticalOverflow;
     private readonly object _rectUpdateLock = new();
     private NativeHostRectPayload? _pendingRect;
+    private bool _pendingFitToWindow;
     private bool _rectUpdatePosted;
     private NativeHostRectPayload? _overlayRect;
 
@@ -430,7 +431,7 @@ internal sealed class HostForm : Form
         LayoutRemoteDesktop();
         EmitState(
             "state",
-            $"本次连接的远程桌面尺寸已锁定为 {_remoteDesktopSize.Width}x{_remoteDesktopSize.Height}。",
+            $"远程桌面初始尺寸为 {_remoteDesktopSize.Width}x{_remoteDesktopSize.Height}。",
             rect);
         return true;
     }
@@ -566,10 +567,12 @@ internal sealed class HostForm : Form
         _hostVisible = false;
     }
 
-    public void QueueRectUpdate(NativeHostRectPayload rect)
+    public void QueueRectUpdate(NativeHostRectPayload rect, bool fitToWindow)
     {
         lock (_rectUpdateLock)
         {
+            // Keep an explicit fit request when ordinary layout events coalesce.
+            _pendingFitToWindow |= fitToWindow;
             if (_pendingRect is { } pending)
             {
                 var pendingGeneration = pending.Generation ?? -1;
@@ -594,16 +597,19 @@ internal sealed class HostForm : Form
     private void ApplyPendingRect()
     {
         NativeHostRectPayload? rect;
+        bool fitToWindow;
         lock (_rectUpdateLock)
         {
             rect = _pendingRect;
+            fitToWindow = _pendingFitToWindow;
+            _pendingFitToWindow = false;
             _pendingRect = null;
             _rectUpdatePosted = false;
         }
 
         if (rect is not null)
         {
-            UpdateRect(rect);
+            UpdateRect(rect, fitToWindow);
         }
 
         lock (_rectUpdateLock)
@@ -617,11 +623,53 @@ internal sealed class HostForm : Form
         BeginInvoke(new Action(ApplyPendingRect));
     }
 
-    private void UpdateRect(NativeHostRectPayload rect)
+    private void FitRemoteDesktop(NativeHostRectPayload rect)
+    {
+        if (_rdpHost is null || _rdpHost.IsDisposed || _lastConnectedState != 1
+            || !_rdpHost.TryGetOcxObject(out var client) || client is null
+            || rect.Width <= 0 || rect.Height <= 0)
+        {
+            EmitState("resize-failed", "MsTscAx viewport is not ready.", rect);
+            return;
+        }
+
+        // RDP display control requires an even desktop width. Use the full
+        // session viewport, since the host window is capped at the old size.
+        var width = Math.Clamp(rect.Width, 200, 8192) & ~1;
+        var height = Math.Clamp(rect.Height, 200, 8192);
+        // Keep the display usable if the server ignores the layout update or
+        // the installed control doesn't expose UpdateSessionDisplaySettings.
+        var advanced = TryGetComProperty(client, "AdvancedSettings9")
+            ?? TryGetComProperty(client, "AdvancedSettings2");
+        var canScale = advanced is not null && TrySetComProperty(advanced, "SmartSizing", true);
+        try
+        {
+            var dpi = 96 * Math.Max(1, rect.ScaleFactor);
+            var physicalWidth = (uint)Math.Round(width * 25.4 / dpi);
+            var physicalHeight = (uint)Math.Round(height * 25.4 / dpi);
+            InvokeComMethod(client, "UpdateSessionDisplaySettings",
+                (uint)width, (uint)height, physicalWidth, physicalHeight, 0u, 100u, 100u);
+        }
+        catch (Exception ex)
+        {
+            if (!canScale)
+            {
+                EmitState("resize-failed", ex.GetBaseException().Message, rect);
+                return;
+            }
+        }
+        _remoteDesktopSize = new Size(width, height);
+    }
+
+    private void UpdateRect(NativeHostRectPayload rect, bool fitToWindow)
     {
         if (rect.Generation is long generation && generation < _lastAppliedGeneration)
         {
-            return;
+            if (!fitToWindow || CurrentRect is null)
+            {
+                return;
+            }
+            rect = CurrentRect;
         }
         if (rect.Generation is long nextGeneration)
         {
@@ -630,6 +678,10 @@ internal sealed class HostForm : Form
 
         CurrentRect = rect;
         var desktopInitialized = InitializeRemoteDesktop(rect);
+        if (fitToWindow)
+        {
+            FitRemoteDesktop(rect);
+        }
         if (_hostVisible)
         {
             ApplyHostWindowRect(rect);
@@ -1274,9 +1326,9 @@ internal sealed class HostForm : Form
         }
     }
 
-    private static void InvokeComMethod(object target, string methodName)
+    private static void InvokeComMethod(object target, string methodName, params object[] args)
     {
-        target.GetType().InvokeMember(methodName, BindingFlags.InvokeMethod, null, target, null);
+        target.GetType().InvokeMember(methodName, BindingFlags.InvokeMethod, null, target, args);
     }
 
 }
@@ -1379,6 +1431,7 @@ internal static class NativeMethods
 internal sealed class SidecarInboundMessage
 {
     public string Type { get; set; } = string.Empty;
+    public bool FitToWindow { get; set; }
     public SidecarInitPayload? Init { get; set; }
     public NativeHostRectPayload? Rect { get; set; }
 }

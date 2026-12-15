@@ -99,7 +99,7 @@ export function RdpConnectDialog({ open, onOpenChange, onSave, initialConfig, is
           </FormField>
           <div className="grid grid-cols-4 gap-4">
             <p className="col-start-2 col-span-3 text-xs leading-5 text-muted-foreground">
-              {t("远程桌面尺寸将在连接时按当前窗口锁定；调整到期望大小后重连即可更新。")}
+              {t("连接后，可右键点击会话标签，选择“适应窗口大小”来调整远程桌面分辨率。")}
             </p>
           </div>
         </ConnectionFormLayout>

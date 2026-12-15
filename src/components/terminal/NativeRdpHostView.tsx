@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { logger } from "@/lib/logger";
+import { getRdpFitWindowEventName } from "@/lib/rdp-resolution";
+import { toast } from "@/components/ui/toast";
 import { useSettingsStore } from "@/store/settings";
 import { useTabsStore } from "@/store/tabs";
 import { currentMonitor, getCurrentWindow, primaryMonitor } from "@tauri-apps/api/window";
@@ -13,7 +15,7 @@ import type {
 import { ConnectionStatusOverlay } from "./ConnectionStatusOverlay";
 import { RdpCredentialsDialog, type RdpCredentials } from "@/components/dialogs/RdpCredentialsDialog";
 import { resolveRdpCredential } from "@/store/credentials";
-import { useI18n } from "@/i18n";
+import { tCurrent, useI18n } from "@/i18n";
 import { windowResizeCoordinator } from "@/services/windowResizeCoordinator";
 
 const NATIVE_RDP_OVERLAY_EVENT = "lazy-native-rdp-overlay";
@@ -204,6 +206,10 @@ export function NativeRdpHostView({
 
     connector.onState((payload) => {
       if (!disposed) {
+        if (payload.state === "resize-failed") {
+          toast.error(tCurrent("无法调整远程桌面分辨率。"), payload.detail);
+          return;
+        }
         setRetrying(false);
         setState(payload);
         const hasConnectionHistory = hasReachedReadyStateRef.current || connector.hasEverConnected();
@@ -292,6 +298,7 @@ export function NativeRdpHostView({
       initial: boolean;
       generation: number;
       refreshDpiScale: boolean;
+      fitToWindow: boolean;
     } | null = null;
     let lastLivePushAt = 0;
     setHostRectMounted(false);
@@ -303,16 +310,18 @@ export function NativeRdpHostView({
       }
 
       pushInFlight = true;
+      let fitting = false;
       try {
         while (pendingPush && !disposed) {
           const request = pendingPush;
           pendingPush = null;
-          const rect = await readHostRect(element, request.refreshDpiScale);
+          fitting = request.fitToWindow;
+          const rect = await readHostRect(element, fitting || request.refreshDpiScale);
           if (disposed) {
             return;
           }
 
-          if (!request.initial && sameHostRect(lastMountedRectRef.current, rect)) {
+          if (!request.initial && !fitting && sameHostRect(lastMountedRectRef.current, rect)) {
             continue;
           }
 
@@ -320,7 +329,7 @@ export function NativeRdpHostView({
             ...rect,
             generation: request.generation,
           };
-          await connector.mount(mountedRect);
+          await connector.mount(mountedRect, fitting);
           if (disposed) {
             return;
           }
@@ -333,6 +342,9 @@ export function NativeRdpHostView({
       } catch (error) {
         if (!disposed) {
           logger.error("FE/terminal-view/native-rdp", "Mount failed", { error });
+          if (fitting) {
+            toast.error(tCurrent("无法调整远程桌面分辨率。"), String(error));
+          }
         }
       } finally {
         pushInFlight = false;
@@ -343,20 +355,21 @@ export function NativeRdpHostView({
     };
 
     const requestPush = (
-      initial: boolean,
       generation: number,
-      refreshDpiScale: boolean,
+      options: { initial?: boolean; refreshDpiScale?: boolean; fitToWindow?: boolean } = {},
     ) => {
-      if (disposed || (!initial && !initialMountDone)) {
+      const { initial = false, refreshDpiScale = false, fitToWindow = false } = options;
+      if (disposed || (!initial && !initialMountDone && !fitToWindow)) {
         return;
       }
       if (!pendingPush) {
-        pendingPush = { initial, generation, refreshDpiScale };
+        pendingPush = { initial, generation, refreshDpiScale, fitToWindow };
       } else if (generation >= pendingPush.generation) {
         pendingPush = {
           initial: pendingPush.initial || initial,
           generation,
           refreshDpiScale,
+          fitToWindow: pendingPush.fitToWindow || fitToWindow,
         };
       }
       void drainPushes();
@@ -368,7 +381,7 @@ export function NativeRdpHostView({
         return;
       }
       lastLivePushAt = now;
-      requestPush(false, generation, false);
+      requestPush(generation);
     };
 
     const resizeUnsubscribe = windowResizeCoordinator.observe(element, (snapshot) => {
@@ -382,12 +395,12 @@ export function NativeRdpHostView({
         // The coordinator already coalesces sidebar changes to one per frame.
         // A stale HWND can cover the sidebar and receive clicks meant for it.
         if (snapshot.sources.includes("sidebar")) {
-          requestPush(false, snapshot.generation, false);
+          requestPush(snapshot.generation);
         } else {
           requestLivePush(snapshot.generation);
         }
       } else if (snapshot.phase === "idle") {
-        requestPush(false, snapshot.generation, true);
+        requestPush(snapshot.generation, { refreshDpiScale: true });
       }
     });
 
@@ -398,24 +411,29 @@ export function NativeRdpHostView({
       if (snapshot.phase === "resizing") {
         requestLivePush(snapshot.generation);
       } else if (snapshot.phase === "idle") {
-        requestPush(false, snapshot.generation, false);
+        requestPush(snapshot.generation);
       }
     });
 
+    const fitEvent = getRdpFitWindowEventName(sessionId);
+    const fitToWindow = () => requestPush(windowResizeCoordinator.getSnapshot().generation, { fitToWindow: true });
+    window.addEventListener(fitEvent, fitToWindow);
+
     const initialPushFrame = requestAnimationFrame(() => {
-      requestPush(true, windowResizeCoordinator.getSnapshot().generation, true);
+      requestPush(windowResizeCoordinator.getSnapshot().generation, { initial: true, refreshDpiScale: true });
     });
 
     return () => {
       disposed = true;
       setHostRectMounted(false);
       lastMountedRectRef.current = null;
+      window.removeEventListener(fitEvent, fitToWindow);
       cancelAnimationFrame(initialPushFrame);
       resizeUnsubscribe();
       windowUnsubscribe();
       void connector.setVisible(false);
     };
-  }, [connector]);
+  }, [connector, sessionId]);
 
   useEffect(() => {
     if (!onVisualReady || visualReadyNotifiedRef.current) {

@@ -230,6 +230,7 @@ export type NativeRdpSessionState =
   | 'state'
   | 'authentication-warning-displayed'
   | 'authentication-warning-dismissed'
+  | 'resize-failed'
   | 'warning'
   | 'logon-error'
   | 'error'
@@ -253,7 +254,7 @@ export interface IRdpConnector extends ISessionConnector {
   sendAction(action: RdpAction): Promise<void>;
   onEvent(handler: (event: RdpEvent) => void): () => void;
   releaseInputs(): void;
-  setInitialViewportSize(width: number, height: number): void;
+  setViewportSize(width: number, height: number, force?: boolean): void;
   requestFrame(): void;
   getFrameSize(): { width: number; height: number } | null;
 }
@@ -278,7 +279,7 @@ export interface INativeRdpConnector extends ISessionConnector {
   onState(handler: (payload: NativeRdpStatePayload) => void): Promise<void>;
   onFocus(handler: () => void): () => void;
   onClose(handler: () => void): () => void;
-  mount(rect: NativeHostRect): Promise<void>;
+  mount(rect: NativeHostRect, fitToWindow?: boolean): Promise<void>;
   setOverlayRect(rect: NativeHostRect | null): Promise<void>;
   setVisible(visible: boolean): Promise<void>;
   focus(): Promise<void>;

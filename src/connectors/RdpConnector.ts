@@ -104,11 +104,11 @@ export class RdpConnector
     this.resizeToViewport();
   }
 
-  private resizeToViewport(): void {
+  private resizeToViewport(force = false): void {
     if (!this.isConnected || !this.initialViewportSize) return;
     const { width, height } = this.initialViewportSize;
     const size = `${width}x${height}`;
-    if (this.lastRequestedSize === size) return;
+    if (!force && this.lastRequestedSize === size) return;
     this.lastRequestedSize = size;
     void this.sendAction({ kind: "resize", width, height }).catch((error) => {
       this.lastRequestedSize = "";
@@ -123,7 +123,7 @@ export class RdpConnector
     this.lastRequestedSize = "";
   }
 
-  setInitialViewportSize(width: number, height: number): void {
+  setViewportSize(width: number, height: number, force = false): void {
     if (width <= 0 || height <= 0) {
       return;
     }
@@ -134,7 +134,7 @@ export class RdpConnector
     };
     this.resolveInitialViewport?.();
     this.resolveInitialViewport = null;
-    if (this.initialViewportLocked) this.resizeToViewport();
+    if (this.initialViewportLocked) this.resizeToViewport(force);
   }
 
   applyQualityPolicy(policy: ConnectionQualityPolicy): void {

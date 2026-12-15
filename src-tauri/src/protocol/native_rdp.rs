@@ -45,6 +45,8 @@ struct NativeRdpSidecarInboundMessage {
     r#type: String,
     init: Option<NativeRdpSidecarInitPayload>,
     rect: Option<NativeHostRect>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fit_to_window: Option<bool>,
 }
 
 #[derive(serde::Deserialize, Debug, Clone)]
@@ -59,7 +61,7 @@ struct NativeRdpSidecarOutboundMessage {
 #[derive(Debug, Clone)]
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) enum NativeRdpSidecarCommand {
-    Mount(NativeHostRect),
+    Mount { rect: NativeHostRect, fit_to_window: bool },
     Overlay(Option<NativeHostRect>),
     Show,
     Hide,
@@ -427,6 +429,7 @@ fn spawn_native_rdp_sidecar<R: Runtime>(
     });
 
     let init_message = NativeRdpSidecarInboundMessage {
+        fit_to_window: None,
         r#type: "init".to_string(),
         init: Some(NativeRdpSidecarInitPayload {
             session_id: session_id.clone(),
@@ -498,11 +501,15 @@ fn spawn_native_rdp_sidecar<R: Runtime>(
                 },
             };
             let command = match command {
-                NativeRdpSidecarCommand::Mount(mut rect) => {
+                NativeRdpSidecarCommand::Mount { mut rect, mut fit_to_window } => {
                     loop {
                         match control_rx.try_recv() {
-                            Ok(NativeRdpSidecarCommand::Mount(next_rect)) => {
+                            Ok(NativeRdpSidecarCommand::Mount {
+                                rect: next_rect,
+                                fit_to_window: next_fit,
+                            }) => {
                                 rect = next_rect;
+                                fit_to_window |= next_fit;
                             }
                             Ok(other) => {
                                 pending_command = Some(other);
@@ -511,22 +518,24 @@ fn spawn_native_rdp_sidecar<R: Runtime>(
                             Err(_) => break,
                         }
                     }
-                    NativeRdpSidecarCommand::Mount(rect)
+                    NativeRdpSidecarCommand::Mount { rect, fit_to_window }
                 }
                 other => other,
             };
             let (message, stage) = match command {
-                NativeRdpSidecarCommand::Mount(rect) => (
+                NativeRdpSidecarCommand::Mount { rect, fit_to_window } => (
                     NativeRdpSidecarInboundMessage {
                         r#type: "mount".to_string(),
                         init: None,
                         rect: Some(rect),
+                        fit_to_window: fit_to_window.then_some(true),
                     },
                     "rust.control.mount",
                 ),
                 NativeRdpSidecarCommand::Overlay(rect) => (
                     NativeRdpSidecarInboundMessage {
                         r#type: "overlay".to_string(),
+                        fit_to_window: None,
                         init: None,
                         rect,
                     },
@@ -535,6 +544,7 @@ fn spawn_native_rdp_sidecar<R: Runtime>(
                 NativeRdpSidecarCommand::Show => (
                     NativeRdpSidecarInboundMessage {
                         r#type: "show".to_string(),
+                        fit_to_window: None,
                         init: None,
                         rect: None,
                     },
@@ -543,6 +553,7 @@ fn spawn_native_rdp_sidecar<R: Runtime>(
                 NativeRdpSidecarCommand::Hide => (
                     NativeRdpSidecarInboundMessage {
                         r#type: "hide".to_string(),
+                        fit_to_window: None,
                         init: None,
                         rect: None,
                     },
@@ -551,6 +562,7 @@ fn spawn_native_rdp_sidecar<R: Runtime>(
                 NativeRdpSidecarCommand::Focus => (
                     NativeRdpSidecarInboundMessage {
                         r#type: "focus".to_string(),
+                        fit_to_window: None,
                         init: None,
                         rect: None,
                     },
@@ -559,6 +571,7 @@ fn spawn_native_rdp_sidecar<R: Runtime>(
                 NativeRdpSidecarCommand::Close => {
                     let message = NativeRdpSidecarInboundMessage {
                         r#type: "close".to_string(),
+                        fit_to_window: None,
                         init: None,
                         rect: None,
                     };
@@ -726,13 +739,17 @@ pub fn mount_native_rdp_session<R: Runtime>(
     state: State<'_, AppState>,
     session_id: String,
     rect: NativeHostRect,
+    fit_to_window: Option<bool>,
 ) -> Result<(), String> {
     let mut sessions = state.native_rdp_sessions.lock().unwrap();
     if let Some(session) = sessions.get_mut(&session_id) {
         session.mounted_rect = Some(rect.clone());
         session
             .control_tx
-            .send(NativeRdpSidecarCommand::Mount(rect))
+            .send(NativeRdpSidecarCommand::Mount {
+                rect,
+                fit_to_window: fit_to_window.unwrap_or(false),
+            })
             .map_err(|e| e.to_string())?;
         Ok(())
     } else {
