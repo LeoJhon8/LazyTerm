@@ -52,7 +52,6 @@ import { findOpenSshTmuxSession, getSshTmuxErrorPresentation, manageSshTmuxSessi
 import type { WorkspaceTemplateDefinition } from "@/types/workspace-template";
 import { toast } from "@/components/ui/toast";
 import { ModuleSearchHeader } from "./ModuleSearchHeader";
-import { SessionMascot } from "./SessionMascot";
 import { useSftpPanelStore } from "@/store/sftp-panel";
 import { DraggableDroppableRow, NodeRowContent, TmuxSessionLabel, isSshConfig, sessionDragOverlayClass, type DropPosition, type TmuxDragItem } from "./SessionTreeRow";
 
@@ -716,7 +715,6 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
               ) : null}
             </DragOverlay>
           </DndContext>
-          {!IS_MOBILE && <SessionMascot />}
         </div>
         <ScrollEdgeHints viewport={scrollViewport} />
       </div>

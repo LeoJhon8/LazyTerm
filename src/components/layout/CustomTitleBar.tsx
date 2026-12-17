@@ -6,9 +6,7 @@ import { useI18n } from "@/i18n";
 import { NotificationCenter } from "@/components/layout/NotificationCenter";
 import { TitleBarActivityNav } from "@/components/layout/TitleBarActivityNav";
 import { MoodButton } from "@/components/layout/MoodButton";
-import logo32 from "../../../src-tauri/icons/LazyTerm-32.png";
-import logo128 from "../../../src-tauri/icons/LazyTerm-128.png";
-import logo256 from "../../../src-tauri/icons/LazyTerm-256.png";
+import { AppLogo } from "./AppLogo";
 
 const appWindow = getCurrentWindow();
 
@@ -16,7 +14,6 @@ export function CustomTitleBar() {
   const { t } = useI18n();
   const openSettings = useSettingsDialogStore((s) => s.openSettings);
   const [isMaximized, setIsMaximized] = useState(false);
-  const [logoError, setLogoError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,27 +56,7 @@ export function CustomTitleBar() {
       >
         <div className="window-titlebar__brand">
           <div className="window-titlebar__logo" aria-hidden="true">
-            {!logoError ? (
-              <img
-                className="window-titlebar__logo-img"
-                src={logo128}
-                srcSet={`${logo32} 32w, ${logo128} 128w, ${logo256} 256w`}
-                sizes="36px"
-                alt="LazyTerm"
-                onError={(e) => {
-                  const target = e.currentTarget as HTMLImageElement;
-                  if (target.src === (logo128 as unknown as string)) {
-                    target.src = logo256 as unknown as string;
-                  } else if (target.src === (logo256 as unknown as string)) {
-                    setLogoError(true);
-                  } else {
-                    setLogoError(true);
-                  }
-                }}
-              />
-            ) : (
-              "LT"
-            )}
+            <AppLogo className="window-titlebar__logo-img" />
           </div>
           <div className="window-titlebar__titles">
             <span className="window-titlebar__app-name">LazyTerm</span>

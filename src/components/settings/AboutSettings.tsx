@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { CloudDownload, Download, RefreshCw } from "lucide-react";
+import { AppLogo } from "@/components/layout/AppLogo";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -193,7 +194,10 @@ export function AboutSettings() {
             <div className="settings-section overflow-hidden divide-y divide-border/30">
               <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <div>
-                  <div className="text-base font-semibold">LazyTerm</div>
+                  <div className="flex items-center gap-2 text-base font-semibold">
+                    <AppLogo className="size-6" />
+                    LazyTerm
+                  </div>
                   <div className="text-xs text-muted-foreground mt-0.5">{t("当前版本：{version}", { version: displayedVersion })}</div>
                 </div>
                 <Button onClick={checkUpdate} disabled={isChecking || downloadProgress !== null || isInstalling || !IS_UPDATE_SUPPORTED} variant="outline" size="sm" className="h-8 px-3">

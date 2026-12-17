@@ -3,7 +3,22 @@
     "beforeBuildCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/prepare-windows-crt.ps1 && npm run build"
   },
   "bundle": {
+    "windows": {
+      "nsis": {
+        "installerHooks": "installer/progress.nsh",
+        "installerIcon": "icons/LazyTerm.ico",
+        "uninstallerIcon": "icons/LazyTerm.ico",
+        "sidebarImage": "installer/sidebar.bmp",
+        "headerImage": "installer/header.bmp",
+        "uninstallerHeaderImage": "installer/header.bmp"
+      },
+      "wix": {
+        "bannerPath": "installer/banner.bmp",
+        "dialogImagePath": "installer/dialog.bmp"
+      }
+    },
     "resources": {
+      "icons/LazyTerm.ico": "LazyTerm-slash.ico",
       "native/msrdpax-host/publish/win-x64/*": "msrdpax-host/",
       "native/freerdp-runtime/win-x64/*.dll": "",
       "native/vc-runtime/win-x64/*.dll": ""

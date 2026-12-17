@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MoodButton } from "@/components/layout/MoodButton";
+import { AppLogo } from "./AppLogo";
 import {
   FolderOpen,
   History,
@@ -235,6 +236,7 @@ export function MobileAppShell() {
       <header className="mobile-app-header">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
+            <AppLogo className="size-5" />
             <span className="truncate text-sm font-semibold tracking-wide">LazyTerm</span>
             <MoodButton />
           </div>

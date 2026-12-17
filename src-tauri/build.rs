@@ -437,6 +437,10 @@ fn probe_freerdp(target_os: &str) {
 fn main() {
     let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap();
 
+    if target_os == "windows" {
+        println!("cargo:rerun-if-changed=icons/LazyTerm.ico");
+    }
+
     println!("cargo:rerun-if-changed=src/protocol/vnc_ffi/wrapper.c");
     println!("cargo:rerun-if-changed=src/protocol/freerdp_ffi/wrapper.c");
     println!("cargo:rerun-if-changed=src/protocol/freerdp_ffi/extensions.h");

@@ -1,6 +1,7 @@
 import { HoverTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MoodButton } from "@/components/layout/MoodButton";
+import { AppLogo } from "./AppLogo";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Copy, Maximize2, Minus, Settings, Square, X } from "lucide-react";
 import { useTabsStore, type TerminalSession } from "@/store/tabs";
@@ -278,6 +279,7 @@ export function ImmersiveHoverBar() {
           >
             {/* 左侧：品牌 + 会话信息 */}
             <div className="flex min-w-0 items-center gap-2">
+              <AppLogo className="size-5" />
               <span className="shrink-0 text-xs font-semibold text-foreground/80">LazyTerm</span>
               <MoodButton />
               {focusSession && (

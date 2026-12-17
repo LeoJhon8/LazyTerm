@@ -1,7 +1,7 @@
 import { Plus, Zap } from "lucide-react";
 import { useI18n } from "@/i18n";
 import { emitNewConnection, emitQuickConnect } from "@/lib/quick-connect-event";
-import logo256 from "../../../src-tauri/icons/LazyTerm-256.png";
+import { AppLogo } from "./AppLogo";
 
 /**
  * Branded welcome page.
@@ -21,12 +21,7 @@ export function WelcomePage() {
       <div className="terminal-empty-card welcome-card">
         <div className="welcome-logo-area">
           <div className="welcome-logo-glow" aria-hidden="true" />
-          <img
-            src={logo256}
-            alt="LazyTerm"
-            className="welcome-logo"
-            draggable={false}
-          />
+          <AppLogo className="welcome-logo" />
         </div>
 
         <div className="welcome-heading">
