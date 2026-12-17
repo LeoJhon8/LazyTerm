@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "LazyTerm",
-  "version": "26.121.10707",
+  "version": "26.121.11147",
   "identifier": "com.lazy.term",
   "build": {
     "frontendDist": "../dist",
