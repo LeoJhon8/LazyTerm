@@ -72,6 +72,7 @@ export function NodeRowContent({
       style={{ paddingLeft: `${isOverlay ? 8 : depth * 14 + 6}px` }}
       className={cn(
         "session-row flex items-center gap-2 py-1 px-2 rounded-md text-sm leading-5 relative border-y border-transparent",
+        !IS_MOBILE && "text-[13px]",
         !isOverlay && "group",
         IS_ANDROID && !isOverlay && "min-h-11 pr-11",
         !isOverlay && !isSelected && "hover:bg-accent/50",
@@ -111,7 +112,8 @@ export function NodeRowContent({
           <span
             className={cn(
               "truncate flex-1 select-none",
-              node.isRoot ? "font-semibold text-foreground" : "font-medium text-muted-foreground group-hover:text-foreground",
+              node.isRoot ? "font-semibold text-foreground" : "text-muted-foreground group-hover:text-foreground",
+              !node.isRoot && (IS_MOBILE || isSelected) && "font-medium",
               isSelected && !node.isRoot && "text-foreground",
               isUploading && "text-amber-950 dark:text-cyan-50"
             )}
@@ -157,7 +159,7 @@ function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy,
               <button
                 {...(!IS_MOBILE ? { ...attributes, ...listeners } : {})}
                 type="button"
-                className={cn("session-row flex w-full items-center gap-2 rounded-md border-y border-transparent px-2 py-1 text-left text-sm leading-5 text-muted-foreground hover:bg-accent/50 hover:text-foreground", IS_MOBILE && "pr-9", IS_ANDROID && "min-h-11 pr-11")}
+                className={cn("session-row flex w-full items-center gap-2 rounded-md border-y border-transparent px-2 py-1 text-left leading-5 text-muted-foreground hover:bg-accent/50 hover:text-foreground", IS_MOBILE ? "pr-9 text-sm" : "text-[13px]", IS_ANDROID && "min-h-11 pr-11")}
                 style={{ paddingLeft: depth * 14 + 24 }}
                 aria-label={label}
                 onClick={(event) => {

@@ -219,8 +219,8 @@ export function SortableTab({
               style={pointerDrag ? {
                 // 悬停切换工作区时保持原字重，避免文字宽度变化推挤相邻标签。
                 fontWeight: id === pointerDrag.initialTabId
-                  ? "var(--app-font-weight-bold)"
-                  : "var(--app-font-weight-medium)",
+                  ? "var(--active-tab-weight)"
+                  : "var(--tab-weight)",
               } : undefined}
               onClick={() => onSwitch(id)}
               onKeyUp={handleKeyUp}

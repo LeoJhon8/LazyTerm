@@ -6,6 +6,7 @@ import {
   Children,
   isValidElement,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -343,9 +344,21 @@ function toRequestMessages(messages: AiMessage[]): AiRequestMessage[] {
     .map(({ role, content }) => ({ role, content }));
 }
 
-export function AiModule() {
+export function AiModule({ visible = true }: { visible?: boolean }) {
+  // 首次展开时才创建对话列表，让初始滚动定位在可见的视口内完成。
+  const [opened, setOpened] = useState(visible);
+  useEffect(() => {
+    if (visible) setOpened(true);
+  }, [visible]);
+
+  return visible || opened ? <AiWorkspace /> : null;
+}
+
+function AiWorkspace() {
   const { t } = useI18n();
-  const [takeoverOpen, setTakeoverOpen] = useState(false);
+  // 首次打开时才读取当前焦点会话，此后只切换可见性，保留两边的输入和滚动位置。
+  const [takeoverPanel, setTakeoverPanel] = useState<"unmounted" | "visible" | "hidden">("unmounted");
+  const takeoverOpen = takeoverPanel === "visible";
   const takeoverRunning = useAiTakeoverStore((state) => isTakeoverRunning(state.status));
   const configuration = useAiConfigStore();
   const {
@@ -366,10 +379,13 @@ export function AiModule() {
   const endRef = useRef<HTMLDivElement | null>(null);
   const canRegenerate = messages.some((message) => message.role === "assistant");
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
+  useLayoutEffect(() => {
+    // 后台生成的回复不改变收起前的阅读位置。
+    const end = endRef.current;
+    if (end && !end.closest("[hidden]")) end.scrollIntoView({ block: "end" });
   }, [messages]);
 
+  // 收起侧栏只隐藏面板，真正卸载助手时才清理后台任务。
   useEffect(() => () => {
     stopAiTakeover();
     if (abortControllerRef.current) {
@@ -518,7 +534,7 @@ export function AiModule() {
   let previousTopicId = "";
 
   return (
-    <div className="module-shell">
+    <div className="module-shell ai-module">
       <div className="module-header shrink-0">
         <div className="module-title overflow-hidden">
           <Bot className="h-4 w-4 shrink-0 text-primary" />
@@ -541,15 +557,15 @@ export function AiModule() {
         )}
       </div>
 
-      <div className="shrink-0 px-3 pb-2">
+      <div className="shrink-0 px-3 pb-2 pt-1">
         {!takeoverRunning && <AiProfileSelect />}
-        <div className={cn("flex gap-1", !takeoverRunning && "mt-2")}>
-          <Button size="sm" variant={takeoverOpen ? "ghost" : "secondary"} disabled={takeoverRunning} onClick={() => setTakeoverOpen(false)}>{t("对话")}</Button>
-          <Button size="sm" variant={takeoverOpen ? "secondary" : "ghost"} disabled={requestState === "generating"} onClick={() => setTakeoverOpen(true)}>{t("接管会话")}</Button>
+        <div className={cn("ai-mode-switch flex flex-wrap gap-1", !takeoverRunning && "mt-2")}>
+          <Button size="sm" variant="ghost" aria-pressed={!takeoverOpen} disabled={takeoverRunning} onClick={() => takeoverOpen && setTakeoverPanel("hidden")}>{t("对话")}</Button>
+          <Button size="sm" variant="ghost" aria-pressed={takeoverOpen} disabled={requestState === "generating"} onClick={() => setTakeoverPanel("visible")}>{t("接管会话")}</Button>
         </div>
       </div>
-      {takeoverOpen ? <AiTakeoverPanel /> : <>
-      <ScrollArea showScrollHints className="ai-conversation-scroll min-h-0 min-w-0 w-full flex-1">
+      {takeoverPanel !== "unmounted" && <AiTakeoverPanel hidden={!takeoverOpen} />}
+      <ScrollArea hidden={takeoverOpen} showScrollHints className="ai-conversation-scroll min-h-0 min-w-0 w-full flex-1">
         <div className="min-w-0 w-full space-y-4 px-3 py-1.5">
           {messages.length === 0 && (
             <div className="flex min-h-48 flex-col items-center justify-center px-4 text-center text-muted-foreground">
@@ -575,10 +591,10 @@ export function AiModule() {
                 )}
                 <div className={cn("group flex", message.role === "user" ? "justify-end" : "justify-start")}>
                   <div className={cn(
-                    "min-w-0 max-w-[92%] rounded-lg border px-3 py-2.5",
+                    "min-w-0 text-foreground",
                     message.role === "user"
-                      ? "border-primary/25 bg-primary/12 text-foreground"
-                      : "border-border/50 bg-background/45 text-foreground",
+                      ? "max-w-[92%] rounded-xl bg-primary/12 px-3 py-2.5"
+                      : "max-w-full",
                   )}>
                     {message.role === "assistant" ? (
                       message.content ? (
@@ -588,7 +604,7 @@ export function AiModule() {
                         />
                       ) : (
                         <div className="flex items-center gap-1.5 py-1 text-xs text-muted-foreground">
-                          <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
+                          <span className={cn("size-1.5 rounded-full", message.status === "failed" ? "bg-destructive" : "bg-primary motion-safe:animate-pulse")} />
                           {message.status === "failed" ? t("请求失败") : t("正在生成...")}
                         </div>
                       )
@@ -597,7 +613,7 @@ export function AiModule() {
                     )}
 
                     {message.role === "assistant" && message.content && (
-                      <div className="mt-1.5 flex items-center justify-between gap-2 border-t border-border/30 pt-1">
+                      <div className="mt-1 flex items-center justify-between gap-2">
                         <span className="text-[10px] text-muted-foreground">
                           {message.status === "streaming" && t("正在生成...")}
                           {message.status === "interrupted" && t("已停止")}
@@ -615,7 +631,7 @@ export function AiModule() {
         </div>
       </ScrollArea>
 
-      <div className="shrink-0 border-t border-border/50 bg-background/35 p-2.5">
+      <div hidden={takeoverOpen} className="shrink-0 border-t border-border/50 bg-background/35 p-2.5">
         <label className={cn(
           "mb-2 flex w-fit cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition-colors",
           contextLinked
@@ -689,7 +705,6 @@ export function AiModule() {
         )}
       </div>
 
-      </>}
       <AlertDialog open={clearConfirmOpen} onOpenChange={setClearConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

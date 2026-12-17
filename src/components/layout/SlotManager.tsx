@@ -11,6 +11,7 @@ import {
   useActivitySlotConfig,
 } from "@/components/layout/activity-registry";
 import { SftpSidebar } from "@/components/layout/SftpSidebar";
+import { AiModule } from "@/components/modules/AiModule";
 import { getSftpPanelSide, SFTP_MODULE_ID } from "@/config/default-slot-config";
 import { computeWorkspaceLayout } from "@/components/layout/workspace-layout";
 import { useI18n } from "@/i18n";
@@ -18,7 +19,7 @@ import { useFocusedSession } from "@/store/panes";
 import { useViewMode } from "@/hooks/useViewMode";
 import { ResizeHandle } from "@/components/layout/ResizeHandle";
 import { cn } from "@/lib/utils";
-import { isAiConfigured, useAiConfigStore } from "@/store/ai";
+import { AI_MODULE_ID, isAiConfigured, useAiConfigStore } from "@/store/ai";
 import { useSftpPanelStore } from "@/store/sftp-panel";
 
 export function SlotManager() {
@@ -78,16 +79,19 @@ export function SlotManager() {
   }, [currentConfig, isImmersive, isRdpActive, setSlotCollapsed]);
 
   const sftpSide = getSftpPanelSide(currentConfig);
-  const renderActivityPanel = (side: "left" | "right", isSftpPanel = false) => {
+  const aiSide = (["left", "right"] as const).find((side) => currentConfig[side].modules.includes(AI_MODULE_ID));
+  const renderActivityPanel = (side: "left" | "right", retainedModule?: typeof SFTP_MODULE_ID | typeof AI_MODULE_ID) => {
     const slot = currentConfig[side];
     const activeDefinition = getValidActivityModules([slot.activeModule], aiConfigured)[0];
     const hidden = side === "left" ? hideLeft : hideRight;
 
-    const activeIsSftp = activeDefinition?.id === SFTP_MODULE_ID;
-    const visible = !hidden && !slot.collapsed && !!activeDefinition && activeIsSftp === isSftpPanel;
-    if (!visible && !isSftpPanel) return null;
+    const activeId = activeDefinition?.id;
+    const isRetained = activeId === SFTP_MODULE_ID || activeId === AI_MODULE_ID;
+    const visible = !hidden && !slot.collapsed && !!activeId &&
+      (retainedModule ? activeId === retainedModule : !isRetained);
+    if (!visible && !retainedModule) return null;
 
-    const Component = isSftpPanel ? undefined : activeDefinition?.component;
+    const Component = retainedModule ? undefined : activeDefinition?.component;
     const width = side === "left" ? leftPanelWidth : rightPanelWidth;
     const showCloseButton = visible && !visibleActivities.some((activity) => (
       activity.side === side && activity.id === activeDefinition?.id && !activity.disabled
@@ -117,7 +121,7 @@ export function SlotManager() {
             className="activity-panel-close"
             aria-label={t("关闭模块面板")}
             onClick={() => {
-              if (isSftpPanel) setSftpVisibility("collapsed");
+              if (retainedModule === SFTP_MODULE_ID) setSftpVisibility("collapsed");
               else setSlotCollapsed(side, true);
             }}
           >
@@ -125,7 +129,8 @@ export function SlotManager() {
           </Button>
         )}
         {Component && <Component />}
-        {isSftpPanel && <SftpSidebar visible={visible} />}
+        {retainedModule === SFTP_MODULE_ID && <SftpSidebar visible={visible} />}
+        {retainedModule === AI_MODULE_ID && <AiModule visible={visible} />}
         {visible && <ResizeHandle side={side} />}
       </aside>
     );
@@ -168,8 +173,9 @@ export function SlotManager() {
       )}
 
       {renderActivityPanel("right")}
-      {/* Keep the SFTP session mounted when switching modules or changing sides. */}
-      {currentConfig[sftpSide].modules.includes(SFTP_MODULE_ID) && renderActivityPanel(sftpSide, true)}
+      {/* 独立挂载，避免收起或切换侧栏模块时销毁已有面板。 */}
+      {currentConfig[sftpSide].modules.includes(SFTP_MODULE_ID) && renderActivityPanel(sftpSide, SFTP_MODULE_ID)}
+      {aiConfigured && aiSide && renderActivityPanel(aiSide, AI_MODULE_ID)}
     </>
   );
 }

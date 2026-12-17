@@ -1,3 +1,5 @@
+import { IS_DESKTOP } from "@/lib/platform";
+
 export interface TerminalColorScheme {
   name: string;
   label: string;
@@ -37,15 +39,17 @@ export type TerminalBackgroundMode = "auto" | "light" | "dark" | "custom";
 
 export const DEFAULT_TERMINAL_BACKGROUND_COLOR = "#1e1e1e";
 
+const appDarkBackground = IS_DESKTOP ? "#211825" : "#171b24";
+
 const APP_DARK_TERMINAL_THEME: TerminalColorScheme = {
   name: "app-dark",
   label: "跟随外观深色",
   isDark: true,
-  background: "#171b24",
-  foreground: "#e8ecf2",
-  cursor: "#62c7d8",
-  cursorAccent: "#171b24",
-  selectionBackground: "#245a66",
+  background: appDarkBackground,
+  foreground: IS_DESKTOP ? "#f3eaf1" : "#e8ecf2",
+  cursor: IS_DESKTOP ? "#9ce3c7" : "#62c7d8",
+  cursorAccent: appDarkBackground,
+  selectionBackground: IS_DESKTOP ? "#54405e" : "#245a66",
   selectionForeground: "#ffffff",
   black: "#11141a",
   red: "#f26d78",

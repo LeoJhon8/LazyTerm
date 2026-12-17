@@ -52,6 +52,7 @@ import { findOpenSshTmuxSession, getSshTmuxErrorPresentation, manageSshTmuxSessi
 import type { WorkspaceTemplateDefinition } from "@/types/workspace-template";
 import { toast } from "@/components/ui/toast";
 import { ModuleSearchHeader } from "./ModuleSearchHeader";
+import { SessionMascot } from "./SessionMascot";
 import { useSftpPanelStore } from "@/store/sftp-panel";
 import { DraggableDroppableRow, NodeRowContent, TmuxSessionLabel, isSshConfig, sessionDragOverlayClass, type DropPosition, type TmuxDragItem } from "./SessionTreeRow";
 
@@ -657,7 +658,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
       </ModuleSearchHeader>
       
       <div className="relative min-h-0 flex-1">
-        <div ref={setScrollViewport} className="h-full overflow-y-auto px-3 pt-1.5 pb-3">
+        <div ref={setScrollViewport} className={cn("h-full overflow-y-auto px-3 pt-1.5 pb-3", !IS_MOBILE && "flex flex-col")}>
           <DndContext
             sensors={sensors}
             collisionDetection={pointerFirstCollisionDetection}
@@ -684,7 +685,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
             }}
             onDragCancel={() => updateDragState(null, null, null)}
           >
-            <div className="flex flex-col gap-0.5">
+            <div className="flex shrink-0 flex-col gap-0.5">
               {sortedNodes.map((fn) => (
                 <DraggableDroppableRow
                   key={fn.id}
@@ -715,6 +716,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
               ) : null}
             </DragOverlay>
           </DndContext>
+          {!IS_MOBILE && <SessionMascot />}
         </div>
         <ScrollEdgeHints viewport={scrollViewport} />
       </div>

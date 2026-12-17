@@ -52,7 +52,7 @@ function CommandOutput({ output }: { output: string }) {
   );
 }
 
-export function AiTakeoverPanel() {
+export function AiTakeoverPanel({ hidden }: { hidden: boolean }) {
   const { t } = useI18n();
   const sessions = useTabsStore((state) => state.sessions);
   const [sessionId, setSessionId] = useState(() => getFocusedSession()?.id ?? "");
@@ -66,7 +66,8 @@ export function AiTakeoverPanel() {
   const hasPendingCommand = Boolean(run.pending);
   const contentRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (contentRef.current) contentRef.current.scrollTop = 0;
+    const content = contentRef.current;
+    if (content && !content.closest("[hidden]")) content.scrollTop = 0;
   }, [busy, hasPendingCommand]);
   const available = sessions.filter((session) => (
     session.type === "ssh" || (session.type === "local" && !session.config?.interactiveStartup)
@@ -89,11 +90,11 @@ export function AiTakeoverPanel() {
   };
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <div hidden={hidden} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div ref={contentRef} className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
-        <div className="space-y-2 p-2.5 text-xs">
+        <div className="space-y-3 px-3 py-2 text-xs leading-5">
           {run.status !== "idle" && (
-            <div className="space-y-1 rounded-lg border p-2">
+            <div className="space-y-1.5">
               <div className="flex flex-wrap items-baseline justify-between gap-x-2" role="status">
                 <p className="font-medium">{statuses[run.status]}</p>
                 <p className="text-muted-foreground">{t("累计执行 {count} 步", { count: run.stepCount })}</p>
@@ -121,17 +122,17 @@ export function AiTakeoverPanel() {
             </div>
           )}
           {latestStep && (
-            <div key={latestStep.number} className="space-y-1.5 rounded-lg border p-2">
+            <div key={latestStep.number} className="space-y-1.5">
               <p className="font-medium">{t(run.status === "executing" ? "当前命令" : "最近执行的命令")}</p>
-              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded bg-muted/50 p-2">{latestStep.command}</pre>
+              <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/65 p-2.5 [overflow-wrap:anywhere]">{latestStep.command}</pre>
               <p className="break-words text-muted-foreground">{latestStep.explanation}</p>
               {latestStep.exitCode !== undefined && <p className="text-muted-foreground">{t("退出码：{code}", { code: latestStep.exitCode })}</p>}
               <CommandOutput output={latestStep.output} />
             </div>
           )}
           {run.steps.length > 1 && (
-            <details className="rounded-lg border p-2">
-              <summary className="cursor-pointer font-medium">{t("执行记录")}</summary>
+            <details className="border-y border-border/60">
+              <summary className="cursor-pointer py-2 font-medium">{t("执行记录")}</summary>
               {run.stepCount > run.steps.length && <p className="mt-1 text-muted-foreground">{t("仅保留最近 100 步执行记录。")}</p>}
               {run.steps.slice(0, -1).reverse().map((step) => (
                 <details key={step.number} className="mt-2 border-t pt-2">
@@ -155,7 +156,7 @@ export function AiTakeoverPanel() {
               </Select>
               {available.length === 0 && <p className="text-muted-foreground">{t("请选择已连接的 SSH 或本地终端会话。")}</p>}
               <Textarea aria-label={t("接管目标")} placeholder={t("接管目标")}
-                value={goal} onChange={(event) => setGoal(event.target.value)} maxLength={8000} className="min-h-16 text-xs" />
+                value={goal} onChange={(event) => setGoal(event.target.value)} maxLength={8000} className="min-h-16 rounded-lg bg-muted/30 px-2.5 py-2 text-xs leading-5 md:text-[13px]" />
               <Select value={permission} onValueChange={(value) => setPermission(value as AiTakeoverPermission)}>
                 <SelectTrigger className="h-8 min-w-0 text-xs" aria-label={t("执行权限")}><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -164,8 +165,8 @@ export function AiTakeoverPanel() {
                   <SelectItem value="full-access">{permissionLabels["full-access"]}</SelectItem>
                 </SelectContent>
               </Select>
-              <details className="space-y-2 rounded-lg border p-2">
-                <summary className="cursor-pointer font-medium">{t("Shell 和运行规则")} · {shell === "posix" ? "POSIX" : "PowerShell"}</summary>
+              <details className="space-y-2">
+                <summary className="cursor-pointer py-2 font-medium">{t("Shell 和运行规则")} · {shell === "posix" ? "POSIX" : "PowerShell"}</summary>
                 <Select value={shell} onValueChange={(value) => setShell(value as AiShell)}>
                   <SelectTrigger className="h-8 min-w-0 text-xs" aria-label={t("目标会话的 Shell")}><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -190,7 +191,7 @@ export function AiTakeoverPanel() {
           )}
         </div>
       </div>
-      <div className="shrink-0 border-t p-2.5">
+      <div className="shrink-0 border-t border-border/50 p-3">
         {run.permission === "full-access" && run.status === "executing" && run.commandTiming && (
           <CommandTimers timing={run.commandTiming} />
         )}
@@ -202,7 +203,7 @@ export function AiTakeoverPanel() {
         ) : busy ? (
           <Button size="sm" className="w-full" variant="destructive" onClick={stopAiTakeover}><Square />{t("停止接管")}</Button>
         ) : (
-          <Button size="sm" className="w-full" disabled={!target || !goal.trim()} onClick={() => setConfirmOpen(true)}><Play />{t("开始接管")}</Button>
+          <Button size="sm" className="h-9 w-full rounded-lg" disabled={!target || !goal.trim()} onClick={() => setConfirmOpen(true)}><Play />{t("开始接管")}</Button>
         )}
       </div>
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>

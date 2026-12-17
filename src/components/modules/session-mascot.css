@@ -1,0 +1,73 @@
+.phone-mascot {
+  width: min(46%, 112px);
+  color: color-mix(in srgb, var(--foreground) 90%, transparent);
+}
+
+.phone-mascot-head { transform-origin: 36px 56px; }
+.phone-mascot-arm { transform-origin: 42px 47px; }
+.phone-mascot-leg { transform-origin: 75px 44px; }
+.phone-mascot-thumb { transform-origin: 63px 30px; }
+.phone-mascot-yawn { opacity: 0; }
+
+.phone-mascot:is([data-pose="connecting"], [data-pose="offline"]) .phone-mascot-head {
+  transform: translateY(-2px) rotate(12deg);
+}
+
+.phone-mascot[data-pose="offline"] .phone-mascot-arm {
+  transform: rotate(14deg);
+}
+
+.phone-mascot[data-pose="takeover"] .phone-mascot-leg {
+  transform: rotate(-19deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .phone-mascot-head, .phone-mascot-arm, .phone-mascot-leg {
+    transition: transform 450ms ease-in-out;
+  }
+
+  .phone-mascot:is([data-pose="scroll"], [data-pose="takeover"], [data-pose="transfer"]) .phone-mascot-thumb {
+    animation: lazy-swipe 13s ease-in-out infinite;
+  }
+
+  .phone-mascot[data-pose="transfer"] .phone-mascot-leg {
+    animation: lazy-swing 8s ease-in-out infinite;
+  }
+
+  .phone-mascot[data-pose="idle"] .phone-mascot-arm {
+    animation: lazy-lower 4s ease-in-out;
+  }
+
+  .phone-mascot[data-pose="idle"] :is(.phone-mascot-eyes, .phone-mascot-smile) {
+    animation: lazy-squint 4s ease-in-out;
+  }
+
+  .phone-mascot[data-pose="idle"] .phone-mascot-yawn {
+    animation: lazy-yawn 4s ease-in-out;
+  }
+}
+
+@keyframes lazy-swipe {
+  0%, 4%, 8%, 100% { transform: none; }
+  2%, 6% { transform: rotate(38deg) translateY(-2px); }
+}
+
+@keyframes lazy-swing {
+  0%, 28%, 56%, 100% { transform: none; }
+  14%, 42% { transform: rotate(-12deg); }
+}
+
+@keyframes lazy-lower {
+  0%, 100% { transform: none; }
+  42%, 70% { transform: rotate(15deg); }
+}
+
+@keyframes lazy-squint {
+  0%, 30%, 85%, 100% { opacity: 1; }
+  40%, 70% { opacity: 0; }
+}
+
+@keyframes lazy-yawn {
+  0%, 32%, 83%, 100% { opacity: 0; }
+  42%, 68% { opacity: 1; }
+}

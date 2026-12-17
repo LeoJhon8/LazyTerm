@@ -127,6 +127,34 @@
     --terminal-border: color-mix(in srgb, oklch(0.72 0.03 198) 16%, transparent);
   }
 
+  /* 桌面深色外观。变量放在根节点上，让弹出菜单也使用同一套颜色。 */
+  :root.dark:has(.desktop-frame) {
+    --background: #29242c;
+    --foreground: #f6efe8;
+    --card: #342e36;
+    --card-foreground: var(--foreground);
+    --popover: #373039;
+    --popover-foreground: var(--foreground);
+    --primary: #9ce3c7;
+    --primary-foreground: #142d25;
+    --secondary: #453e47;
+    --secondary-foreground: var(--foreground);
+    --muted: #403942;
+    --muted-foreground: #c6bbc3;
+    --accent: #484149;
+    --accent-foreground: var(--foreground);
+    --border: rgb(248 228 242 / 13%);
+    --input: rgb(248 228 242 / 24%);
+    --ring: rgb(156 227 199 / 38%);
+    --panel: rgb(48 42 51 / 90%);
+    --panel-strong: rgb(55 48 58 / 95%);
+    --panel-border: var(--border);
+    --panel-shadow: 0 12px 36px rgb(18 11 20 / 26%);
+    --panel-glow: inset 0 1px rgb(255 240 227 / 8%);
+    --terminal-shell: rgb(33 24 37 / 90%);
+    --terminal-border: var(--border);
+  }
+
   html,
   body,
   #root {
