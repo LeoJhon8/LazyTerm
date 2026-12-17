@@ -1,20 +1,18 @@
-## 26.121.6719 更新 / Changes
+## 26.121.10706 更新 / Changes
 
-### Android
+### 桌面版
 
-- 通过标签栏的键盘图标打开或收起终端软键盘。轻点、滚动和选字不会自动弹出键盘。双指缩放可调整字号，查看历史输出时可一键回到底部。
-- 长按终端文字即可选词，拖动手柄调整范围。工具栏提供复制、粘贴、复制整屏、全选和查找，长按按钮可查看说明。「复制整屏」仅复制可见文字，「全选」包含历史输出。
-- 开启「选中即复制」后，首次长按选词会保留剪贴板内容，方便直接粘贴。拖动调整选区后，松手即可自动复制。
-- 编辑快捷栏时，可点选修饰键和方向键组合出 Shift+←，也可直接输入 Ctrl+A 或 Shift+Tab。长按方向组合键可连续发送。
-- 单行快捷命令可选择「仅填入」，确认后再手动执行。历史命令可复制、编辑后执行或保存为快捷命令。新增会话切换列表和连接状态提示。
+- **收起 AI 助手后，回复生成和会话接管会在后台继续。** 需要确认的命令仍会等待你批准。要结束任务，请展开助手并选择「停止」或「停止接管」。
+- 切换「对话」和「接管会话」时，两个面板各自保留输入和滚动位置。收起助手再打开，会回到原来的面板，并保留已选会话、执行权限和 Shell 设置。
+- 桌面深色外观采用暖灰和薄荷绿，跟随外观的深色终端使用梅紫底色。精简标题栏、标签页和侧栏的边框与阴影。会话树下方有空余位置时，躺着玩手机的小人会随连接、传输和接管状态变换姿势。
+- 连接 RDP 后，右键点击会话标签，选择「适应窗口大小」即可调整远程桌面分辨率。如果远端未调整分辨率，客户端会在本地缩放画面。
 
-### Android changes
+### Desktop changes
 
-- Use the keyboard icon in the tab bar to show or hide the terminal keyboard. Tapping, scrolling and selecting text no longer open it. Pinch to change the font size or jump back to the bottom with one tap.
-- Long-press a word and drag the handles to adjust the selection. The toolbar offers Copy, Paste, Copy screen, Select all and Find. Hold a button for details. Copy screen copies visible text, while Select all includes scrollback.
-- With Copy on select enabled, the initial long press preserves your clipboard so you can paste. Drag to adjust the selection and release to copy it automatically.
-- Tap modifiers and arrows to create shortcuts such as Shift+←, or type combinations such as Ctrl+A and Shift+Tab. Hold an arrow shortcut to repeat it.
-- Use Insert only to review a single-line quick command before running it. Copy a history entry, edit it before running, or save it as a quick command. The new session switcher shows connection status.
+- **Collapsing the AI assistant keeps replies and session control running in the background.** Commands that require approval still wait for your confirmation. To stop a task, reopen the assistant and use its stop button.
+- Chat and session control now keep separate drafts and scroll positions. Reopening the assistant restores the last panel, selected session, permissions and shell settings.
+- The desktop dark theme pairs warm gray with mint accents. Terminals that follow the dark appearance use a plum background. The title bar, tabs and sidebars have lighter borders and shadows. When there is room below the session tree, the mascot changes poses during connections, transfers and AI control.
+- Right-click a connected RDP tab and choose **Fit to window** to adjust the remote desktop resolution. If the remote resolution stays the same, LazyTerm scales the display locally.
 
 ## 下载 / Downloads
 
