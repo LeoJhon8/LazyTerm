@@ -100,6 +100,7 @@ export class SshConnector implements ITerminalConnector {
   private fontConfig?: PtyFontConfig;
   private unlistenFn: UnlistenFn | null = null;
   private readonly requestedSessionId = crypto.randomUUID();
+  private openStage: "transport" | "authentication" | "session" = "transport";
   private sessionId: string | null = null;
   private openPromise: Promise<void> | null = null;
   private closedBeforeConnect = false;
@@ -160,7 +161,8 @@ export class SshConnector implements ITerminalConnector {
   }
 
   private async openSession(): Promise<void> {
-    this.stateEmitter.emit({ phase: "connecting", stage: "transport" });
+    this.openStage = "transport";
+    this.stateEmitter.emit({ phase: "connecting", stage: "preparing" });
     this.closedBeforeConnect = false;
     this.disconnected = false;
     this.hasReceivedData = false;
@@ -172,9 +174,9 @@ export class SshConnector implements ITerminalConnector {
         throw new Error("SSH connection was closed before initialization completed");
       }
 
-      this.stateEmitter.emit({ phase: "authenticating", stage: "authentication" });
       const needsLogin = needsSshLogin(this.config);
       if (needsLogin && !this.temporaryLogin) {
+        this.stateEmitter.emit({ phase: "connecting", stage: "credentials" });
         const answer = await requestSshPassword(this.config, this.passwordPromptAbort.signal);
         if (this.closedBeforeConnect || this.disconnected) return;
         if (answer === null) {
@@ -187,6 +189,7 @@ export class SshConnector implements ITerminalConnector {
           return;
         }
         this.temporaryLogin = answer;
+        this.stateEmitter.emit({ phase: "connecting", stage: "preparing" });
       }
       const loginConfig = await prepareSshConnectConfig(this.config, needsLogin ? this.temporaryLogin : undefined);
       if (this.closedBeforeConnect || this.disconnected) return;
@@ -267,7 +270,7 @@ export class SshConnector implements ITerminalConnector {
       }
       logger.error("FE/connector/ssh/open", "连接失败", error);
       if (!this.closedBeforeConnect && !this.disconnected) {
-        const failure = classifyConnectionFailure(this.protocol, error, { stage: "authentication" });
+        const failure = classifyConnectionFailure(this.protocol, error, { stage: this.openStage });
         this.stateEmitter.emit({ phase: "failed", stage: failure.stage, reason: "SSH 连接失败", failure });
       }
       throw error;
@@ -399,7 +402,16 @@ export class SshConnector implements ITerminalConnector {
 
     let dataUnlisten: UnlistenFn | null = null;
     let closeUnlisten: UnlistenFn | null = null;
+    let stageUnlisten: UnlistenFn | null = null;
     try {
+      stageUnlisten = await listen<typeof this.openStage>(`terminal-stage-${this.requestedSessionId}`, ({ payload }) => {
+        if (this.closedBeforeConnect || this.disconnected || this.sessionId) return;
+        this.openStage = payload;
+        this.stateEmitter.emit({
+          phase: payload === "authentication" ? "authenticating" : "connecting",
+          stage: payload,
+        });
+      });
       dataUnlisten = await listen<string>(eventName, (event) => {
         const data = event.payload;
         if (!data) {
@@ -425,6 +437,7 @@ export class SshConnector implements ITerminalConnector {
         this.handleDisconnect(reason);
       });
       this.unlistenFn = () => {
+        stageUnlisten?.();
         dataUnlisten?.();
         closeUnlisten?.();
       };
@@ -433,6 +446,7 @@ export class SshConnector implements ITerminalConnector {
       }
       logger.debug("FE/connector/ssh/listen", "SSH event listeners registered");
     } catch (error) {
+      stageUnlisten?.();
       dataUnlisten?.();
       closeUnlisten?.();
       this.unlistenFn = null;

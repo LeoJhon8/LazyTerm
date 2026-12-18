@@ -21,6 +21,8 @@ export async function prepareSshConnectConfig(config: SSHConfig, login?: SshLogi
       throw createConnectionFailure("AUTH_REJECTED", tCurrent("所选凭据不可用，请重新选择。"), "authentication");
     }
     loginConfig = resolveSshCredential({ ...config, credentialId: credential.id, username: login.username });
+  } else if (login && "authType" in login) {
+    loginConfig = { ...config, ...login, password: undefined, credentialId: undefined };
   } else if (login) {
     loginConfig = { ...config, password: login.password };
   }

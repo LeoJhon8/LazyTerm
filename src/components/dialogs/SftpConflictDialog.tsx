@@ -11,9 +11,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
-import { respondToTransferConflict, useSftpPrompts, type SftpPrompt } from "@/store/sftp-transfer";
+import { respondToTransferConflict, type SftpPrompt } from "@/store/sftp-transfer";
 
-function TransferConflictPrompt({ request }: { request: SftpPrompt }) {
+export function SftpConflictDialog({ request }: { request: SftpPrompt }) {
   const { t } = useI18n();
   const uploading = request.kind === "upload";
   const [busy, setBusy] = useState(false);
@@ -66,9 +66,4 @@ function TransferConflictPrompt({ request }: { request: SftpPrompt }) {
       </AlertDialogContent>
     </AlertDialog>
   );
-}
-
-export function SftpConflictDialog() {
-  const request = useSftpPrompts((state) => state.requests[0]);
-  return request ? <TransferConflictPrompt key={request.requestId} request={request} /> : null;
 }

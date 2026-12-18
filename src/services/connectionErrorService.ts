@@ -14,63 +14,6 @@ export interface ConnectionErrorPresentation {
 }
 
 /**
- * 会话连接错误
- */
-export interface SessionConnectionError {
-  sessionId: string;
-  sessionTitle: string;
-  sessionType: SessionCreationData["type"];
-  sessionTarget?: string;
-  summary: string;
-  guidance: string[];
-  technicalDetails: string;
-  failure: ConnectionFailure;
-}
-
-/**
- * 获取会话的目标地址标签（如 user@host:port）
- */
-export function getSessionTargetLabel(sessionData: SessionCreationData): string | undefined {
-  if (sessionData.type === "ssh") {
-    const sshConfig = sessionData.config?.sshConfig;
-    if (sshConfig?.username && sshConfig.host && sshConfig.port) {
-      return `${sshConfig.username}@${sshConfig.host}:${sshConfig.port}`;
-    }
-
-    if (sessionData.host && sessionData.config?.port) {
-      return `${sessionData.host}:${sessionData.config.port}`;
-    }
-  }
-
-  if (sessionData.type === "rdp") {
-    const rdpConfig = sessionData.config?.rdpConfig;
-    if (rdpConfig?.host && rdpConfig.port) {
-      return `${rdpConfig.host}:${rdpConfig.port}`;
-    }
-  }
-
-  if (sessionData.type === "vnc") {
-    const vncConfig = sessionData.config?.vncConfig;
-    if (vncConfig?.host && vncConfig.port) {
-      return `${vncConfig.host}:${vncConfig.port}`;
-    }
-  }
-
-  if (sessionData.type === "telnet") {
-    const telnetConfig = sessionData.config?.telnetConfig;
-    if (telnetConfig?.host && telnetConfig.port) {
-      return `${telnetConfig.host}:${telnetConfig.port}`;
-    }
-  }
-
-  if (sessionData.type === "serial") {
-    return sessionData.config?.serialConfig?.port;
-  }
-
-  return undefined;
-}
-
-/**
  * 根据会话类型和错误对象，生成结构化的错误展示信息
  */
 export function getConnectionErrorPresentation(

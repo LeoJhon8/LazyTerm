@@ -255,54 +255,6 @@
   backdrop-filter: blur(22px) saturate(140%);
 }
 
-.welcome-bg-rings {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.welcome-ring {
-  position: absolute;
-  border-radius: 50%;
-  border: 1px solid color-mix(in srgb, var(--primary) 12%, transparent);
-  animation: welcome-pulse 6s ease-in-out infinite;
-}
-
-.welcome-ring-1 {
-  width: min(420px, 60%);
-  height: min(420px, 60%);
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  animation-delay: 0s;
-}
-
-.welcome-ring-2 {
-  width: min(560px, 80%);
-  height: min(560px, 80%);
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  animation-delay: 2s;
-  border-color: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-
-.welcome-ring-3 {
-  width: min(700px, 100%);
-  height: min(700px, 100%);
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  animation-delay: 4s;
-  border-color: color-mix(in srgb, var(--primary) 6%, transparent);
-}
-
-@keyframes welcome-pulse {
-  0%, 100% { opacity: 0.3; transform: translate(-50%, -50%) scale(1); }
-  50% { opacity: 0.7; transform: translate(-50%, -50%) scale(1.04); }
-}
-
 .welcome-card {
   display: flex;
   flex-direction: column;
@@ -313,12 +265,12 @@
   padding: 32px 28px 28px;
   background: color-mix(in srgb, var(--panel-strong) 88%, var(--background));
   box-shadow: 0 8px 28px color-mix(in srgb, black 6%, transparent);
-  animation: welcome-fade-in 240ms ease-out both;
+  animation: welcome-fade-in 360ms ease-out both;
 }
 
 @keyframes welcome-fade-in {
-  from { opacity: 0; transform: translateY(12px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .welcome-logo-area {
@@ -329,21 +281,174 @@
   min-height: 128px;
 }
 
-.welcome-logo-glow {
-  position: absolute;
-  width: 128px;
-  height: 128px;
-  border-radius: var(--radius-lg);
-  background: var(--primary);
-  filter: blur(52px);
-  opacity: 0.18;
-}
-
 .welcome-logo {
-  position: relative;
   width: 120px;
   height: 120px;
-  object-fit: contain;
+  color: var(--foreground);
+  pointer-events: none;
+}
+
+.welcome-connect {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-logo-phase="welcome"] .welcome-connect {
+    animation: welcome-connect-once 1.56s 360ms linear both;
+  }
+
+  [data-logo-phase="welcome"] .welcome-connect-ink {
+    animation: welcome-reveal 1.56s 360ms linear both;
+  }
+
+  [data-logo-phase="welcome"] .welcome-connect-bridge {
+    animation: welcome-bridge 1.56s 360ms ease-in-out both;
+  }
+
+  [data-logo-phase="welcome"] .welcome-connect-light {
+    animation: welcome-trace 1.56s 360ms linear both;
+  }
+}
+
+@keyframes welcome-connect-once {
+  0%, 94% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes welcome-reveal {
+  0% { transform: translateX(-128px); }
+  18% { transform: translateX(-114px); }
+  32% { transform: translateX(-104px); }
+  45% { transform: translateX(-74px); }
+  60% { transform: translateX(-42px); }
+  70% { transform: translateX(-32px); }
+  96%, 100% { transform: translateX(0); }
+}
+
+@keyframes welcome-bridge {
+  0%, 36%, 67%, 100% { opacity: 0; }
+  46%, 53% { opacity: 1; }
+}
+
+@keyframes welcome-trace {
+  0% { transform: translate(14px, 12px); opacity: 0; }
+  12% { transform: translate(14px, 18px); opacity: 1; }
+  22% { transform: translate(16px, 32px); }
+  32% { transform: translate(24px, 49px); }
+  39% { transform: translate(36px, 60px); }
+  45% { transform: translate(54px, 64px); }
+  52% { transform: translate(71px, 62px); }
+  60% { transform: translate(86px, 51px); }
+  68% { transform: translate(94px, 34px); }
+  76% { transform: translate(98px, 21px); }
+  87% { transform: translate(114px, 21px); opacity: 1; }
+  100% { transform: translate(119px, 21px); opacity: 0; }
+}
+
+.terminal-connection-transition .welcome-logo-area {
+  min-height: 0;
+}
+
+.terminal-connection-transition .welcome-logo {
+  width: min(108px, 32vh);
+  height: min(108px, 32vh);
+}
+
+[data-logo-phase="failed"] {
+  min-height: 0;
+}
+
+[data-logo-phase="failed"] .welcome-logo {
+  width: min(108px, 32vh);
+  height: min(108px, 32vh);
+}
+
+[data-logo-phase="failed"] .connection-left {
+  fill: color-mix(in oklch, var(--destructive) 78%, var(--muted-foreground));
+}
+
+[data-logo-phase]:not([data-logo-phase="linked"]) .connection-right {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .terminal-connection-transition .welcome-connect {
+    opacity: 1;
+  }
+
+  .terminal-connection-transition .welcome-connect-bridge {
+    opacity: 0;
+  }
+
+  [data-logo-phase="approach"] .connection-left {
+    animation: connection-ink-in 300ms linear both;
+  }
+
+  [data-logo-phase="approach"] .welcome-connect-light {
+    animation: connection-approach 300ms linear both;
+  }
+
+  [data-logo-phase="waiting"] .welcome-connect-light {
+    transform: translate(51px, 64px);
+    animation: connection-wait 1.8s ease-in-out infinite;
+  }
+
+  [data-logo-phase="linked"] .welcome-connect-light {
+    animation: connection-cross 260ms linear both;
+  }
+
+  [data-logo-phase="linked"] .connection-right {
+    transform-origin: 83px 0;
+    animation: connection-ink-out 260ms linear both;
+  }
+
+  [data-logo-phase="linked"] .welcome-connect-bridge {
+    animation: connection-bridge 160ms ease-in-out both;
+  }
+
+  .terminal-connection-transition[data-linked="true"] {
+    animation: connection-dismiss 110ms 230ms ease-out both;
+  }
+}
+
+@keyframes connection-ink-in {
+  from { transform: translateX(-83px); }
+  50% { transform: translateX(-48px); }
+  to { transform: translateX(0); }
+}
+
+@keyframes connection-approach {
+  0% { transform: translate(14px, 12px); opacity: 0; }
+  24% { transform: translate(15px, 26px); opacity: 1; }
+  50% { transform: translate(20px, 42px); }
+  75% { transform: translate(32px, 57px); }
+  100% { transform: translate(51px, 64px); }
+}
+
+@keyframes connection-wait {
+  50% { opacity: .4; }
+}
+
+@keyframes connection-ink-out {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes connection-cross {
+  0% { transform: translate(51px, 64px); }
+  22% { transform: translate(71px, 62px); }
+  44% { transform: translate(87px, 49px); }
+  68% { transform: translate(98px, 21px); opacity: 1; }
+  100% { transform: translate(119px, 21px); opacity: 0; }
+}
+
+@keyframes connection-bridge {
+  0%, 100% { opacity: 0; }
+  35%, 60% { opacity: 1; }
+}
+
+@keyframes connection-dismiss {
+  to { opacity: 0; }
 }
 
 .welcome-heading {
@@ -433,8 +538,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .welcome-card,
-  .welcome-ring {
+  .welcome-card {
     animation: none;
   }
 }

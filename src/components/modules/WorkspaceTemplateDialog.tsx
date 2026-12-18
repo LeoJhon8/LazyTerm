@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { LayoutTemplate } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -90,10 +89,7 @@ export function WorkspaceTemplateDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <LayoutTemplate className="h-4 w-4 text-cyan-500" />
-            {t("保存工作区")}
-          </DialogTitle>
+          <DialogTitle>{t("保存工作区")}</DialogTitle>
         </DialogHeader>
 
         <div className="grid gap-4">

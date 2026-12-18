@@ -13,6 +13,8 @@ export type SessionConnectionPhase =
 
 export type ConnectionStage =
   | 'idle'
+  | 'credentials'
+  | 'preparing'
   | 'resolving'
   | 'transport'
   | 'security'
@@ -81,7 +83,7 @@ export interface ConnectionStateEvent {
   attempt?: number;
   /** 本轮自动重试序号；不包含首次连接和手动重连。 */
   retryAttempt?: number;
-  /** 自动重试正在等待延迟、网络恢复或并发名额。 */
+  /** 自动重试正在等待延迟、网络恢复或错峰启动。 */
   retryPending?: boolean;
   retryAt?: number;
   reason?: string;

@@ -4,6 +4,6 @@
       <path d="M0 0H83L40 88H0Z M92 0H128V88H49Z"/>
     </clipPath>
   </defs>
-  <path clip-path="url(#cut)" fill="#faf9f6"
+  <path clip-path="url(#cut)" fill="#232225"
         d="M4 12H24C24 37 36 55 56 55C71 55 81 44 86 29H65L70 12H124L119 29H106C99 56 82 74 55 74C23 74 4 49 4 12Z"/>
 </svg>

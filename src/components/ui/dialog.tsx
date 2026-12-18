@@ -1,6 +1,7 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
+import { DialogMark, dialogTitleStyle } from "./dialog-shared";
 
 import { useAndroidDismissibleLayer } from "@/hooks/useAndroidBackHandler";
 import { ANDROID_BACK_PRIORITY } from "@/lib/android-back";
@@ -105,15 +106,17 @@ DialogFooter.displayName = "DialogFooter";
 const DialogTitle = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Title>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
->(({ className, ...props }, ref) => (
+>(({ className, children, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
     className={cn(
-      "text-lg font-semibold leading-6 tracking-tight",
+      dialogTitleStyle,
       className
     )}
     {...props}
-  />
+  >
+    <DialogMark />{children}
+  </DialogPrimitive.Title>
 ));
 DialogTitle.displayName = DialogPrimitive.Title.displayName;
 

@@ -3,7 +3,10 @@ import type { SSHConfig } from "@/types/terminal";
 
 type SshPasswordTarget = Pick<SSHConfig, "host" | "port" | "username">;
 
-export type SshLoginChoice = { password: string } | { credentialId: string; username: string };
+export type SshLoginChoice =
+  | { password: string }
+  | { credentialId: string; username: string }
+  | ({ authType: "privateKey" } & Pick<SSHConfig, "privateKey" | "privateKeyPath" | "privateKeyPassphrase">);
 
 export interface SshPasswordRequest extends SshPasswordTarget {
   id: string;

@@ -8,10 +8,10 @@ import { logger } from "@/lib/logger";
 import { normalizeConnectionStateEvent } from "@/connectors/ConnectionStateEmitter";
 import { classifyConnectionFailure } from "./connectionErrors";
 
-const MAX_RECONNECT_ATTEMPTS = 6;
-const MAX_CONCURRENT_RECONNECTS = 2;
+const RECONNECT_START_INTERVAL_MS = 100;
 const STABLE_CONNECTION_RESET_MS = 30_000;
-const RECONNECT_DELAYS_MS = [500, 1_000, 2_000, 4_000, 8_000, 15_000] as const;
+const INITIAL_RETRY_DELAYS_MS = [500, 1_000] as const;
+const RECONNECT_DELAYS_MS = [500, 1_000, 2_000] as const;
 const LOCAL_STABLE_MS = 5_000;
 const LOCAL_RESTART_DELAYS_MS = [500, 1_000, 2_000] as const;
 
@@ -32,18 +32,20 @@ interface ManagedConnection extends RegisterConnectionOptions {
   attempt: number;
   attemptCounted: boolean;
   failureReported: boolean;
+  hasConnected: boolean;
   retryCount: number;
   localConnectedAt?: number;
   retryTimer: number | null;
   stableTimer: number | null;
-  retryQueued: boolean;
   unsubscribe: () => void;
 }
 
 export class ConnectionSupervisor {
   private readonly entries = new Map<string, ManagedConnection>();
   private readonly generations = new Map<string, number>();
-  private activeReconnects = 0;
+  private readonly pendingReconnects = new Set<ManagedConnection>();
+  private nextReconnectAt = 0;
+  private drainTimer: number | null = null;
   private networkOnline = typeof navigator === "undefined" ? true : navigator.onLine;
 
   constructor() {
@@ -69,10 +71,10 @@ export class ConnectionSupervisor {
       attempt: options.initialAttempt,
       attemptCounted: false,
       failureReported: false,
+      hasConnected: options.preserveRetryCount !== false && previous?.hasConnected === true,
       retryCount: options.preserveRetryCount === false ? 0 : (previous?.retryCount ?? 0),
       retryTimer: null,
       stableTimer: null,
-      retryQueued: false,
       unsubscribe: () => undefined,
     };
 
@@ -119,8 +121,9 @@ export class ConnectionSupervisor {
     }
 
     this.clearRetryTimer(entry);
-    entry.retryQueued = false;
+    this.pendingReconnects.delete(entry);
     entry.retryCount = 0;
+    entry.hasConnected = false;
   }
 
   reportFailure(
@@ -158,7 +161,7 @@ export class ConnectionSupervisor {
     if (event.phase === "disconnected" && event.disconnectCause) {
       this.clearRetryTimer(entry);
       this.clearStableTimer(entry);
-      entry.retryQueued = false;
+      this.pendingReconnects.delete(entry);
       entry.reconnecting = false;
       entry.onState({
         ...event,
@@ -215,9 +218,15 @@ export class ConnectionSupervisor {
     };
 
     if (normalizedEvent.phase === "connected") {
+      // Initial retries do not consume the recovery budget. Subsequent short
+      // reconnects still need a stable connection before resetting the count.
+      if (!entry.hasConnected && this.isRemoteProtocol(entry.protocol)) {
+        entry.hasConnected = true;
+        entry.retryCount = 0;
+      }
       entry.reconnecting = false;
       this.clearRetryTimer(entry);
-      entry.retryQueued = false;
+      this.pendingReconnects.delete(entry);
       if (entry.restartLocalOnDisconnect) entry.localConnectedAt = performance.now();
       else this.scheduleStableReset(entry);
     } else if (normalizedEvent.phase === "reconnecting") {
@@ -274,30 +283,40 @@ export class ConnectionSupervisor {
   }
 
   private scheduleReconnect(entry: ManagedConnection, failure: ConnectionFailure): boolean {
-    if (
-      !this.isRemoteProtocol(entry.protocol)
-      || !failure.retryable
-      || entry.retryCount >= MAX_RECONNECT_ATTEMPTS
-    ) {
+    if (!this.isRemoteProtocol(entry.protocol) || !failure.retryable) {
       return false;
     }
 
-    if (entry.retryTimer !== null || entry.retryQueued) {
+    if (entry.retryTimer !== null || this.pendingReconnects.has(entry)) {
       return true;
     }
 
-    const delayIndex = Math.min(entry.retryCount, RECONNECT_DELAYS_MS.length - 1);
-    const baseDelay = RECONNECT_DELAYS_MS[delayIndex];
-    const jitter = 0.8 + Math.random() * 0.4;
-    const delayMs = Math.round(baseDelay * jitter);
+    const delays = entry.hasConnected ? RECONNECT_DELAYS_MS : INITIAL_RETRY_DELAYS_MS;
+    const delayMs = delays[entry.retryCount];
+    if (delayMs === undefined) return false;
     entry.retryCount += 1;
     entry.reconnecting = true;
 
-    const waitsForNetwork = this.requiresNetwork(entry.protocol) && !this.networkOnline;
-    const retryAt = waitsForNetwork ? undefined : Date.now() + delayMs;
+    if (this.requiresNetwork(entry.protocol) && !this.networkOnline) {
+      this.pendingReconnects.add(entry);
+      this.reportRetryWait(entry);
+      return true;
+    }
+
+    entry.retryTimer = window.setTimeout(() => {
+      entry.retryTimer = null;
+      if (!this.isCurrent(entry.sessionId, entry.generation)) return;
+      this.pendingReconnects.add(entry);
+      this.drainReconnectQueue();
+    }, delayMs);
+    this.reportRetryWait(entry, Date.now() + delayMs);
+    return true;
+  }
+
+  private reportRetryWait(entry: ManagedConnection, retryAt?: number): void {
     entry.onState({
       phase: "reconnecting",
-      stage: failure.stage,
+      stage: "transport",
       health: "degraded",
       terminal: false,
       generation: entry.generation,
@@ -306,53 +325,31 @@ export class ConnectionSupervisor {
       retryPending: true,
       retryAt,
     });
-
-    if (waitsForNetwork) {
-      entry.retryQueued = true;
-      return true;
-    }
-
-    entry.retryTimer = window.setTimeout(() => {
-      entry.retryTimer = null;
-      if (!this.isCurrent(entry.sessionId, entry.generation)) {
-        return;
-      }
-      entry.retryQueued = true;
-      this.drainReconnectQueue();
-    }, delayMs);
-    return true;
   }
 
+  // Space out starts in FIFO order, without holding a slot during network
+  // timeouts, credential prompts or session setup in another tab.
   private drainReconnectQueue(): void {
-    if (this.activeReconnects >= MAX_CONCURRENT_RECONNECTS) {
-      return;
-    }
-
-    const candidates = [...this.entries.values()]
-      .filter((entry) => entry.retryQueued && (this.networkOnline || !this.requiresNetwork(entry.protocol)))
-      .sort((left, right) => left.retryCount - right.retryCount);
-
-    for (const entry of candidates) {
-      if (this.activeReconnects >= MAX_CONCURRENT_RECONNECTS) {
-        break;
-      }
-      if (!this.isCurrent(entry.sessionId, entry.generation)) {
-        continue;
-      }
-
-      entry.retryQueued = false;
-      this.activeReconnects += 1;
-      void entry.onReconnect()
-        .catch((error) => {
-          logger.error("FE/connection-supervisor/reconnect", "Automatic reconnect failed", {
-            sessionId: entry.sessionId,
-            error,
-          });
-        })
-        .finally(() => {
-          this.activeReconnects = Math.max(0, this.activeReconnects - 1);
+    if (this.drainTimer !== null) return;
+    for (const entry of this.pendingReconnects) {
+      if (!this.networkOnline && this.requiresNetwork(entry.protocol)) continue;
+      const remaining = this.nextReconnectAt - performance.now();
+      if (remaining > 0) {
+        this.drainTimer = window.setTimeout(() => {
+          this.drainTimer = null;
           this.drainReconnectQueue();
+        }, Math.ceil(remaining));
+        return;
+      }
+      this.pendingReconnects.delete(entry);
+      if (!this.isCurrent(entry.sessionId, entry.generation)) continue;
+      this.nextReconnectAt = performance.now() + RECONNECT_START_INTERVAL_MS;
+      void entry.onReconnect().catch((error) => {
+        logger.error("FE/connection-supervisor/reconnect", "Automatic reconnect failed", {
+          sessionId: entry.sessionId,
+          error,
         });
+      });
     }
   }
 
@@ -370,7 +367,7 @@ export class ConnectionSupervisor {
     entry.unsubscribe();
     this.clearRetryTimer(entry);
     this.clearStableTimer(entry);
-    entry.retryQueued = false;
+    this.pendingReconnects.delete(entry);
     if (clearRetryState) {
       entry.retryCount = 0;
     }
@@ -404,26 +401,21 @@ export class ConnectionSupervisor {
 
   private readonly handleOnline = () => {
     this.networkOnline = true;
-    for (const entry of this.entries.values()) {
-      if (entry.retryQueued) {
-        entry.onState({
-          phase: "reconnecting",
-          stage: entry.connector.protocol === "serial" ? "transport" : "resolving",
-          health: "degraded",
-          terminal: false,
-          generation: entry.generation,
-          attempt: entry.attempt,
-          retryAttempt: entry.retryCount,
-          retryPending: true,
-          retryAt: Date.now(),
-        });
-      }
+    for (const entry of this.pendingReconnects) {
+      if (this.requiresNetwork(entry.protocol)) this.reportRetryWait(entry, Date.now());
     }
     this.drainReconnectQueue();
   };
 
   private readonly handleOffline = () => {
     this.networkOnline = false;
+    for (const entry of this.entries.values()) {
+      if (!this.requiresNetwork(entry.protocol)) continue;
+      if (entry.retryTimer === null && !this.pendingReconnects.has(entry)) continue;
+      this.clearRetryTimer(entry);
+      this.pendingReconnects.add(entry);
+      this.reportRetryWait(entry);
+    }
   };
 
   private readonly handleVisibilityChange = () => {

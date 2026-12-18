@@ -69,12 +69,14 @@ FunctionEnd
 ; its AppUserModelID, arguments, working directory and shortcut preferences.
 Var LazyDesktopLink
 Var LazyTarget
+Var LazyShortcutIcon
 Function LazySetIcon
   Pop $4
   ${IfNot} ${FileExists} "$4"
     Return
   ${EndIf}
-  ${IfNot} ${FileExists} "$INSTDIR\LazyTerm-slash.ico"
+  StrCpy $LazyShortcutIcon "$INSTDIR\LazyTerm-desktop.ico"
+  ${IfNot} ${FileExists} "$LazyShortcutIcon"
     Return
   ${EndIf}
   !insertmacro IsShortcutTarget "$4" "$LazyTarget"
@@ -88,7 +90,7 @@ Function LazySetIcon
     ${If} $1 P<> 0
       ${IPersistFile::Load} $1 '("$4", ${STGM_READWRITE}).r2'
       ${If} $2 = 0
-        ${IShellLink::SetIconLocation} $0 '("$INSTDIR\LazyTerm-slash.ico", 0).r2'
+        ${IShellLink::SetIconLocation} $0 '("$LazyShortcutIcon", 0).r2'
         ${If} $2 = 0
           ${IPersistFile::Save} $1 '("$4", 1).r2'
           System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x0005, w "$4", p 0)'

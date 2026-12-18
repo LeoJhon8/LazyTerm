@@ -3,12 +3,7 @@ import { tCurrent } from "@/i18n";
 import type { ConnectionStateEvent, SessionConnectionStatus, SessionConnector, SessionProtocol } from "@/types/terminal";
 import { logger } from "@/lib/logger";
 import { createConnector, type SessionCreationData } from "@/connectors/ConnectorFactory";
-import {
-  getConnectionErrorPresentation,
-  getOpenFailureLogLabel,
-  getSessionTargetLabel,
-  type SessionConnectionError,
-} from "@/services/connectionErrorService";
+import { getOpenFailureLogLabel } from "@/services/connectionErrorService";
 import { ConnectionSupervisor } from "@/services/connection/ConnectionSupervisor";
 import { connectionQualityScheduler } from "@/services/connection/ConnectionQualityScheduler";
 import { useNotificationsStore } from "@/store/notifications";
@@ -45,9 +40,6 @@ export interface TerminalSession {
   sshTmuxSessionCreatedAt?: number;
 }
 
-// SessionConnectionError 类型从 connectionErrorService 导入
-export type { SessionConnectionError };
-
 export interface TabWorkspace {
   id: string;
   title: string;
@@ -75,7 +67,6 @@ interface TabsState {
 
   // --- Sessions ---
   sessions: TerminalSession[];
-  connectionError: SessionConnectionError | null;
 
   /** 主动创建新会话（带连接器） */
   addSession: (
@@ -88,8 +79,6 @@ interface TabsState {
   getAllConnectors: () => SessionConnector[];
   /** 在当前标签内重新建立连接 */
   reconnectSession: (sessionId: string) => void;
-  /** 清除最近一次连接失败提示 */
-  clearConnectionError: () => void;
 }
 
 export const useTabsStore = create<TabsState>()(
@@ -154,31 +143,6 @@ export const useTabsStore = create<TabsState>()(
         }
       };
 
-      const publishConnectionError = (
-        sessionData: Omit<TerminalSession, "id" | "connector" | "connectionStatus">,
-        sessionId: string,
-        error: unknown,
-      ) => {
-        const errorPresentation = getConnectionErrorPresentation(sessionData.type, error);
-        set((state) => {
-          if (!state.sessions.some((session) => session.id === sessionId)) {
-            return state;
-          }
-          return {
-            connectionError: {
-              sessionId,
-              sessionTitle: sessionData.title,
-              sessionType: sessionData.type,
-              sessionTarget: getSessionTargetLabel(sessionData),
-              summary: errorPresentation.summary,
-              guidance: errorPresentation.guidance,
-              technicalDetails: errorPresentation.technicalDetails,
-              failure: errorPresentation.failure,
-            },
-          };
-        });
-      };
-
       const attachConnection = (
         sessionId: string,
         connector: SessionConnector,
@@ -195,16 +159,7 @@ export const useTabsStore = create<TabsState>()(
           restartLocalOnDisconnect: current?.type === "local" && !current.config?.interactiveStartup,
           reconnecting,
           preserveRetryCount,
-          onState: (event) => {
-            applyConnectionState(sessionId, event);
-            if (!event.terminal || !event.failure) {
-              return;
-            }
-            const session = get().sessions.find((candidate) => candidate.id === sessionId);
-            if (session) {
-              publishConnectionError(session, sessionId, event.failure);
-            }
-          },
+          onState: (event) => applyConnectionState(sessionId, event),
           onReconnect: () => replaceConnector(sessionId, "automatic"),
         });
       };
@@ -271,7 +226,6 @@ export const useTabsStore = create<TabsState>()(
               changedAt: Date.now(),
             },
           } : session),
-          connectionError: null,
         }));
 
         const generation = attachConnection(
@@ -293,7 +247,6 @@ export const useTabsStore = create<TabsState>()(
         activeTabId: null,
         
         sessions: [],
-        connectionError: null,
 
         addSession: (sessionData) => {
           // 生成随机 ID
@@ -323,7 +276,6 @@ export const useTabsStore = create<TabsState>()(
           // 更新状态机
           set((state) => ({
             sessions: [...state.sessions, newSession],
-            connectionError: null,
           }));
           const generation = attachConnection(id, connector, false, false);
 
@@ -349,7 +301,6 @@ export const useTabsStore = create<TabsState>()(
 
           set((state) => ({
             sessions: state.sessions.filter((session) => session.id !== id),
-            connectionError: state.connectionError?.sessionId === id ? null : state.connectionError,
           }));
         },
 
@@ -444,11 +395,6 @@ export const useTabsStore = create<TabsState>()(
             logger.error("FE/store/tabs/reconnect", "Failed to reconnect session", { error });
           });
         },
-
-        clearConnectionError: () => {
-          set({ connectionError: null });
-        },
-
       };
     }
 );

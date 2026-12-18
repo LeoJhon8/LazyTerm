@@ -1666,6 +1666,8 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
         />
       )}
       <ConnectionStatusOverlay
+        sessionType={activeSession.type}
+        animatedSessionId={activeSession.type === "local" ? undefined : sessionId}
         status={activeSession.connectionStatus}
         protocol={connectionProtocol}
         target={connectionTarget}

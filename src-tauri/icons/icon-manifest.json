@@ -1,6 +1,6 @@
 {
-  "default": "LazyTerm-app.svg",
-  "bg_color": "#232225",
+  "default": "LazyTerm.svg",
+  "bg_color": "#faf9f6",
   "android_fg": "LazyTerm-foreground.png",
   "android_fg_scale": 100
 }

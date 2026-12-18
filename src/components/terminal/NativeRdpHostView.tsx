@@ -643,7 +643,6 @@ export function NativeRdpHostView({
         },
       },
     });
-    store.clearConnectionError();
     setEditingCredentials(false);
     handleReconnect();
   };
@@ -664,8 +663,10 @@ export function NativeRdpHostView({
         onClick={() => void connector.focus()}
       />
 
-      {connectionStatus ? (
+      {connectionStatus && !editingCredentials && !state.authenticationWarningVisible ? (
         <ConnectionStatusOverlay
+          animatedSessionId={sessionId}
+          sessionType="rdp"
           status={connectionStatus}
           protocol="Windows"
           target={session?.config?.rdpConfig?.host

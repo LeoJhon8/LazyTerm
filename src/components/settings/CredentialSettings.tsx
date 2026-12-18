@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { KeyRound, Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PathInput } from "@/components/ui/path-input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -121,7 +122,7 @@ export function CredentialSettings() {
 
   const handleSelectPrivateKey = async () => {
     try {
-      const selected = await selectPrivateKeyFile(IS_IOS ? t("选择私钥文件") : "选择私钥文件");
+      const selected = await selectPrivateKeyFile(t("选择私钥文件"));
       if (!selected || typeof selected !== "string") return;
       if (IS_IOS) {
         const privateKey = await readTextFile(selected);
@@ -273,13 +274,14 @@ export function CredentialSettings() {
               </CredentialFormField>
             ) : (
               <>
-                <CredentialFormField label="私钥路径">
-                  <div className="flex items-center gap-2">
-                    <Input value={form.privateKeyPath ?? ""} onChange={(event) => setField("privateKeyPath", event.target.value)} placeholder="选择或输入私钥路径" />
-                    <Button type="button" variant="outline" size="sm" onClick={handleSelectPrivateKey}>
-                      浏览
-                    </Button>
-                  </div>
+                <CredentialFormField label={t("私钥路径")}>
+                  <PathInput
+                    value={form.privateKeyPath ?? ""}
+                    onChange={(event) => setField("privateKeyPath", event.target.value)}
+                    placeholder={t("选择或输入私钥路径")}
+                    aria-label={t("私钥路径")}
+                    onBrowse={handleSelectPrivateKey}
+                  />
                 </CredentialFormField>
                 <CredentialFormField label="私钥内容" align="start" description="路径和内容至少填写一个">
                   <Textarea value={form.privateKey ?? ""} onChange={(event) => setField("privateKey", event.target.value)} placeholder="粘贴 OpenSSH 私钥内容" className="min-h-32 font-mono text-xs" />

@@ -1,11 +1,15 @@
-import { HoverTooltip } from "@/components/ui/tooltip";
-import { LoaderCircle, CircleAlert, RefreshCcw } from "lucide-react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { ConnectionLogo } from "@/components/layout/ConnectionLogo";
+import { LoaderCircle, RefreshCcw } from "lucide-react";
+import { getConnectionErrorPresentation } from "@/services/connectionErrorService";
 
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
-import type { SessionConnectionStatus } from "@/types/terminal";
+import type { SessionConnectionStatus, SessionProtocol } from "@/types/terminal";
 
 export interface ConnectionStatusOverlayProps {
+  sessionType: SessionProtocol;
+  animatedSessionId?: string;
   status: SessionConnectionStatus;
   protocol: string;
   target: string;
@@ -16,7 +20,67 @@ export interface ConnectionStatusOverlayProps {
   zIndexClass?: string;
 }
 
+function RetryWait({ retryAt }: { retryAt?: number }) {
+  const { t } = useI18n();
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (retryAt === undefined || retryAt <= now) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), Math.min(100, retryAt - now));
+    return () => window.clearTimeout(timer);
+  }, [retryAt, now]);
+  if (retryAt === undefined) return t("等待网络恢复...");
+  if (retryAt <= now) return t("正在排队重连...");
+  return t("{seconds} 秒后自动重试", { seconds: (Math.ceil((retryAt - now) / 100) / 10).toFixed(1) });
+}
+
+function TerminalConnectionTransition({ connected, label, subtitle, zIndexClass }: {
+  connected: boolean;
+  label: ReactNode;
+  subtitle: string;
+  zIndexClass: string;
+}) {
+  // A terminal mounted already connected (e.g. moving a pane) needs no intro.
+  const [step, setStep] = useState<"hidden" | "approach" | "waiting" | "linked">(
+    connected ? "hidden" : "approach",
+  );
+  useLayoutEffect(() => {
+    if (!connected && (step === "hidden" || step === "linked")) {
+      setStep("approach");
+      return;
+    }
+    if (step === "waiting" && connected) {
+      setStep("linked");
+    }
+  }, [connected, step]);
+
+  useLayoutEffect(() => {
+    if (step !== "approach" && step !== "linked") return;
+    const next = step === "approach" ? "waiting" : "hidden";
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setStep(next);
+      return;
+    }
+    const timer = window.setTimeout(() => setStep(next), step === "approach" ? 300 : 340);
+    return () => window.clearTimeout(timer);
+  }, [step]);
+
+  if (step === "hidden") return null;
+  return (
+    <div
+      className={`terminal-connection-transition pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-background px-4 ${zIndexClass}`}
+      data-linked={step === "linked"}
+      role="status"
+    >
+      <ConnectionLogo phase={step} />
+      <div className="text-sm font-medium text-foreground">{label}</div>
+      <div className="mt-1 max-w-full truncate text-xs text-muted-foreground">{subtitle}</div>
+    </div>
+  );
+}
+
 export function ConnectionStatusOverlay({
+  sessionType,
+  animatedSessionId,
   status,
   protocol,
   target,
@@ -70,17 +134,38 @@ export function ConnectionStatusOverlay({
   const isTerminalFailure = isFailurePhase && status.terminal === true;
   const isRecovering = isConnecting || (isFailurePhase && !isTerminalFailure);
 
-  if (!isRecovering && !isTerminalFailure) {
-    return null;
-  }
-
-  const phaseText = status.phase === "reconnecting" && status.retryPending
-    ? t("等待自动重试...")
-    : status.phase === "authenticating"
-    ? t("正在验证凭据...")
-    : status.phase === "reconnecting" || (isFailurePhase && !isTerminalFailure)
+  const phaseText = (() => {
+    if (status.phase === "reconnecting" && status.retryPending) {
+      return <RetryWait key={status.retryAt ?? "offline"} retryAt={status.retryAt} />;
+    }
+    if (isConnecting) {
+      if (status.stage === "credentials") return t("等待输入凭据...");
+      if (status.stage === "preparing") return t("正在准备连接...");
+      if (status.stage === "authentication" || status.phase === "authenticating") return t("正在验证凭据...");
+      if (status.stage === "session") return t("正在初始化会话...");
+    }
+    return status.phase === "reconnecting" || (isFailurePhase && !isTerminalFailure)
       ? t("正在重新连接...")
       : t("正在建立连接...");
+  })();
+
+  const subtitle = `${protocol} · ${target}` + (
+    (status.phase === "reconnecting" || isFailurePhase) && status.retryAttempt
+      ? ` · ${t("第 {count} 次自动重试", { count: status.retryAttempt })}`
+      : ""
+  );
+  if (animatedSessionId && (isRecovering || status.phase === "connected")) {
+    return (
+      <TerminalConnectionTransition
+        key={animatedSessionId}
+        connected={status.phase === "connected"}
+        label={status.phase === "connected" ? t("已连接") : phaseText}
+        subtitle={subtitle}
+        zIndexClass={zIndexClass}
+      />
+    );
+  }
+  if (!isRecovering && !isTerminalFailure) return null;
 
   if (isRecovering) {
     return (
@@ -89,12 +174,7 @@ export function ConnectionStatusOverlay({
           <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-primary" />
           <div className="min-w-0">
             <div className="text-sm font-medium">{phaseText}</div>
-            <div className="mt-0.5 max-w-80 truncate text-xs text-muted-foreground">
-              {protocol} · {target}
-              {(status.phase === "reconnecting" || isFailurePhase) && status.retryAttempt !== undefined && status.retryAttempt > 0
-                ? ` · ${t("第 {count} 次自动重试", { count: status.retryAttempt })}`
-                : ""}
-            </div>
+            <div className="mt-0.5 max-w-80 truncate text-xs text-muted-foreground">{subtitle}</div>
           </div>
         </div>
       </div>
@@ -102,8 +182,10 @@ export function ConnectionStatusOverlay({
   }
 
   const title = status.phase === "failed" ? t("连接失败") : t("连接断开");
+  const presentation = status.failure ? getConnectionErrorPresentation(sessionType, status.failure) : undefined;
+  const technicalDetails = status.technicalDetails || presentation?.technicalDetails || description;
   const fallbackDescription = status.phase === "failed"
-      ? t("连接失败，请检查主机、凭据或网络。")
+    ? t("连接失败，请检查主机、凭据或网络。")
     : t("与远程主机的连接已终止。");
   const diagnosticDetails = [
     { label: t("目标地址"), value: target },
@@ -116,7 +198,7 @@ export function ConnectionStatusOverlay({
 
   return (
     <div
-      className={`pointer-events-auto absolute inset-0 flex items-center justify-center bg-background/60 backdrop-blur-md ${zIndexClass}`}
+      className={`pointer-events-auto absolute inset-0 flex flex-col items-center overflow-y-auto overscroll-contain bg-background p-4 ${zIndexClass}`}
       onPointerDown={(event) => event.stopPropagation()}
       onPointerUp={(event) => event.stopPropagation()}
       onPointerCancel={(event) => event.stopPropagation()}
@@ -129,59 +211,45 @@ export function ConnectionStatusOverlay({
       onKeyDown={(event) => event.stopPropagation()}
       onKeyUp={(event) => event.stopPropagation()}
     >
-      <div className="floating-surface flex max-h-[calc(100%-2rem)] w-[460px] max-w-[calc(100%_-_2rem)] flex-col overflow-y-auto rounded-lg border border-border/60">
-        <div className="flex items-center justify-between border-b border-border/50 bg-muted/40 px-6 py-4">
-          <div className="flex items-center gap-3">
-            <CircleAlert className="h-5 w-5 shrink-0 text-destructive" />
-            <span className="font-semibold text-foreground/90">{title}</span>
-          </div>
-          <span className="rounded-md border border-border/50 bg-background/50 px-2.5 py-1 text-xs font-semibold text-muted-foreground shadow-sm">
-            {protocol}
-          </span>
-        </div>
-
-        <div className="flex flex-col px-6 py-5">
-          <p className="mb-5 text-sm leading-relaxed text-muted-foreground">
-            {status.reason || description || fallbackDescription}
+      <div className="my-auto flex w-full max-w-md flex-none flex-col items-center text-center">
+        <ConnectionLogo phase="failed" />
+        <div role="status" className="w-full">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          <p className="mt-1 truncate text-xs text-muted-foreground">{protocol} · {target}</p>
+          <p className="mt-3 text-sm leading-relaxed wrap-anywhere">
+            {presentation?.summary || status.reason || description || fallbackDescription}
           </p>
-
-          <div className="mb-5 grid grid-cols-2 gap-y-4 rounded-lg border border-border/40 bg-muted/20 p-4">
-            {diagnosticDetails.map((detail) => (
-              <div key={detail.label} className="flex flex-col gap-1.5 overflow-hidden pr-2">
-                <span className="text-xs font-medium text-muted-foreground">
-                  {detail.label}
-                </span>
-                <HoverTooltip content={detail.value}>
-                  <span className="truncate text-sm font-medium text-foreground/90">
-                    {detail.value || "-"}
-                  </span>
-                </HoverTooltip>
-              </div>
-            ))}
-          </div>
-
-          {status.technicalDetails && (
-            <details className="mb-2 rounded-lg border border-border/30 bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-              <summary className="cursor-pointer font-medium text-foreground/80">{t("技术详情")}</summary>
-              <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono">
-                {status.technicalDetails}
-              </pre>
-            </details>
-          )}
-
-          {onReconnect && (
-            <div className="mt-4 flex justify-center">
-              <Button
-                onClick={onReconnect}
-                size="sm"
-                className="h-9 min-w-40 rounded-md text-sm font-medium"
-              >
-                <RefreshCcw className="h-4 w-4" />
-                {reconnectLabel ?? t("重新连接")}
-              </Button>
-            </div>
-          )}
         </div>
+        {onReconnect && (
+          <Button onClick={onReconnect} size="sm" className="mt-5 h-9 min-w-32 rounded-md">
+            <RefreshCcw className="h-4 w-4" />
+            {reconnectLabel ?? t("重新连接")}
+          </Button>
+        )}
+        <details className="mt-4 w-full text-left text-xs leading-relaxed text-muted-foreground">
+          <summary className="mx-auto w-fit cursor-pointer hover:text-foreground">{t("技术详情")}</summary>
+          <div className="mt-3 space-y-3 rounded-lg border border-border/50 bg-muted/20 p-4 wrap-anywhere">
+            {!!presentation?.guidance.length && (
+              <div>
+                <h3 className="font-medium text-foreground">{t("建议排查")}</h3>
+                <ul className="mt-1 list-disc space-y-1 pl-4">
+                  {presentation.guidance.map((item) => <li key={item}>{item}</li>)}
+                </ul>
+              </div>
+            )}
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
+              {diagnosticDetails.map(({ label, value }) => (
+                <div key={label} className="contents">
+                  <dt>{label}</dt>
+                  <dd className="select-text text-foreground">{value || "-"}</dd>
+                </div>
+              ))}
+            </dl>
+            {technicalDetails && (
+              <pre className="select-text whitespace-pre-wrap break-all font-mono">{technicalDetails}</pre>
+            )}
+          </div>
+        </details>
       </div>
     </div>
   );

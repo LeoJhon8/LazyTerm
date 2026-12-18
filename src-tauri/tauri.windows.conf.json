@@ -18,7 +18,7 @@
       }
     },
     "resources": {
-      "icons/LazyTerm.ico": "LazyTerm-slash.ico",
+      "icons/LazyTerm.ico": "LazyTerm-desktop.ico",
       "native/msrdpax-host/publish/win-x64/*": "msrdpax-host/",
       "native/freerdp-runtime/win-x64/*.dll": "",
       "native/vc-runtime/win-x64/*.dll": ""

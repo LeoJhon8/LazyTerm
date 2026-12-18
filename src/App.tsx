@@ -7,7 +7,6 @@ import { manageTerminalCache } from "@/components/terminal/terminal-runtime";
 import { useTabsStore } from "@/store/tabs";
 import { connectionQualityScheduler } from "@/services/connection/ConnectionQualityScheduler";
 import { useFocusedSession } from "@/store/panes";
-import { getConnectionErrorPresentation } from "@/services/connectionErrorService";
 import { useI18n } from "@/i18n";
 import { useUpdateNotification } from "@/hooks/useUpdateNotification";
 import { useAndroidSshBackground } from "@/hooks/useAndroidSshBackground";
@@ -20,22 +19,11 @@ import { SlotManager } from "@/components/layout/SlotManager";
 import { CustomTitleBar } from "@/components/layout/CustomTitleBar";
 import { ImmersiveHoverBar } from "@/components/layout/ImmersiveHoverBar";
 import { SettingsDialog } from "@/components/settings/SettingsDialog";
-import { CredentialVaultUnlockDialog } from "@/components/dialogs/CredentialVaultUnlockDialog";
-import { SshPasswordPromptDialog } from "@/components/dialogs/SshPasswordPromptDialog";
-import { SftpConflictDialog } from "@/components/dialogs/SftpConflictDialog";
+import { PendingDialogs } from "@/components/dialogs/PendingDialogs";
 import { SessionEntryDialogs } from "@/components/layout/SessionEntryDialogs";
 import { useCredentialsStore } from "@/store/credentials";
 import { migrateProfileCredentials } from "@/services/credentialProfileMigration";
 import { ToastContainer } from "@/components/ui/toast";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import type { AppColorPalette } from "@/store/settings";
 import { windowResizeCoordinator } from "@/services/windowResizeCoordinator";
 import { MobileAppShell } from "@/components/layout/MobileAppShell";
@@ -154,7 +142,7 @@ function App() {
     return installAndroidBackDispatcher();
   }, []);
 
-  const { locale, t } = useI18n();
+  const { locale } = useI18n();
   const { isImmersive, isFocus } = useViewMode(true);
   const [systemPrefersDark, setSystemPrefersDark] = useState(() =>
     window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -182,8 +170,6 @@ function App() {
   const activitySlotConfig = useActivitySlotConfig();
   const aiConfigured = useAiConfigStore(isAiConfigured);
   const getAllConnectors = useTabsStore((state) => state.getAllConnectors);
-  const connectionError = useTabsStore((state) => state.connectionError);
-  const clearConnectionError = useTabsStore((state) => state.clearConnectionError);
   const focusSession = useFocusedSession();
   const focusId = focusSession?.id ?? null;
   useLayoutEffect(() => connectionQualityScheduler.setFocusedSession(focusId), [focusId]);
@@ -205,10 +191,6 @@ function App() {
     bottomPanelCollapsed,
     quickCommandDisplayMode,
   });
-  const localizedConnectionError = connectionError
-    ? getConnectionErrorPresentation(connectionError.sessionType, connectionError.failure)
-    : null;
-
   // 列宽/行高：直接同步计算（不再依赖异步 CSS 变量）
   // 沉浸模式下侧栏和底栏宽度/高度归零
   const lw = 0;
@@ -434,64 +416,11 @@ function App() {
           </>
         )}
 
-        <AlertDialog open={!!connectionError} onOpenChange={(open) => !open && clearConnectionError()}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>
-                {connectionError?.sessionType === "ssh"
-                  ? t("SSH 连接失败")
-                  : connectionError?.sessionType === "rdp"
-                    ? t("远程桌面连接失败")
-                    : connectionError?.sessionType === "vnc"
-                      ? t("VNC 连接失败")
-                      : connectionError?.sessionType === "telnet"
-                        ? t("Telnet 连接失败")
-                        : connectionError?.sessionType === "serial"
-                          ? t("串口连接失败")
-                          : t("终端连接失败")}
-              </AlertDialogTitle>
-              <AlertDialogDescription>
-                {connectionError
-                  ? t("{target} 未能建立连接。{summary}", {
-                      target: connectionError.sessionTarget || t("会话“{title}”", { title: connectionError.sessionTitle }),
-                      summary: localizedConnectionError?.summary ?? connectionError.summary,
-                    })
-                  : ""}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            {connectionError ? (
-              <div className="space-y-3 text-sm">
-                <div className="rounded-lg border border-border/60 bg-background/45 px-4 py-3 text-muted-foreground">
-                  <div className="font-medium text-foreground">{t("建议排查")}</div>
-                  <ul className="mt-2 space-y-1.5 pl-5">
-                    {(localizedConnectionError?.guidance ?? connectionError.guidance).map((item) => (
-                      <li key={item} className="list-disc">{item}</li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="rounded-lg border border-border/60 bg-black/25 px-4 py-3 text-xs leading-6 text-muted-foreground">
-                  <div className="font-medium text-foreground">{t("技术详情")}</div>
-                  <div className="mt-1 flex flex-wrap gap-x-4">
-                    <span>{t("错误代码")}: {connectionError.failure.code}</span>
-                    <span>{t("连接阶段")}: {connectionError.failure.stage}</span>
-                  </div>
-                  <div className="mt-1 break-all">{connectionError.technicalDetails}</div>
-                </div>
-              </div>
-            ) : null}
-            <AlertDialogFooter>
-              <AlertDialogAction onClick={clearConnectionError}>{t("知道了")}</AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
 
         {/* 全局设置弹窗 */}
         <SettingsDialog />
-        <CredentialVaultUnlockDialog />
         <SessionEntryDialogs />
-        <SshPasswordPromptDialog />
-        {!IS_MOBILE && <SftpConflictDialog />}
+        <PendingDialogs />
 
         {/* 全局 Toast 通知 */}
         <ToastContainer />

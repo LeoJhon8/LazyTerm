@@ -835,6 +835,8 @@ export function VncViewClass(props: BaseSessionViewProps) {
             )}
 
             <ConnectionStatusOverlay
+              animatedSessionId={activeSession.id}
+              sessionType="vnc"
               status={activeSession.connectionStatus}
               protocol="VNC"
               target={activeSession.config?.vncConfig?.host

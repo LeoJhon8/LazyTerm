@@ -110,13 +110,22 @@ pub async fn create_ssh_session<R: Runtime>(
         Duration::from_millis(config.ready_timeout.unwrap_or(30_000).clamp(1_000, 120_000));
 
     let readiness_result = tokio::time::timeout(ready_timeout, async {
-        // 使用 protocol::ssh_auth 中的 connect_and_authenticate 一站式完成连接和认证
-        let handle = ssh_auth::connect_and_authenticate_with_known_hosts(&config, known_hosts_path)
+        // Only cap transport establishment. Authentication and PTY setup share
+        // the remaining session deadline, including keyboard-interactive auth.
+        let progress = format!("terminal-stage-{session_id}");
+        let _ = app.emit(&progress, "transport");
+        let mut handle = ssh_auth::connect_transport(
+            &config,
+            known_hosts_path,
+            ready_timeout.min(Duration::from_secs(6)),
+        )
+        .await
+        .inspect_err(|e| logging::error("SSH/connect", format!("连接失败: {e}")))?;
+        let _ = app.emit(&progress, "authentication");
+        ssh_auth::authenticate_ssh(&mut handle, &config)
             .await
-            .map_err(|e| {
-                logging::error("SSH/connect", format!("连接或认证失败: {e}"));
-                e
-            })?;
+            .inspect_err(|e| logging::error("SSH/connect", format!("认证失败: {e}")))?;
+        let _ = app.emit(&progress, "session");
 
         logging::info("SSH/connect", "认证通过，初始化会话通道");
 

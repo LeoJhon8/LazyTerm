@@ -1,85 +1,102 @@
 import { useState } from "react";
-import { KeyRound } from "lucide-react";
-import { AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import {
+  AlertDialog, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
+  AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCredentialsStore } from "@/store/credentials";
+import { useI18n } from "@/i18n";
 
 export function CredentialVaultUnlockDialog() {
+  const { t } = useI18n();
   const { status, error: vaultError, unlock, clearVault } = useCredentialsStore();
   const [password, setPassword] = useState("");
+  const [confirmReset, setConfirmReset] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const handleUnlock = async () => {
-    if (!password || busy) return;
+  const showReset = (confirm: boolean) => {
+    if (busy) return;
+    setError(null);
+    setConfirmReset(confirm);
+  };
+
+  const submit = async () => {
+    if (busy || (!confirmReset && (status !== "locked" || !password))) return;
     setBusy(true);
     setError(null);
     try {
-      await unlock(password);
+      if (confirmReset) await clearVault();
+      else await unlock(password);
       setPassword("");
-    } catch (unlockError) {
-      setError(unlockError instanceof Error ? unlockError.message : String(unlockError));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleReset = async () => {
-    if (!window.confirm("确定清空全部已保存凭据吗？连接配置不会被删除，此操作不可恢复。")) return;
-    setBusy(true);
-    try {
-      await clearVault();
-      setPassword("");
-      setError(null);
+    } catch (cause) {
+      setError(confirmReset
+        ? t("无法清空凭据。{error}", { error: String(cause) })
+        : t("主密码不正确，无法解锁凭据"));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <AlertDialog open={status === "locked" || status === "error"}>
-      <AlertDialogContent onEscapeKeyDown={(event) => event.preventDefault()}>
+    <AlertDialog open>
+      <AlertDialogContent onEscapeKeyDown={(event) => {
+        event.preventDefault();
+        if (confirmReset) showReset(false);
+      }}>
         <AlertDialogHeader>
-          <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <KeyRound className="h-5 w-5" />
-          </div>
-          <AlertDialogTitle>{status === "error" ? "凭据保险库无法读取" : "解锁凭据保险库"}</AlertDialogTitle>
+          <AlertDialogTitle>
+            {confirmReset ? t("清空全部已保存凭据？")
+              : status === "error" ? t("凭据保险库无法读取") : t("解锁凭据保险库")}
+          </AlertDialogTitle>
           <AlertDialogDescription>
-            {status === "error"
-              ? `保险库数据可能已损坏：${vaultError ?? "未知错误"}`
-              : "输入主密码后，本次运行期间可直接使用和编辑已保存凭据。"}
+            {confirmReset ? t("所有已保存的凭据都将被删除，且无法恢复。连接配置会保留。")
+              : status === "error" ? t("保险库数据可能已损坏。{error}", { error: vaultError })
+              : t("输入主密码后，本次运行期间可直接使用和编辑已保存凭据。")}
           </AlertDialogDescription>
         </AlertDialogHeader>
-        <form
-          onSubmit={(event) => {
+        {confirmReset ? (
+          <>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <AlertDialogFooter>
+              <Button type="button" variant="outline" autoFocus disabled={busy} onClick={() => showReset(false)}>
+                {t("取消")}
+              </Button>
+              <Button type="button" variant="destructive" disabled={busy} onClick={() => void submit()}>
+                {busy ? t("正在清空...") : t("清空凭据")}
+              </Button>
+            </AlertDialogFooter>
+          </>
+        ) : (
+          <form className="grid gap-5" onSubmit={(event) => {
             event.preventDefault();
-            void handleUnlock();
-          }}
-          className="space-y-3"
-        >
-          {status === "locked" && (
-            <Input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder="主密码"
-              autoFocus
-              autoComplete="current-password"
-            />
-          )}
-          {error && <p className="text-sm text-destructive">{error}</p>}
-        </form>
-        <AlertDialogFooter className="sm:justify-between">
-          <Button type="button" variant="ghost" onClick={() => void handleReset()} disabled={busy}>
-            忘记密码并清空凭据
-          </Button>
-          {status === "locked" && (
-            <Button type="button" onClick={() => void handleUnlock()} disabled={!password || busy}>
-              {busy ? "正在解锁..." : "解锁"}
-            </Button>
-          )}
-        </AlertDialogFooter>
+            void submit();
+          }}>
+            {status === "locked" && (
+              <Input
+                type="password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder={t("主密码")}
+                aria-label={t("主密码")}
+                autoFocus
+                autoComplete="current-password"
+              />
+            )}
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <AlertDialogFooter className="sm:justify-between">
+              <Button type="button" variant="ghost" onClick={() => showReset(true)} disabled={busy}>
+                {t("忘记密码并清空凭据")}
+              </Button>
+              {status === "locked" && (
+                <Button type="submit" disabled={!password || busy}>
+                  {busy ? t("正在解锁...") : t("解锁")}
+                </Button>
+              )}
+            </AlertDialogFooter>
+          </form>
+        )}
       </AlertDialogContent>
     </AlertDialog>
   );

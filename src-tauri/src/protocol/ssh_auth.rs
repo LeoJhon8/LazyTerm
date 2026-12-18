@@ -602,6 +602,17 @@ pub async fn connect_and_authenticate_with_known_hosts(
     config: &SshConnectConfig,
     known_hosts_path: Option<std::path::PathBuf>,
 ) -> Result<client::Handle<SshClientHandler>, String> {
+    let mut handle = connect_transport(config, known_hosts_path, ssh_ready_timeout(config)).await?;
+    authenticate_ssh(&mut handle, config).await?;
+    crate::logging::info("SSH/auth", "auth success");
+    Ok(handle)
+}
+
+pub(super) async fn connect_transport(
+    config: &SshConnectConfig,
+    known_hosts_path: Option<std::path::PathBuf>,
+    timeout: Duration,
+) -> Result<client::Handle<SshClientHandler>, String> {
     let client_config = build_ssh_client_config(config);
     let client_handler = SshClientHandler::new(
         config.host.clone(),
@@ -611,9 +622,8 @@ pub async fn connect_and_authenticate_with_known_hosts(
     );
     let host_key_error = client_handler.host_key_error.clone();
 
-    let ready_timeout = ssh_ready_timeout(config);
     let connect_result = tokio::time::timeout(
-        ready_timeout,
+        timeout,
         client::connect(
             Arc::new(client_config),
             (config.host.as_str(), config.port),
@@ -621,8 +631,8 @@ pub async fn connect_and_authenticate_with_known_hosts(
         ),
     )
     .await
-    .map_err(|_| format!("SSH 连接超时（{} ms）", ready_timeout.as_millis()))?;
-    let mut handle = match connect_result {
+    .map_err(|_| format!("SSH 连接超时（{} ms）", timeout.as_millis()))?;
+    let handle = match connect_result {
         Ok(handle) => handle,
         Err(error) => {
             if let Ok(mut host_key_error) = host_key_error.lock() {
@@ -638,9 +648,6 @@ pub async fn connect_and_authenticate_with_known_hosts(
         "SSH/connect",
         format!("ssh connected: {}:{}", config.host, config.port),
     );
-
-    authenticate_ssh(&mut handle, config).await?;
-    crate::logging::info("SSH/auth", "auth success");
 
     Ok(handle)
 }

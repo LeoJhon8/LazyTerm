@@ -1,5 +1,5 @@
 import { useState } from "react";
-import logo from "../../../src-tauri/icons/LazyTerm-app.svg";
+import logo from "../../../src-tauri/icons/LazyTerm.svg";
 import fallback from "../../../src-tauri/icons/LazyTerm-256.png";
 
 export function AppLogo({ className }: { className: string }) {

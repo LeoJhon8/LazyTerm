@@ -716,6 +716,8 @@ export function RemoteDesktopViewClass(props: BaseSessionViewProps) {
       </div>}
 
       <ConnectionStatusOverlay
+        animatedSessionId={activeSession.id}
+        sessionType="rdp"
         status={activeSession.connectionStatus}
         protocol="Windows"
         target={activeSession.config?.rdpConfig?.host

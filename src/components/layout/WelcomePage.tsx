@@ -1,7 +1,7 @@
 import { Plus, Zap } from "lucide-react";
+import { ConnectionLogo } from "./ConnectionLogo";
 import { useI18n } from "@/i18n";
 import { emitNewConnection, emitQuickConnect } from "@/lib/quick-connect-event";
-import { AppLogo } from "./AppLogo";
 
 /**
  * Branded welcome page.
@@ -12,17 +12,8 @@ export function WelcomePage() {
 
   return (
     <div className="terminal-empty-state">
-      <div className="welcome-bg-rings" aria-hidden="true">
-        <div className="welcome-ring welcome-ring-1" />
-        <div className="welcome-ring welcome-ring-2" />
-        <div className="welcome-ring welcome-ring-3" />
-      </div>
-
       <div className="terminal-empty-card welcome-card">
-        <div className="welcome-logo-area">
-          <div className="welcome-logo-glow" aria-hidden="true" />
-          <AppLogo className="welcome-logo" />
-        </div>
+        <ConnectionLogo />
 
         <div className="welcome-heading">
           <h1 className="welcome-title">{t("一个懒人开发的全栈终端")}</h1>
