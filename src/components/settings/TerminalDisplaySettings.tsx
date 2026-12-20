@@ -4,7 +4,6 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import { DEFAULT_APP_COLOR_PALETTE, useSettingsStore } from "@/store/settings";
 import {
   DEFAULT_TERMINAL_BACKGROUND_COLOR,
@@ -168,7 +167,7 @@ export function TerminalDisplaySettings() {
       <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
         <Label className="text-sm">{t("字体")}</Label>
         <Select value={fontFamily} onValueChange={(v) => setSettings({ fontFamily: v })}>
-          <SelectTrigger className="h-8 w-48 bg-background/80 border-0 shadow-none focus:ring-1 focus:ring-primary/30 text-sm">
+          <SelectTrigger className="h-8 w-48">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -224,7 +223,7 @@ export function TerminalDisplaySettings() {
           value={terminalCursorStyle}
           onValueChange={(value) => setSettings({ terminalCursorStyle: value as typeof terminalCursorStyle })}
         >
-          <SelectTrigger className="h-8 w-36 bg-background/80 border-0 shadow-none focus:ring-1 focus:ring-primary/30 text-sm" aria-label={t("光标样式")}>
+          <SelectTrigger className="h-8 w-36" aria-label={t("光标样式")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -238,16 +237,13 @@ export function TerminalDisplaySettings() {
       </div>
       <div className="space-y-2 px-4 py-2.5">
         <Label className="text-sm">{t("终端底色")}</Label>
-        <div className="flex flex-wrap gap-2">
+        <div className="settings-choice-group flex flex-wrap gap-2">
           {TERMINAL_BACKGROUND_OPTIONS.map((opt) => (
             <button
               key={opt.value}
-              className={cn(
-                "px-4 py-1.5 rounded-full text-sm transition-all duration-200",
-                terminalBackgroundMode === opt.value
-                  ? "bg-primary text-primary-foreground shadow-sm font-medium"
-                  : "bg-background/80 text-muted-foreground hover:text-foreground hover:bg-background"
-              )}
+              type="button"
+              className="settings-choice"
+              aria-pressed={terminalBackgroundMode === opt.value}
               onClick={() => setSettings({ terminalBackgroundMode: opt.value })}
             >
               {t(opt.labelKey)}
@@ -255,7 +251,7 @@ export function TerminalDisplaySettings() {
           ))}
         </div>
         {terminalBackgroundMode === "custom" && (
-          <div className="mt-3 border-t border-border/30 pt-3">
+          <div className="mt-3 border-t border-(--settings-divider) pt-3">
             <div className="settings-row flex flex-wrap items-center justify-between gap-3">
               <label className="flex min-w-0 items-center gap-2 rounded-md bg-background/55 px-2 py-1.5">
                 <input
@@ -283,9 +279,9 @@ export function TerminalDisplaySettings() {
         <div className="flex items-center gap-2">
           <Tooltip>
             <TooltipTrigger asChild>
-              <div>
+              <div className="min-w-0 max-w-full">
                 <Select value={selectedTerminalColorScheme} onValueChange={(value) => setSettings({ terminalColorScheme: value })}>
-                  <SelectTrigger className="h-8 w-auto min-w-[160px] max-w-[280px] bg-background/80 border-0 shadow-none focus:ring-1 focus:ring-primary/30 text-sm">
+                  <SelectTrigger className="h-8 w-auto min-w-[min(160px,100%)] max-w-[min(280px,100%)]">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -340,7 +336,7 @@ export function TerminalDisplaySettings() {
                     (e.target as HTMLInputElement).blur();
                   }
                 }}
-                className="h-7 px-2 text-sm bg-background/80 border rounded-md focus:ring-1 focus:ring-primary/50 outline-none flex-1 min-w-0 max-w-48"
+                className="h-7 px-2 text-sm bg-background/65 border border-input rounded-md focus:border-focus-edge focus:ring-focus focus:ring-ring outline-none flex-1 min-w-0 max-w-48"
               />
             </div>
             <Button

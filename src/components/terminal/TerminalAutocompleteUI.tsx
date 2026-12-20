@@ -170,7 +170,7 @@ export function TerminalAutocompleteUI({
     >
       <div className="px-3 py-1.5 text-xs font-medium text-muted-foreground bg-muted/20 border-b border-border/60 flex items-center justify-between">
         <span>{t("智能提示")}</span>
-        <span className="rounded border border-border/60 px-1 text-[10px] font-mono text-muted-foreground">Enter</span>
+        <span className="rounded border border-border/60 px-1 text-3xs font-mono text-muted-foreground">Enter</span>
       </div>
       <div className="flex flex-col py-1">
         {suggestions.map((item, index) => {
@@ -183,7 +183,7 @@ export function TerminalAutocompleteUI({
               onClick={() => handleAccept(item.command)}
               onPointerMove={() => setSelectedIndex(index)}
               className={cn(
-                "flex items-center gap-3 px-3 py-2 text-[13px] cursor-pointer border-l-2 border-transparent transition-colors duration-150",
+                "flex items-center gap-3 px-3 py-2 text-ui cursor-pointer border-l-2 border-transparent transition-colors duration-150",
                 isSelected ? "border-l-primary bg-primary/10 text-foreground" : "text-muted-foreground hover:bg-accent/40 hover:text-foreground"
               )}
             >
@@ -196,7 +196,7 @@ export function TerminalAutocompleteUI({
               <div className="flex flex-col min-w-0 flex-1">
                 <span className="truncate font-medium">{item.label}</span>
                 {item.type === "quick" && item.command !== item.label && (
-                  <span className="truncate text-[11px] text-muted-foreground font-mono mt-0.5 leading-4">{item.command}</span>
+                  <span className="truncate text-2xs text-muted-foreground font-mono mt-0.5 leading-4">{item.command}</span>
                 )}
               </div>
             </div>

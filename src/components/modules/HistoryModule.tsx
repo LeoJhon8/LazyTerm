@@ -111,7 +111,7 @@ export function HistoryModule({ onSent }: { onSent?: () => void } = {}) {
                 <HoverTooltip content={t("点击执行: {command}", { command: cmd.command })}>
                   <button
                     type="button"
-                    className="flex h-full w-full min-w-0 cursor-pointer items-center rounded-md px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/60 group-hover:pr-14 group-focus-within:pr-14"
+                    className="mobile-history-command flex h-full w-full min-w-0 cursor-pointer items-center rounded-md px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/60 group-hover:pr-14 group-focus-within:pr-14"
                     onClick={() => sendCommand(cmd.command)}
                   >
                     <code className="block w-full truncate font-mono text-xs leading-5 text-foreground/85 group-hover:text-foreground">

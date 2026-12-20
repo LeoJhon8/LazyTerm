@@ -1,55 +1,99 @@
-<p align="center">
-  <img src="./src-tauri/icons/LazyTerm-128.png" width="96" height="96" alt="LazyTerm icon">
-</p>
+<h1 align="center"><img src="./src-tauri/icons/LazyTerm.svg" width="64" height="64" align="middle" alt="">&nbsp; LazyTerm</h1>
 
-<h1 align="center">LazyTerm</h1>
-
-<p align="center">A modern workspace for multi-protocol desktop operations and Android SSH</p>
+<p align="center">Use terminals and remote desktops side by side on your computer, and connect over SSH on Android</p>
 
 <p align="center">
-  <a href="./README.md">简体中文</a> · <strong>English</strong>
+  <a href="https://github.com/LeoJhon8/LazyTerm/releases"><img src="./docs/assets/readme/releases.svg" width="176" height="40" alt="Download LazyTerm from GitHub Releases"></a>
 </p>
 
-LazyTerm is built with Tauri 2, React 19, TypeScript, and Rust. The desktop application brings local shells, SSH, RDP, VNC, serial, Telnet, and SFTP file transfers into one customizable, split-pane workspace. The Android application provides a focused, touch-friendly SSH experience for operations on the go.
-
-It is designed for managing multiple hosts, mixing text terminals with remote desktops, and saving reusable connection and layout templates for different projects.
+<p align="center">
+  <a href="#current-build-targets">Platforms</a> &nbsp;·&nbsp;
+  <a href="./docs/en/user/getting-started.md">Get started</a> &nbsp;·&nbsp;
+  <a href="./docs/en/README.md">Docs</a> &nbsp;·&nbsp;
+  <a href="./README.md">简体中文</a>
+</p>
 
 ## Demo
 
-These recordings use the repository's safe demo mode with a consistent English interface. Sessions and files are simulated entirely in memory, so no real server is contacted and no local files are written.
+<p align="center">
+  <a name="drag-to-split-workspace"></a>
+  <img src="./docs/assets/demo/split-workspace.gif" width="960" alt="Dragging a LazyTerm tab to create a split workspace">
+</p>
 
-### Terminal and Quick Commands
+<p align="center"><em>Drag a tab to split the workspace and view terminals side by side.</em></p>
+
+<details>
+  <summary><a name="terminal-and-quick-commands"></a><strong>Terminal and Quick Commands</strong></summary>
 
 <p align="center">
   <img src="./docs/assets/demo/terminal-workflow.gif" width="960" alt="LazyTerm simulated terminal and quick commands demo">
 </p>
 
-### Drag-to-Split Workspace
+</details>
 
-<p align="center">
-  <img src="./docs/assets/demo/split-workspace.gif" width="960" alt="LazyTerm drag a tab to create a split workspace demo">
-</p>
-
-### Automatic Reconnect
+<details>
+  <summary><a name="automatic-reconnect"></a><strong>Automatic Reconnect</strong></summary>
 
 <p align="center">
   <img src="./docs/assets/demo/automatic-reconnect.gif" width="960" alt="LazyTerm reconnects automatically after an interrupted connection demo">
 </p>
 
+</details>
+
+> These recordings use the built-in demo mode in English. Sessions and files run in memory. The demo never contacts real servers or writes local files.
+
+## Current Build Targets
+
+| Platform | Current build path | Supported scope |
+| --- | --- | --- |
+| **Android ARM64** | GitHub Actions produces a signed APK | Mobile SSH features |
+| **Windows x64** | GitHub Actions produces NSIS / MSI artifacts; local builds are supported | Full desktop feature set; FreeRDP and MsTscAx |
+| **macOS Apple Silicon** | GitHub Actions produces a DMG; local builds are supported | Full desktop feature set; FreeRDP |
+| **Linux** | Build from source after installing Tauri and native-library dependencies | Full desktop feature set; FreeRDP |
+
+Prebuilt artifacts, SHA-256 checksums, and build provenance are published through [GitHub Releases](https://github.com/LeoJhon8/LazyTerm/releases), then mirrored one-way to Gitee. In-app updates try GitHub Releases first and automatically fall back to Gitee when GitHub times out, is unreachable, or has no valid installer. Maintainers should follow the [release process](./docs/en/developer/release-process.md).
+
+### Android Support Scope
+
+The stable Android application supports ARM64 devices running Android 7.0 (API 24) or later. Its application ID is `com.lazyterm`. The mobile experience currently focuses on SSH and includes:
+
+- Password, private-key, and interactive SSH authentication, plus saved SSH profile management.
+- Multiple terminal tabs, command history, quick commands, themes, and terminal font settings.
+- Optional history/quick-command entries and a mobile terminal key bar for `Esc`, `Tab`, arrows, `Ctrl`, and related keys.
+- SSH background continuity, status notifications, automatic reconnect, and in-app APK update download followed by the Android system installer.
+
+Android does not currently include local shells, Telnet, serial, RDP, VNC, SFTP, desktop split panes/workspace templates, the AI assistant, or Git configuration sync. x86_64 APKs are used only for emulator debugging and are not published as release artifacts.
+
+### iOS Support Status
+
+SSH support for iPhone and iPad is in development. GitHub Actions can build unsigned device IPAs and simulator apps on request. No signed release is available yet. See the [iOS build and development guide](./docs/developer/ios.md) (Chinese).
+
 ## Highlights
 
+LazyTerm is built with Tauri 2, React 19, TypeScript, and Rust. The desktop application brings local shells, SSH, RDP, VNC, serial, Telnet, and SFTP file transfers into one customizable, split-pane workspace. The Android application provides a focused, touch-friendly SSH experience for operations on the go.
+
+It is designed for managing multiple hosts, mixing text terminals with remote desktops, and saving reusable connection and layout templates for different projects.
+
+### Sessions and Layouts
+
 - **One workspace for multiple protocols**: local terminals, SSH, Telnet, serial, RDP, and VNC share the same tab and pane model.
-- **Android SSH for physical devices**: supports ARM64 Android devices with SSH profiles, multiple terminal tabs, command history, quick commands, themes, mobile keys, background continuity, and in-app updates.
 - **Recursive split panes and workspace templates**: create arbitrary horizontal or vertical layouts and save their sessions, ratios, focus, and font overrides.
+- **Customizable application layout**: place sessions, history, quick commands, and the AI assistant in resizable side or bottom slots.
+- **Modern terminal UX**: xterm.js rendering with search, autocomplete, a command timeline, quick commands, command history, and font zoom.
+
+### Remote Access and Transfers
+
+- **Android SSH for physical devices**: supports ARM64 Android devices with SSH profiles, multiple terminal tabs, command history, quick commands, themes, mobile keys, background continuity, and in-app updates.
 - **Two RDP paths**: FreeRDP renders into a WebView canvas, while Windows can optionally use the native MsTscAx host.
 - **Full VNC interaction**: region updates, remote cursors, clipboard synchronization, text input, key sequences, and remote desktop resizing.
 - **SFTP file transfers**: remote browsing in a collapsible side panel with persistent sessions, batch upload/download, progress reporting, and cancellation.
-- **Modern terminal UX**: xterm.js rendering with search, autocomplete, a command timeline, quick commands, command history, and font zoom.
-- **Connection resilience**: consistent stages and errors, plus backoff reconnects for recoverable SSH, Telnet, serial, RDP, and VNC failures.
 - **Adaptive graphics quality**: RDP/VNC frame rate and image quality respond to focus, pane visibility, and application visibility.
+
+### Connections and Configuration
+
+- **Connection resilience**: consistent stages and errors, plus backoff reconnects for recoverable SSH, Telnet, serial, RDP, and VNC failures.
 - **Credential vault**: sensitive fields are encrypted with AES-GCM, with optional master-password protection; profiles store credential references.
 - **AI assistant**: configure an OpenAI-compatible endpoint for streamed conversations.
-- **Customizable application layout**: place sessions, history, quick commands, and the AI assistant in resizable side or bottom slots.
 - **Configuration sync and updates**: explicitly sync primary configuration to a Git repository and use built-in update checks, downloads, and installation.
 
 ## Protocol Support
@@ -64,27 +108,40 @@ These recordings use the repository's safe demo mode with a consistent English i
 | VNC | Canvas | LibVNCClient FFI | Input, cursor, clipboard, and quality-policy support |
 | SFTP | File-transfer dialogs | russh-sftp | Upload, download, remote browsing, progress, and cancellation |
 
-### Android Support Scope
+## Usage Overview
 
-The stable Android application supports ARM64 devices running Android 7.0 (API 24) or later. Its application ID is `com.lazyterm`. The mobile experience currently focuses on SSH and includes:
+1. Create a connection from the welcome page, Quick Connect, or the session tree.
+2. Place terminal, RDP, and VNC sessions in tabs and split panes.
+3. Organize reusable connections in folders and save multi-pane layouts as workspace templates.
+4. Choose upload or download from an SSH profile. SFTP opens in the right module panel by default and adds a title-bar icon.
+5. Configure appearance, terminal behavior, layout slots, credentials, the AI assistant, and Git sync in Settings.
+6. Use focus or immersive mode when you want fewer interface distractions.
 
-- Password, private-key, and interactive SSH authentication, plus saved SSH profile management.
-- Multiple terminal tabs, command history, quick commands, themes, and terminal font settings.
-- Optional history/quick-command entries and a mobile terminal key bar for `Esc`, `Tab`, arrows, `Ctrl`, and related keys.
-- SSH background continuity, status notifications, automatic reconnect, and in-app APK update download followed by the Android system installer.
+## Common Shortcuts
 
-Android does not currently include local shells, Telnet, serial, RDP, VNC, SFTP, desktop split panes/workspace templates, the AI assistant, or Git configuration sync. x86_64 APKs are used only for emulator debugging and are not published as release artifacts.
+| Shortcut | Action |
+| --- | --- |
+| <kbd>Ctrl</kbd> + <kbd>F</kbd> | Search the current terminal buffer |
+| <kbd>Ctrl</kbd> + <kbd>mouse wheel</kbd> | Change the current terminal font size |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> | Copy selected terminal text |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> | Paste into the terminal |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> | Toggle focus mode |
+| <kbd>F11</kbd> | Toggle immersive mode |
 
-## Current Build Targets
+See the [shortcut reference](./docs/en/user/shortcuts.md) for details.
 
-| Platform | Current build path | Supported scope |
-| --- | --- | --- |
-| Android ARM64 | GitHub Actions produces a signed APK | Mobile SSH features |
-| Windows x64 | GitHub Actions produces NSIS / MSI artifacts; local builds are supported | Full desktop feature set; FreeRDP and MsTscAx |
-| macOS Apple Silicon | GitHub Actions produces a DMG; local builds are supported | Full desktop feature set; FreeRDP |
-| Linux | Build from source after installing Tauri and native-library dependencies | Full desktop feature set; FreeRDP |
+## Documentation
 
-Prebuilt artifacts, SHA-256 checksums, and build provenance are published through [GitHub Releases](https://github.com/LeoJhon8/LazyTerm/releases), then mirrored one-way to Gitee. In-app updates try GitHub Releases first and automatically fall back to Gitee when GitHub times out, is unreachable, or has no valid installer. Maintainers should follow the [release process](./docs/en/developer/release-process.md).
+The detailed documentation is available in English and Simplified Chinese.
+
+| Document | Contents |
+| --- | --- |
+| [Documentation index](./docs/en/README.md) | All English user and developer documents |
+| [Getting started](./docs/en/user/getting-started.md) | Environment, startup, and first use |
+| [Features](./docs/en/user/features.md) | Protocol and workspace capabilities |
+| [Troubleshooting](./docs/en/user/troubleshooting.md) | Connection, build, and native dependency issues |
+| [Architecture design](./docs/en/developer/architecture.md) | State ownership, connection orchestration, IPC, and persistence |
+| [Development workflow](./docs/en/developer/development-workflow.md) | Daily development and change guidelines |
 
 ## Quick Start
 
@@ -164,28 +221,6 @@ npm run lint
 cargo check --manifest-path .\src-tauri\Cargo.toml
 ```
 
-## Usage Overview
-
-1. Create a connection from the welcome page, Quick Connect, or the session tree.
-2. Place terminal, RDP, and VNC sessions in tabs and split panes.
-3. Organize reusable connections in folders and save multi-pane layouts as workspace templates.
-4. Choose upload or download from an SSH profile. SFTP opens in the right module panel by default and adds a title-bar icon.
-5. Configure appearance, terminal behavior, layout slots, credentials, the AI assistant, and Git sync in Settings.
-6. Use focus or immersive mode when you want fewer interface distractions.
-
-## Common Shortcuts
-
-| Shortcut | Action |
-| --- | --- |
-| `Ctrl + F` | Search the current terminal buffer |
-| `Ctrl + mouse wheel` | Change the current terminal font size |
-| `Ctrl + Shift + C` | Copy selected terminal text |
-| `Ctrl + Shift + V` | Paste into the terminal |
-| `Ctrl + Shift + F` | Toggle focus mode |
-| `F11` | Toggle immersive mode |
-
-See the [shortcut reference](./docs/en/user/shortcuts.md) for details.
-
 ## Architecture Overview
 
 ```text
@@ -206,24 +241,10 @@ React UI
 
 See the full [architecture design](./docs/en/developer/architecture.md) and the dedicated [RDP architecture](./docs/en/developer/rdp-architecture.md).
 
-## Data and Security Boundaries
-
-- Pin a tab from its context menu to save its connection settings and pane layout and reconnect when the app restarts. Unpinned tabs close when the app exits.
-- Settings, the session tree, workspace templates, quick commands, and other user configuration are stored in WebView localStorage.
-- Git sync treats localStorage as the source of truth and reads or writes `lazy-term-config.json` in the repository root only when requested by the user.
-- The credential vault stores an encrypted document; master-password mode derives its key with PBKDF2-SHA-256.
-- Workspace templates and profiles use `credentialId` references and should not contain plaintext passwords, API keys, private-key contents, or private-key passphrases.
-- The AI assistant API key is managed by the credential vault; AI configuration stores only the endpoint, model, and credential reference.
-
-Common application data directories:
-
-| Platform | Path |
-| --- | --- |
-| Windows | `%APPDATA%/LazyTerm/` |
-| macOS | `~/Library/Application Support/LazyTerm/` |
-| Linux | `~/.config/LazyTerm/` |
-
 ## Project Layout
+
+<details>
+  <summary>View the frontend and native source directories</summary>
 
 ```text
 src/
@@ -246,18 +267,24 @@ src-tauri/
   capabilities/           # Tauri permission configuration
 ```
 
-## Documentation
+</details>
 
-The detailed documentation is available in English and Simplified Chinese.
+## Data and Security Boundaries
 
-| Document | Contents |
+- Pin a tab from its context menu to save its connection settings and pane layout and reconnect when the app restarts. Unpinned tabs close when the app exits.
+- Settings, the session tree, workspace templates, quick commands, and other user configuration are stored in WebView localStorage.
+- Git sync treats localStorage as the source of truth and reads or writes `lazy-term-config.json` in the repository root only when requested by the user.
+- The credential vault stores an encrypted document; master-password mode derives its key with PBKDF2-SHA-256.
+- Workspace templates and profiles use `credentialId` references and should not contain plaintext passwords, API keys, private-key contents, or private-key passphrases.
+- The AI assistant API key is managed by the credential vault; AI configuration stores only the endpoint, model, and credential reference.
+
+Common application data directories:
+
+| Platform | Path |
 | --- | --- |
-| [Documentation index](./docs/en/README.md) | All English user and developer documents |
-| [Getting started](./docs/en/user/getting-started.md) | Environment, startup, and first use |
-| [Features](./docs/en/user/features.md) | Protocol and workspace capabilities |
-| [Troubleshooting](./docs/en/user/troubleshooting.md) | Connection, build, and native dependency issues |
-| [Architecture design](./docs/en/developer/architecture.md) | State ownership, connection orchestration, IPC, and persistence |
-| [Development workflow](./docs/en/developer/development-workflow.md) | Daily development and change guidelines |
+| Windows | `%APPDATA%/LazyTerm/` |
+| macOS | `~/Library/Application Support/LazyTerm/` |
+| Linux | `~/.config/LazyTerm/` |
 
 ## Troubleshooting
 

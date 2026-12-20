@@ -780,7 +780,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
     <Button
       variant="ghost"
       size="icon"
-      className="tabbar-add-button h-11! w-11! rounded-none! hover:bg-transparent! [&_svg]:size-5!"
+      className={cn("tabbar-add-button h-11! w-11! rounded-none! hover:bg-transparent!", IS_MOBILE && "[&_svg]:size-5!")}
       onClick={handleAddTab}
       aria-label={t("新增标签页")}
     >

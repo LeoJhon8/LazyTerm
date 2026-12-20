@@ -31,8 +31,8 @@ function ImmersiveTab({ title, active, sessions, onClick }: {
   const button = (
     <button
       className={cn(
-        "shrink-0 max-w-32 truncate rounded-md px-2.5 py-0.5 text-[11px] font-medium transition-colors",
-        active ? "bg-primary/15 text-foreground" : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+        "shrink-0 max-w-32 truncate rounded-md px-2.5 py-0.5 text-2xs font-medium transition-colors",
+        active ? "bg-(--active-tab-surface) text-foreground" : "text-muted-foreground hover:bg-(--desktop-hover) hover:text-foreground",
       )}
       onClick={onClick}
       onPointerEnter={loadTags}
@@ -238,7 +238,7 @@ export function ImmersiveHoverBar() {
         <div
           className={cn(
             "no-scrollbar flex h-7 items-center gap-0.5 overflow-x-auto px-2 pt-1",
-            "bg-background/75 border-b border-border/30 backdrop-blur-xl",
+            "bg-background/75 border-b border-(--desktop-divider) backdrop-blur-xl",
           )}
           onWheel={(event) => {
             const container = event.currentTarget;
@@ -272,15 +272,15 @@ export function ImmersiveHoverBar() {
           <div
             className={cn(
               "flex h-9 items-center justify-between px-3",
-              "bg-background/80 border-b border-border/20 backdrop-blur-xl",
+              "bg-(--desktop-titlebar)/80 border-b border-(--desktop-divider) backdrop-blur-xl",
             )}
             onMouseDown={handleDragMouseDown}
             onDoubleClick={handleDragDoubleClick}
           >
             {/* 左侧：品牌 + 会话信息 */}
-            <div className="flex min-w-0 items-center gap-2">
-              <AppLogo className="size-5" />
-              <span className="shrink-0 text-xs font-semibold text-foreground/80">LazyTerm</span>
+            <div className="app-brand min-w-0">
+              <AppLogo variant="compact" />
+              <span className="shrink-0 text-xs font-semibold text-foreground">LazyTerm</span>
               <MoodButton />
               {focusSession && (
                 <>
@@ -288,7 +288,7 @@ export function ImmersiveHoverBar() {
                   <span className="truncate text-xs text-muted-foreground">
                     {focusSession.title}
                   </span>
-                  <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary/80">
+                  <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-3xs font-medium text-primary/80">
                     {focusSession.type === "local"
                       ? t("本地终端")
                       : focusSession.type === "ssh"
@@ -304,11 +304,10 @@ export function ImmersiveHoverBar() {
             </div>
 
             {/* 右侧：退出沉浸 + 设置 + 窗口控制 */}
-            <div className="flex shrink-0 items-center gap-0.5">
+            <div className="immersive-window-controls flex shrink-0 items-center gap-0.5">
               <HoverTooltip content={t("退出沉浸模式")}>
                 <button
                   type="button"
-                  className="rounded-sm p-1.5 text-muted-foreground/70 transition-colors hover:bg-accent/60 hover:text-foreground"
                   onClick={() => setViewMode("normal")}
                   aria-label={t("退出沉浸模式")}
                 >
@@ -317,7 +316,6 @@ export function ImmersiveHoverBar() {
               </HoverTooltip>
               <button
                 type="button"
-                className="rounded-sm p-1.5 text-muted-foreground/70 transition-colors hover:bg-accent/60 hover:text-foreground"
                 onClick={() => openSettings()}
                 aria-label={t("设置")}
               >
@@ -325,7 +323,6 @@ export function ImmersiveHoverBar() {
               </button>
               <button
                 type="button"
-                className="rounded-sm p-1.5 text-muted-foreground/70 transition-colors hover:bg-accent/60 hover:text-foreground"
                 onClick={() => {
                   void appWindow.minimize();
                 }}
@@ -335,7 +332,6 @@ export function ImmersiveHoverBar() {
               </button>
               <button
                 type="button"
-                className="rounded-sm p-1.5 text-muted-foreground/70 transition-colors hover:bg-accent/60 hover:text-foreground"
                 onClick={() => {
                   void handleToggleMaximize();
                 }}
@@ -345,7 +341,7 @@ export function ImmersiveHoverBar() {
               </button>
               <button
                 type="button"
-                className="rounded-sm p-1.5 text-muted-foreground/70 transition-colors hover:bg-destructive/20 hover:text-destructive"
+                className="hover:bg-destructive/20 hover:text-destructive"
                 onClick={() => {
                   void appWindow.close();
                 }}

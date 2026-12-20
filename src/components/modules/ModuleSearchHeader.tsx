@@ -78,7 +78,7 @@ export function ModuleSearchHeader({
           className="mx-3 mt-0.5 mb-1 flex min-w-0 shrink-0 items-center gap-1"
           onKeyDown={handleSearchKeyDown}
         >
-          <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-input/70 bg-card/65 px-2.5 text-muted-foreground transition-colors focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-ring pointer-coarse:h-11">
+          <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-input/70 bg-card/65 px-2.5 text-muted-foreground transition-colors focus-within:border-focus-edge focus-within:ring-1 focus-within:ring-ring pointer-coarse:h-11">
             <Search className="size-3.5 shrink-0" aria-hidden="true" />
             <input
               type="text"
@@ -89,7 +89,7 @@ export function ModuleSearchHeader({
               spellCheck={false}
               value={query}
               onChange={(event) => onQueryChange(event.target.value)}
-              className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-none placeholder:text-muted-foreground pointer-coarse:text-base"
+              className="h-full min-w-0 flex-1 bg-transparent text-ui text-foreground outline-none placeholder:text-muted-foreground pointer-coarse:text-base"
             />
           </div>
           <HoverTooltip content={closeLabel}>

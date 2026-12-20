@@ -30,7 +30,7 @@ import { useI18n, type AppLocale, type TranslationKey } from "@/i18n";
 const typeConfig: Record<NotificationType, { icon: typeof Info; className: string }> = {
   success: {
     icon: CheckCircle,
-    className: "text-emerald-700 dark:text-emerald-400 bg-emerald-500/10",
+    className: "text-success bg-success/10",
   },
   error: {
     icon: XCircle,
@@ -38,7 +38,7 @@ const typeConfig: Record<NotificationType, { icon: typeof Info; className: strin
   },
   warning: {
     icon: AlertTriangle,
-    className: "text-amber-700 dark:text-amber-400 bg-amber-500/10",
+    className: "text-warning bg-warning/10",
   },
   info: {
     icon: Info,
@@ -156,7 +156,7 @@ function NotificationRow({ item, onClose }: { item: NotificationItem; onClose: (
             ))}
           </span>
         )}
-        <span className="flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
+        <span className="flex items-center justify-between gap-3 text-2xs text-muted-foreground">
           <span>{sourceLabelKeys[item.source] ? t(sourceLabelKeys[item.source]!) : sourceFallbackLabels[item.source]}</span>
           <span>{formatNotificationTime(item.createdAt, locale, t)}</span>
         </span>
@@ -185,7 +185,7 @@ export function NotificationCenter() {
         >
           <Bell className="h-3.5 w-3.5" />
           {unreadCount > 0 && (
-            <span className="absolute right-2 top-1.5 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-4 text-destructive-foreground">
+            <span className="absolute right-2 top-1.5 flex min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-3xs leading-4 text-destructive-foreground">
               {visibleUnreadCount}
             </span>
           )}
@@ -202,7 +202,7 @@ export function NotificationCenter() {
           <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-ring disabled:opacity-40"
               onClick={markAllAsRead}
               disabled={unreadCount === 0}
               aria-label={t("全部标记已读")}
@@ -211,7 +211,7 @@ export function NotificationCenter() {
             </button>
             <button
               type="button"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-ring disabled:opacity-40"
               onClick={clearNotifications}
               disabled={notifications.length === 0}
               aria-label={t("清空通知")}

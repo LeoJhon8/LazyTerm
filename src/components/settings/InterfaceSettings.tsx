@@ -4,7 +4,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { HoverTooltip } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import { logger } from "@/lib/logger";
 import { IS_MOBILE } from "@/lib/platform";
 import { DEFAULT_APP_COLOR_PALETTE, useSettingsStore, type AppBackgroundColor } from "@/store/settings";
@@ -60,12 +59,12 @@ export function InterfaceSettings() {
   };
 
   return (
-    <div className="flex flex-col gap-6 px-1 pb-10">
+    <div className="flex flex-col gap-6">
       <SettingsSection title={t("语言")}>
         <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
           <Label className="text-sm">{t("界面语言")}</Label>
           <Select value={language} onValueChange={(value) => setLanguage(value as typeof language)}>
-            <SelectTrigger className="h-8 w-36 bg-background/80 border-0 shadow-none focus:ring-1 focus:ring-primary/30 text-sm">
+            <SelectTrigger className="h-8 w-36">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -82,16 +81,13 @@ export function InterfaceSettings() {
       <SettingsSection title={t("应用外观")}>
         <div className="space-y-2 px-4 py-3">
           <Label className="text-sm">{t("应用配色")}</Label>
-          <div className="flex flex-wrap gap-2">
+          <div className="settings-choice-group flex flex-wrap gap-2">
             {APP_BACKGROUND_OPTIONS.map((opt) => (
               <button
                 key={opt.value}
-                className={cn(
-                  "px-4 py-1.5 rounded-full text-sm transition-all duration-200",
-                  appBackgroundColor === opt.value
-                    ? "bg-primary text-primary-foreground shadow-sm font-medium"
-                    : "bg-background/80 text-muted-foreground hover:text-foreground hover:bg-background"
-                )}
+                type="button"
+                className="settings-choice"
+                aria-pressed={appBackgroundColor === opt.value}
                 onClick={() => setSettings({ appBackgroundColor: opt.value as AppBackgroundColor })}
               >
                 {t(opt.labelKey)}
@@ -99,7 +95,7 @@ export function InterfaceSettings() {
             ))}
           </div>
           {appBackgroundColor === "custom" && (
-            <div className="mt-3 border-t border-border/30 pt-3">
+            <div className="mt-3 border-t border-(--settings-divider) pt-3">
               <div className="settings-row flex flex-wrap items-center justify-between gap-3">
                 <label className="flex min-w-0 items-center gap-2 rounded-md bg-background/55 px-2 py-1.5">
                   <input
@@ -186,7 +182,7 @@ export function InterfaceSettings() {
         </div>
         {backgroundImageEnabled && backgroundImage && (
           <div className="px-4 py-2">
-            <div className="w-full h-20 rounded-lg overflow-hidden border border-border/30">
+            <div className="w-full h-20 rounded-lg overflow-hidden border border-(--settings-divider)">
               <img
                 src={backgroundImage}
                 alt={t("背景图片")}
@@ -198,7 +194,7 @@ export function InterfaceSettings() {
               />
             </div>
             <HoverTooltip content={backgroundImagePath}>
-              <p className="text-[10px] text-muted-foreground mt-1 truncate">
+              <p className="text-3xs text-muted-foreground mt-1 truncate">
                 {backgroundImagePath}
               </p>
             </HoverTooltip>
@@ -211,7 +207,7 @@ export function InterfaceSettings() {
             onValueChange={(value) => setSettings({ backgroundImageUiMode: value as "frosted" | "clear" })}
             disabled={!backgroundImageEnabled}
           >
-            <SelectTrigger className="h-8 w-36 bg-background/80 border-0 shadow-none focus:ring-1 focus:ring-primary/30 text-sm" aria-label={t("选择图片背景模式")}>
+            <SelectTrigger className="h-8 w-36" aria-label={t("选择图片背景模式")}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

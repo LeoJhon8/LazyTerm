@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ComponentType } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { panelHeaderStyle } from "@/components/ui/dialog-shared";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
@@ -77,18 +78,18 @@ export function SettingsDialog() {
           }
         }}
         className={cn(
-          "max-w-[1000px] w-[95vw] h-[85vh] md:h-[80vh] flex flex-col gap-0 overflow-hidden p-0",
+          "settings-dialog max-w-[1000px] w-[95vw] h-[85vh] md:h-[80vh] flex flex-col gap-0 overflow-hidden p-0",
           IS_MOBILE && "h-[calc(100dvh-16px)] w-[calc(100vw-16px)]",
         )}
       >
-        <DialogHeader className={cn("shrink-0 border-b border-border/60 bg-muted/15 px-6 py-5 pr-14", IS_MOBILE && "p-4 pr-12")}>
+        <DialogHeader className={panelHeaderStyle}>
           <div className="flex min-w-0 items-center gap-2">
             {IS_MOBILE && mobileTab && (
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="-ml-2 h-9 w-9 shrink-0 rounded-md"
+                className="-my-2 -ml-2 size-10 shrink-0 rounded-md"
                 onClick={() => setMobilePage(null)}
                 aria-label={t("返回设置目录")}
               >
@@ -112,25 +113,23 @@ export function SettingsDialog() {
               </div>
             </ScrollArea>
           ) : (
-            <ScrollArea className="min-h-0 flex-1">
-              <div className="grid gap-2 p-4">
+            <ScrollArea className="settings-scroll min-h-0 flex-1">
+              <div className="settings-section m-4 divide-y overflow-hidden">
                 {MOBILE_SETTINGS_TABS.map(({ value, icon: Icon, labelKey }) => (
                   <button
                     key={value}
                     type="button"
-                    className="flex min-h-16 w-full items-center gap-4 rounded-lg border border-border/45 bg-muted/20 px-4 py-3 text-left transition-colors active:bg-primary/10"
+                    className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors focus-visible:outline-1 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-(--mobile-pressed)"
                     onClick={() => {
                       setActiveTab(value);
                       setMobilePage(value);
                     }}
                   >
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
-                      <Icon className="h-5 w-5" />
-                    </span>
+                    <Icon className="size-5 shrink-0 text-primary" strokeWidth={1.7} />
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">
                       {t(labelKey)}
                     </span>
-                    <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.7} />
                   </button>
                 ))}
               </div>
@@ -139,21 +138,21 @@ export function SettingsDialog() {
         ) : (
 
           <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as SettingsTab)} className="min-h-0 flex-1 flex overflow-hidden flex-col md:flex-row">
-            <TabsList className="w-full md:w-48 flex flex-row md:flex-col h-auto md:h-full bg-muted/20 rounded-none border-b md:border-b-0 md:border-r border-border/60 p-3 gap-1 justify-start overflow-x-auto md:overflow-y-auto shrink-0">
+            <TabsList className="w-full md:w-48 flex flex-row md:flex-col h-auto md:h-full bg-popover rounded-none border-b md:border-b-0 md:border-r border-(--desktop-divider) p-3 gap-1 justify-start overflow-x-auto md:overflow-y-auto shrink-0">
               {SETTINGS_TABS.map(({ value, icon: Icon, labelKey }) => (
                 <TabsTrigger
                   key={value}
                   value={value}
-                  className="settings-nav-item w-auto shrink-0 md:w-full justify-start gap-3 px-4 py-2.5 hover:bg-accent/50 hover:text-foreground data-[state=active]:bg-primary/10 data-[state=active]:text-foreground data-[state=active]:shadow-none transition-colors duration-150"
+                  className="dialog-nav-item w-auto shrink-0 md:w-full justify-start gap-3 px-3 py-2.5 text-ui hover:bg-(--desktop-hover) hover:text-foreground data-[state=active]:bg-(--session-selected) data-[state=active]:text-foreground data-[state=active]:font-semibold data-[state=active]:shadow-none transition-colors duration-150"
                 >
-                  <Icon className="h-4 w-4 shrink-0" />
-                  <span className="font-medium">{t(labelKey)}</span>
+                  <Icon className="size-4 shrink-0" strokeWidth={1.7} />
+                  <span>{t(labelKey)}</span>
                 </TabsTrigger>
               ))}
             </TabsList>
 
             <ScrollArea className="settings-scroll min-h-0 min-w-0 flex-1">
-              <div className="settings-content p-5 md:p-7">
+              <div className="settings-content p-4 md:p-6">
                 {SETTINGS_TABS.map(({ value, Content }) => (
                   <TabsContent key={value} value={value} className="m-0 focus-visible:outline-none">
                     <Content />

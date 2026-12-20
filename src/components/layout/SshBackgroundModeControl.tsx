@@ -136,7 +136,7 @@ export function SshBackgroundModeMenuItem({
         disabled={!enabled && !connected}
         onSelect={requestToggle}
       >
-        <Radio className={enabled ? "mr-2 h-3.5 w-3.5 text-emerald-500" : "mr-2 h-3.5 w-3.5"} />
+        <Radio className={enabled ? "mr-2 h-3.5 w-3.5 text-success" : "mr-2 h-3.5 w-3.5"} />
         {label}
       </ContextMenuItem>
       {tmuxActive && (
@@ -373,7 +373,7 @@ export function SshBackgroundModeDialog({
                             setSelectionError(null);
                           }}
                         />
-                        <Plus className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                        <Plus className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                         <span className="min-w-0 flex-1">
                           <span className="block font-medium">{t("创建新的 tmux 会话")}</span>
                           <span className="block text-xs text-muted-foreground">
@@ -383,7 +383,7 @@ export function SshBackgroundModeDialog({
                             <span className="block text-xs font-medium text-foreground">
                               {t("tmux 会话名称")}
                             </span>
-                            <span className="flex items-center rounded-md border border-input bg-background focus-within:ring-2 focus-within:ring-ring">
+                            <span className="flex items-center rounded-md border border-input bg-background focus-within:ring-focus focus-within:ring-ring">
                               <Input
                                 value={newTmuxSessionName}
                                 maxLength={TMUX_SESSION_NAME_MAX_LENGTH}
@@ -445,7 +445,7 @@ export function SshBackgroundModeDialog({
                                         setSelectionError(null);
                                       }}
                                     />
-                                    <History className="mt-0.5 h-4 w-4 shrink-0 text-sky-500" />
+                                    <History className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                                     <span className="min-w-0">
                                       <span className="block truncate font-mono text-xs font-medium text-foreground">
                                         {tmuxSession.name}
@@ -461,12 +461,12 @@ export function SshBackgroundModeDialog({
                                         })}
                                       </span>
                                       {usedByAnotherTab && (
-                                        <span className="block text-xs text-amber-600 dark:text-amber-400">
+                                        <span className="block text-xs text-warning">
                                           {t("此会话已被另一个 LazyTerm 标签页使用")}
                                         </span>
                                       )}
                                       {!usedByAnotherTab && attachedClientsBlocked && (
-                                        <span className="block text-xs text-amber-600 dark:text-amber-400">
+                                        <span className="block text-xs text-warning">
                                           {t("此会话已有客户端附着，暂不可恢复")}
                                         </span>
                                       )}

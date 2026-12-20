@@ -129,13 +129,13 @@ export function WorkspaceTemplateDialog({
               >
                 {t("包含启动命令")}
               </Label>
-              <p className="text-[11px] leading-relaxed text-muted-foreground">
+              <p className="text-2xs leading-relaxed text-muted-foreground">
                 {t("默认不保存启动命令。")}
               </p>
             </div>
           </div>
 
-          <div className="rounded-lg border border-border/60 bg-muted/25 px-3 py-2.5 text-[11px] leading-relaxed text-muted-foreground">
+          <div className="rounded-lg border border-border/60 bg-muted/25 px-3 py-2.5 text-2xs leading-relaxed text-muted-foreground">
             {t("快速连接的临时凭据将保存到保险库。")}
           </div>
         </div>

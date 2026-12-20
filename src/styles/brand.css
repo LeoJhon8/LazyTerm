@@ -1,0 +1,58 @@
+@layer components {
+  .app-brand {
+    display: flex;
+    align-items: center;
+    gap: var(--brand-gap);
+  }
+
+  /* Sizes refer to the square master canvas, including its transparent margins. */
+  .app-logo {
+    display: block;
+    flex: none;
+    width: var(--logo-size);
+    height: auto;
+    aspect-ratio: 1;
+    color: var(--foreground);
+    pointer-events: none;
+  }
+
+  .app-logo--titlebar {
+    --logo-size: 28px;
+  }
+
+  @media (max-width: 900px) {
+    .app-logo--titlebar {
+      --logo-size: calc(var(--titlebar-height) - 8px);
+    }
+  }
+
+  .app-logo--compact {
+    --logo-size: 1.25rem;
+  }
+
+  .app-logo--about,
+  .app-logo--dialog {
+    --logo-size: 1.5rem;
+  }
+
+  .app-logo--dialog {
+    display: inline-block;
+    margin-inline-end: var(--brand-gap);
+    vertical-align: middle;
+    transform: translateY(-1px);
+  }
+
+  .app-logo--welcome {
+    --logo-size: 120px;
+  }
+
+  .app-logo--connection {
+    --logo-size: min(108px, 32vh);
+  }
+
+  /* 120 units of ink + 20 clear on each side require 160 units for a 128-unit canvas. */
+  .app-logo--welcome,
+  .app-logo--connection {
+    max-width: 80%;
+  }
+}

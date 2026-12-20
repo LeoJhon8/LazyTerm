@@ -11,7 +11,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { cn } from "@/lib/utils";
 import { AVAILABLE_MODULES, getSftpPanelSide, LOCKED_MODULES, SFTP_MODULE_ID } from "@/config/default-slot-config";
 import { useSlotConfigStore } from "@/store/slot-config";
 import { useSettingsStore } from "@/store/settings";
@@ -99,14 +98,14 @@ export function LayoutSettings() {
 
   return (
     <div className="flex flex-col h-full relative">
-      <div className="flex flex-col gap-6 pb-10 px-1">
+      <div className="flex flex-col gap-6">
 
         {/* 模块分配 */}
-        <div className="flex flex-col gap-1">
-          <Label className="text-xs font-medium text-muted-foreground tracking-wide px-3 mb-1">
+        <div className="flex flex-col gap-2">
+          <h3 className="settings-heading">
             {t("侧栏模块")}
-          </Label>
-          <div className="settings-section overflow-hidden divide-y divide-border/30">
+          </h3>
+          <div className="settings-section overflow-hidden divide-y">
             {/* 表头 */}
             <div className="flex items-center px-4 py-2 bg-muted/30">
               <span className="flex-1 text-xs text-muted-foreground">{t("模块")}</span>
@@ -116,7 +115,7 @@ export function LayoutSettings() {
                     <PanelLeft className="h-3.5 w-3.5 text-muted-foreground" />
                   </span>
                 </HoverTooltip>
-                <span className="w-7 flex items-center justify-center text-[10px] text-muted-foreground">
+                <span className="w-7 flex items-center justify-center text-3xs text-muted-foreground">
                   —
                 </span>
                 <HoverTooltip content={t("右侧栏")}>
@@ -142,11 +141,11 @@ export function LayoutSettings() {
                   <span className="flex-1 text-sm font-medium">
                     {moduleLabel}
                   </span>
-                  <div className="flex items-center gap-0.5 bg-muted/50 rounded-lg p-0.5" role="group" aria-label={moduleLabel}>
+                  <div className="flex items-center gap-1" role="group" aria-label={moduleLabel}>
                     {(
                       [
                         { side: "left" as SlotSide, icon: <PanelLeft className="h-3.5 w-3.5" /> },
-                        { side: "none" as SlotSide, icon: <span className="text-[10px] leading-none">—</span> },
+                        { side: "none" as SlotSide, icon: <span className="text-3xs leading-none">—</span> },
                         { side: "right" as SlotSide, icon: <PanelRight className="h-3.5 w-3.5" /> },
                       ] as const
                     ).map(({ side, icon }) => {
@@ -160,12 +159,7 @@ export function LayoutSettings() {
                         <HoverTooltip key={side} content={label}>
                           <button
                             type="button"
-                            className={cn(
-                              "w-7 h-6 flex items-center justify-center rounded-md transition-all text-muted-foreground",
-                              currentSide === side
-                                ? "bg-primary text-primary-foreground shadow-sm"
-                                : "hover:bg-background/60 hover:text-foreground"
-                            )}
+                            className="settings-choice size-7"
                             onClick={() => assignModule(mod.id, side)}
                             aria-label={label}
                             aria-pressed={currentSide === side}
@@ -180,17 +174,17 @@ export function LayoutSettings() {
               );
             })}
           </div>
-          <p className="text-xs text-muted-foreground px-3 mt-1">
+          <p className="text-xs text-muted-foreground">
             {t("模块仅可分配到一侧；空侧栏自动收起。")}
           </p>
         </div>
 
         {/* 快捷命令栏 */}
-        <div className="flex flex-col gap-1">
-          <Label className="text-xs font-medium text-muted-foreground tracking-wide px-3 mb-1">
+        <div className="flex flex-col gap-2">
+          <h3 className="settings-heading">
             {t("快捷命令")}
-          </Label>
-          <div className="settings-section overflow-hidden divide-y divide-border/30">
+          </h3>
+          <div className="settings-section overflow-hidden divide-y">
             <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="flex-1 min-w-0 mr-4">
                 <Label className="text-sm font-medium">{t("快捷命令栏")}</Label>
@@ -218,7 +212,7 @@ export function LayoutSettings() {
                   setSettings({ quickCommandDisplayMode: value as typeof quickCommandDisplayMode })
                 }
               >
-                <SelectTrigger className="h-8 w-32 rounded-lg">
+                <SelectTrigger className="h-8 w-32">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -246,7 +240,7 @@ export function LayoutSettings() {
                       quickCommandFontSize: normalizeQuickCommandFontSize(event.target.valueAsNumber),
                     })
                   }
-                  className="h-8 w-20 rounded-lg text-right"
+                  className="h-8 w-20 text-right"
                 />
                 <span className="text-xs text-muted-foreground">px</span>
               </div>
@@ -255,10 +249,10 @@ export function LayoutSettings() {
         </div>
 
         {/* 恢复默认布局 */}
-        <div className="flex flex-col gap-1">
-          <Label className="text-xs font-medium text-muted-foreground tracking-wide px-3 mb-1">
+        <div className="flex flex-col gap-2">
+          <h3 className="settings-heading">
             {t("重置")}
-          </Label>
+          </h3>
           <div className="settings-section overflow-hidden">
             <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-3">
               <div className="flex-1 min-w-0 mr-4">

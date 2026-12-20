@@ -53,6 +53,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { panelHeaderStyle } from "@/components/ui/dialog-shared";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -164,7 +165,7 @@ function SortableManagerRow({
       <HoverTooltip content={t("拖动排序")}>
         <button
           type="button"
-          className="flex h-7 w-5 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground/65 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+          className="flex h-7 w-5 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground/65 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring active:cursor-grabbing"
           aria-label={t("拖动排序")}
           {...attributes}
           {...listeners}
@@ -174,10 +175,10 @@ function SortableManagerRow({
       </HoverTooltip>
       <button
         type="button"
-        className="min-w-0 rounded-sm px-0.5 py-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="min-w-0 rounded-sm px-0.5 py-0.5 text-left outline-none focus-visible:ring-focus focus-visible:ring-ring"
         onClick={onEdit}
       >
-        <span className="block truncate text-[13px] leading-4 font-medium text-foreground">
+        <span className="block truncate text-ui leading-4 font-medium text-foreground">
           {command.label}
         </span>
         <code className="mt-0.5 block truncate font-mono text-xs leading-4 text-muted-foreground">
@@ -187,7 +188,7 @@ function SortableManagerRow({
       <HoverTooltip content={`${t("创建时间")}：${createdAtLabel}`}>
         <time
           dateTime={new Date(command.createdAt).toISOString()}
-          className="min-w-0 px-0.5 text-[11px] leading-4 break-words text-muted-foreground tabular-nums"
+          className="min-w-0 px-0.5 text-2xs leading-4 break-words text-muted-foreground tabular-nums"
         >
           {createdAtLabel}
         </time>
@@ -249,7 +250,7 @@ export function CommandEditor({
 
       <div className="grid gap-3">
         <div className="grid gap-1.5">
-          <Label htmlFor="quick-command-manager-label" className="text-[13px] text-muted-foreground">{t("命令名称")}</Label>
+          <Label htmlFor="quick-command-manager-label" className="text-ui text-muted-foreground">{t("命令名称")}</Label>
           <Input
             id="quick-command-manager-label"
             value={label}
@@ -260,7 +261,7 @@ export function CommandEditor({
           />
         </div>
         <div className="grid gap-1.5">
-          <Label htmlFor="quick-command-manager-command" className="text-[13px] text-muted-foreground">{t("命令")}</Label>
+          <Label htmlFor="quick-command-manager-command" className="text-ui text-muted-foreground">{t("命令")}</Label>
           <Textarea
             id="quick-command-manager-command"
             value={commandText}
@@ -268,7 +269,7 @@ export function CommandEditor({
             placeholder={t("输入命令，支持换行")}
             rows={6}
             spellCheck={false}
-            className="min-h-36 resize-y py-2.5 font-mono text-[13px] leading-5 md:text-[13px]"
+            className="min-h-36 resize-y py-2.5 font-mono text-ui leading-5 md:text-ui"
           />
         </div>
       </div>
@@ -433,11 +434,11 @@ export function QuickCommandManagerDialog({
     <>
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className={cn(
-          "grid h-[min(480px,calc(100dvh-32px))] w-[min(760px,calc(100vw-32px))] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0 [&>button:last-child]:top-3",
+          "grid h-[min(480px,calc(100dvh-32px))] w-[min(760px,calc(100vw-32px))] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 overflow-hidden p-0",
           IS_MOBILE && "h-[calc(100dvh-16px)] w-[calc(100vw-16px)]",
         )}>
-          <DialogHeader className="border-b border-border/65 px-4 py-4 pr-12">
-            <DialogTitle className="text-base leading-5">{t("管理快捷命令")}</DialogTitle>
+          <DialogHeader className={panelHeaderStyle}>
+            <DialogTitle>{t("管理快捷命令")}</DialogTitle>
             <DialogDescription className="sr-only">
               {t("在一处搜索、排序和批量整理你的常用命令。")}
             </DialogDescription>
@@ -458,7 +459,7 @@ export function QuickCommandManagerDialog({
                     onChange={(event) => setSearchQuery(event.target.value)}
                     placeholder={t("搜索名称或命令...")}
                     aria-label={t("搜索名称或命令...")}
-                    className="h-8 pl-8 text-[13px] md:text-[13px]"
+                    className="h-8 pl-8 text-ui md:text-ui"
                   />
                 </div>
                 <Button

@@ -1,18 +1,40 @@
-## 26.121.10706 更新 / Changes
+## 本次更新 / What's new
 
-### 桌面版
+### 桌面端
 
-- **收起 AI 助手后，回复生成和会话接管会在后台继续。** 需要确认的命令仍会等待你批准。要结束任务，请展开助手并选择「停止」或「停止接管」。
-- 切换「对话」和「接管会话」时，两个面板各自保留输入和滚动位置。收起助手再打开，会回到原来的面板，并保留已选会话、执行权限和 Shell 设置。
-- 桌面深色外观采用暖灰和薄荷绿，跟随外观的深色终端使用梅紫底色。精简标题栏、标签页和侧栏的边框与阴影。会话树下方有空余位置时，躺着玩手机的小人会随连接、传输和接管状态变换姿势。
-- 连接 RDP 后，右键点击会话标签，选择「适应窗口大小」即可调整远程桌面分辨率。如果远端未调整分辨率，客户端会在本地缩放画面。
+- 统一深浅色主题下的标题栏、会话树、标签页和设置界面，调整文字、间距和选中状态，让界面层次更清晰。
+- 快速连接和新建连接默认选中列表中的第一种连接类型，切换类型时弹窗尺寸保持稳定。编辑连接的字段顺序也与新建连接一致。
+- 编辑 RDP 和 VNC 连接时，可以选择已保存的凭据，也可以直接修改或清空之前手动输入的密码。
+- 「允许查看已保存的连接密码」现在同时适用于 SSH、RDP 和 VNC。默认关闭，升级时沿用原 SSH 开关状态。开启并解锁凭据保险库后，可在编辑连接时点击眼睛图标查看原密码。
+
+### Android
+
+- 调整深浅色主题、工具栏和设置界面的配色与间距，保留适合触屏操作的布局。
+- 桌面图标换成炭黑底、白色斜切标志。标志两侧留出更多空间，在深色壁纸和圆形图标下也更容易辨认。
+- SSH 后台运行通知使用同一款斜切标志，方便在状态栏找到 LazyTerm。
+- 从后台返回首页时，Logo 会重播一次连接动效。开启系统的减少动态效果选项后，Logo 保持静止。
+
+### macOS
+
+- 应用图标改用炭黑色圆角底板和白色斜切标志，在深色程序坞中更醒目。
 
 ### Desktop changes
 
-- **Collapsing the AI assistant keeps replies and session control running in the background.** Commands that require approval still wait for your confirmation. To stop a task, reopen the assistant and use its stop button.
-- Chat and session control now keep separate drafts and scroll positions. Reopening the assistant restores the last panel, selected session, permissions and shell settings.
-- The desktop dark theme pairs warm gray with mint accents. Terminals that follow the dark appearance use a plum background. The title bar, tabs and sidebars have lighter borders and shadows. When there is room below the session tree, the mascot changes poses during connections, transfers and AI control.
-- Right-click a connected RDP tab and choose **Fit to window** to adjust the remote desktop resolution. If the remote resolution stays the same, LazyTerm scales the display locally.
+- Light and dark themes now use consistent typography, spacing, and selection colors across the title bar, session tree, tabs, and settings.
+- Quick Connect and New Connection open with the first connection type in your list selected. The dialog stays the same size when you switch types, and the edit form follows the same field order as the new connection form.
+- When editing RDP and VNC connections, you can select a saved credential or edit and clear a previously typed password directly in the password field.
+- “Allow revealing saved connection passwords” now covers SSH, RDP, and VNC. It defaults to off and keeps your previous SSH setting on upgrade. When enabled, unlock the credential vault and select the eye icon while editing a connection to see its saved password.
+
+### Android changes
+
+- Updated colors and spacing in the toolbars and settings for both themes while keeping the touch-friendly layout.
+- The launcher icon now pairs a white LazyTerm mark with a charcoal background. Extra padding keeps the mark clear of circular edges and makes it easier to spot on dark wallpapers.
+- The background SSH notification now uses the same mark in the status bar.
+- The connection animation plays once when you return to the home screen from the background. The logo stays still when reduced motion is enabled.
+
+### macOS changes
+
+- The app icon now uses a white mark on a rounded charcoal background for better contrast in a dark Dock.
 
 ## 下载 / Downloads
 

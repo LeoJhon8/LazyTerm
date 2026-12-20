@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same path and diagonal cut as icons/LazyTerm.svg, in Android launcher colors. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="128"
+    android:viewportHeight="128">
+    <group android:translateY="20">
+        <clip-path android:pathData="M0 0H83L40 88H0Z M92 0H128V88H49Z" />
+        <path
+            android:fillColor="@color/ic_launcher_mark"
+            android:pathData="M4 12H24C24 37 36 55 56 55C71 55 81 44 86 29H65L70 12H124L119 29H106C99 56 82 74 55 74C23 74 4 49 4 12Z" />
+    </group>
+</vector>

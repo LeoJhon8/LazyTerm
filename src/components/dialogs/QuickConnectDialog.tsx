@@ -8,10 +8,10 @@ import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/i18n";
 import { ConnectionTypeList } from "./ConnectionTypeList";
-import { ConnectionDialogContent, ConnectionDialogPanels, ConnectionFormLayout } from "./connection-dialog-layout";
+import { ConnectionEntryDialogContent, ConnectionFormLayout } from "./connection-dialog-layout";
 import { LocalAdminOption } from "./LocalAdminOption";
 import { ShellPicker } from "./ShellPicker";
-import { VISIBLE_CONNECTION_TYPES } from "./connection-type-options";
+import { useConnectionTypeSelection } from "./connection-type-options";
 import { getAvailableShells } from "@/services/shellService";
 import { logger } from "@/lib/logger";
 import type { NewTerminalSession } from "@/lib/session-launch";
@@ -41,7 +41,7 @@ interface QuickConnectDialogProps {
 
 export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect }: QuickConnectDialogProps) {
   const { t } = useI18n();
-  const [selectedType, setSelectedType] = useState<QuickConnectType>(IS_MOBILE ? "ssh" : (initialType || "local"));
+  const { options, selectedType, onSelect } = useConnectionTypeSelection(open, initialType);
   const [availableShells, setAvailableShells] = useState<ShellInfo[]>([]);
   const [selectedShellPath, setSelectedShellPath] = useState<string>();
   const [adminMode, setAdminMode] = useState(false);
@@ -61,7 +61,6 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
   // 弹窗打开时重置
   useEffect(() => {
     if (open) {
-      setSelectedType(IS_MOBILE ? "ssh" : (initialType || "local"));
       setSelectedShellPath(undefined);
       setAdminMode(false);
       setCustomizeLocal(false);
@@ -80,55 +79,56 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <ConnectionDialogContent title={t("快速连接")} className="max-w-[620px] min-[560px]:min-h-[min(414px,calc(100dvh-24px))]">
-        <ConnectionDialogPanels sidebar={!IS_MOBILE && (
-          <ConnectionTypeList options={VISIBLE_CONNECTION_TYPES} selectedType={selectedType} onSelect={setSelectedType} compact />
-        )}>
-          {selectedType === "local" && customizeLocal && (
-            <LocalForm
-              initialConfig={localDefaults}
-              submitLabel="连接"
-              beforeFields={
-                <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={() => setCustomizeLocal(false)}>
-                  {t("返回 Shell 列表")}
-                </Button>
-              }
-              onSubmit={(config) => {
-                const name = config.nickname || t("本地终端");
-                onConnect({
-                  title: config.admin ? t("{name} (管理员)", { name }) : name,
-                  type: "local",
-                  cwd: config.cwd,
-                  config,
-                });
-                onOpenChange(false);
-              }}
-            />
-          )}
-          {selectedType === "local" && !customizeLocal && (
-            <ConnectionFormLayout
-              onAction={handleLaunchShell}
-              submitLabel="连接"
-              disabled={!selectedShell}
-              secondaryAction={
-                <Button type="button" variant="outline" size="sm" onClick={() => setCustomizeLocal(true)}>
-                  {t("自定义本地终端")}
-                </Button>
-              }
-            >
-              <ShellPicker shells={availableShells} value={selectedShellPath} onChange={setSelectedShellPath} />
-              <LocalAdminOption checked={adminMode} onCheckedChange={setAdminMode} />
-            </ConnectionFormLayout>
-          )}
+      <ConnectionEntryDialogContent
+        title={t("快速连接")}
+        sidebar={!IS_MOBILE && (
+          <ConnectionTypeList options={options} selectedType={selectedType} onSelect={onSelect} compact />
+        )}
+      >
+        {selectedType === "local" && customizeLocal && (
+          <LocalForm
+            initialConfig={localDefaults}
+            submitLabel="连接"
+            beforeFields={
+              <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={() => setCustomizeLocal(false)}>
+                {t("返回 Shell 列表")}
+              </Button>
+            }
+            onSubmit={(config) => {
+              const name = config.nickname || t("本地终端");
+              onConnect({
+                title: config.admin ? t("{name} (管理员)", { name }) : name,
+                type: "local",
+                cwd: config.cwd,
+                config,
+              });
+              onOpenChange(false);
+            }}
+          />
+        )}
+        {selectedType === "local" && !customizeLocal && (
+          <ConnectionFormLayout
+            onAction={handleLaunchShell}
+            submitLabel="连接"
+            disabled={!selectedShell}
+            secondaryAction={
+              <Button type="button" variant="outline" size="sm" onClick={() => setCustomizeLocal(true)}>
+                {t("自定义本地终端")}
+              </Button>
+            }
+          >
+            <ShellPicker shells={availableShells} value={selectedShellPath} onChange={setSelectedShellPath} />
+            <LocalAdminOption checked={adminMode} onCheckedChange={setAdminMode} />
+          </ConnectionFormLayout>
+        )}
 
-          {/* 远程连接表单 */}
-          {selectedType === "ssh" && <SshForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.host, type: "ssh", host: cfg.host, config: { host: cfg.host, port: cfg.port, sshConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
-          {selectedType === "rdp" && <RdpForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.host, type: "rdp", host: cfg.host, config: { host: cfg.host, port: cfg.port, rdpConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
-          {selectedType === "vnc" && <VncForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.host, type: "vnc", host: cfg.host, config: { host: cfg.host, port: cfg.port, vncConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
-          {selectedType === "serial" && <SerialForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.port, type: "serial", host: cfg.port, config: { serialConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
-          {selectedType === "telnet" && <TelnetForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.host, type: "telnet", host: cfg.host, config: { telnetConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
-        </ConnectionDialogPanels>
-      </ConnectionDialogContent>
+        {/* 远程连接表单 */}
+        {selectedType === "ssh" && <SshForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.host, type: "ssh", host: cfg.host, config: { host: cfg.host, port: cfg.port, sshConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
+        {selectedType === "rdp" && <RdpForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.host, type: "rdp", host: cfg.host, config: { host: cfg.host, port: cfg.port, rdpConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
+        {selectedType === "vnc" && <VncForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.host, type: "vnc", host: cfg.host, config: { host: cfg.host, port: cfg.port, vncConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
+        {selectedType === "serial" && <SerialForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.port, type: "serial", host: cfg.port, config: { serialConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
+        {selectedType === "telnet" && <TelnetForm onSubmit={(cfg) => { onConnect({ title: cfg.nickname || cfg.host, type: "telnet", host: cfg.host, config: { telnetConfig: cfg } }); onOpenChange(false); }} submitLabel="连接" />}
+      </ConnectionEntryDialogContent>
     </Dialog>
   );
 }

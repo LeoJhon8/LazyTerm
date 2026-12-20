@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { ConnectionDialogContent, ConnectionFormLayout } from "./connection-dialog-layout";
-import { Input } from "@/components/ui/input";
-import { FormField, NetworkPortInput } from "@/components/dialogs/connection-forms";
+import { NetworkAddressFields } from "./connection-forms";
 import { isNetworkPort } from "@/lib/network-port";
 import type { TelnetConfig } from "@/types/terminal";
 import { useI18n } from "@/i18n";
@@ -43,27 +42,18 @@ export function TelnetConnectDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <ConnectionDialogContent title={isDirect ? t("快速 Telnet 连接") : (initialConfig ? t("编辑 Telnet 连接") : t("新建 Telnet 连接"))} className="sm:max-w-125">
+      <ConnectionDialogContent title={isDirect ? t("快速 Telnet 连接") : (initialConfig ? t("编辑 Telnet 连接") : t("新建 Telnet 连接"))}>
         <ConnectionFormLayout onAction={handleSave} submitLabel={isDirect ? "连接" : "保存"} disabled={!canSave}>
-          <FormField label={t("主机地址")} htmlFor="telnet-host" required>
-            <Input
-              id="telnet-host"
-              value={host}
-              onChange={(e) => setHost(e.target.value)}
-            />
-          </FormField>
-          {!isDirect && (
-            <FormField label={t("名称")} htmlFor="telnet-nickname">
-              <Input
-                id="telnet-nickname"
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-              />
-            </FormField>
-          )}
-          <FormField label={t("端口")} htmlFor="telnet-port" required>
-            <NetworkPortInput id="telnet-port" value={port} onChange={setPort} />
-          </FormField>
+          <NetworkAddressFields
+            id="telnet"
+            host={host}
+            port={port}
+            nickname={nickname}
+            onHostChange={setHost}
+            onPortChange={setPort}
+            onNicknameChange={setNickname}
+            showNickname={!isDirect}
+          />
         </ConnectionFormLayout>
       </ConnectionDialogContent>
     </Dialog>

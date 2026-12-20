@@ -54,10 +54,8 @@ export function CustomTitleBar() {
           void handleToggleMaximize();
         }}
       >
-        <div className="window-titlebar__brand">
-          <div className="window-titlebar__logo" aria-hidden="true">
-            <AppLogo className="window-titlebar__logo-img" />
-          </div>
+        <div className="app-brand window-titlebar__brand">
+          <AppLogo variant="titlebar" />
           <div className="window-titlebar__titles">
             <span className="window-titlebar__app-name">LazyTerm</span>
           </div>

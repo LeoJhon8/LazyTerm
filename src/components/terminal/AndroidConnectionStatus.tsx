@@ -17,12 +17,13 @@ export function AndroidConnectionStatus({ phase }: { phase: SessionConnectionPha
   const { t } = useI18n();
   return (
     <span className={cn(
-      "shrink-0 text-xs font-medium",
-      phase === "connected" ? "text-emerald-700 dark:text-emerald-400"
+      "inline-flex shrink-0 items-center gap-1.5 text-xs font-medium",
+      phase === "connected" ? "text-success"
         : phase === "disconnected" || phase === "failed" ? "text-destructive"
-        : phase === "reconnecting" ? "text-amber-700 dark:text-amber-400"
+        : phase === "reconnecting" ? "text-warning"
         : "text-muted-foreground",
     )}>
+      <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
       {t(labels[phase])}
     </span>
   );

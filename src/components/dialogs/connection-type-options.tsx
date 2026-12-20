@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { AppWindow, ScreenShare, Server, Terminal, Usb } from "lucide-react";
 import { IS_MOBILE, isMobileConnectionType } from "@/lib/platform";
-import type { ConnectionTypeId } from "@/store/connection-type-order";
+import { useConnectionTypeOrderStore, type ConnectionTypeId } from "@/store/connection-type-order";
 import type { TranslationKey } from "@/i18n";
 
 export interface ConnectionTypeOption<T extends ConnectionTypeId> {
@@ -19,6 +19,27 @@ export const ALL_CONNECTION_TYPES: Array<ConnectionTypeOption<ConnectionTypeId>>
   { type: "serial", icon: <Usb className="h-4 w-4 connection-icon connection-icon-device" />, labelKey: "串口" },
 ];
 
-export const VISIBLE_CONNECTION_TYPES: Array<ConnectionTypeOption<ConnectionTypeId>> = IS_MOBILE
+const VISIBLE_CONNECTION_TYPES = IS_MOBILE
   ? ALL_CONNECTION_TYPES.filter((item) => isMobileConnectionType(item.type))
   : ALL_CONNECTION_TYPES;
+
+export function useConnectionTypeSelection(open: boolean, initialType?: ConnectionTypeId) {
+  const order = useConnectionTypeOrderStore((state) => state.connectionTypeOrder);
+  const options = order
+    .map((type) => VISIBLE_CONNECTION_TYPES.find((option) => option.type === type))
+    .filter((option) => option !== undefined);
+  const defaultType = options.find((option) => option.type === initialType)?.type
+    ?? options[0].type;
+  const [selection, setSelection] = useState({ open, initialType, type: defaultType });
+
+  // 只在打开或指定入口变化时重选，拖动排序不切换正在填写的表单。
+  if (selection.open !== open || selection.initialType !== initialType) {
+    setSelection({ open, initialType, type: open ? defaultType : selection.type });
+  }
+
+  return {
+    options,
+    selectedType: selection.type,
+    onSelect: (type: ConnectionTypeId) => setSelection({ open, initialType, type }),
+  };
+}

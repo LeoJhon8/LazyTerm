@@ -156,7 +156,7 @@ export function AiTakeoverPanel({ hidden }: { hidden: boolean }) {
               </Select>
               {available.length === 0 && <p className="text-muted-foreground">{t("请选择已连接的 SSH 或本地终端会话。")}</p>}
               <Textarea aria-label={t("接管目标")} placeholder={t("接管目标")}
-                value={goal} onChange={(event) => setGoal(event.target.value)} maxLength={8000} className="min-h-16 rounded-lg bg-muted/30 px-2.5 py-2 text-xs leading-5 md:text-[13px]" />
+                value={goal} onChange={(event) => setGoal(event.target.value)} maxLength={8000} className="min-h-16 bg-muted/30 px-2.5 py-2 text-xs leading-5 md:text-ui" />
               <Select value={permission} onValueChange={(value) => setPermission(value as AiTakeoverPermission)}>
                 <SelectTrigger className="h-8 min-w-0 text-xs" aria-label={t("执行权限")}><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -203,7 +203,7 @@ export function AiTakeoverPanel({ hidden }: { hidden: boolean }) {
         ) : busy ? (
           <Button size="sm" className="w-full" variant="destructive" onClick={stopAiTakeover}><Square />{t("停止接管")}</Button>
         ) : (
-          <Button size="sm" className="h-9 w-full rounded-lg" disabled={!target || !goal.trim()} onClick={() => setConfirmOpen(true)}><Play />{t("开始接管")}</Button>
+          <Button size="sm" className="h-9 w-full" disabled={!target || !goal.trim()} onClick={() => setConfirmOpen(true)}><Play />{t("开始接管")}</Button>
         )}
       </div>
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>

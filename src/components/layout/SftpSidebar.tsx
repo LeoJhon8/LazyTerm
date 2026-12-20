@@ -514,7 +514,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
           <FolderSync className="size-4 shrink-0 text-primary" aria-hidden="true" />
           <div className="module-title-text min-w-0">
             <div className="module-heading">SFTP · {targetNode.name}</div>
-            <div className="truncate text-[11px] text-muted-foreground">
+            <div className="truncate text-2xs text-muted-foreground">
               {sessionInfo
                 ? sessionInfo.reusedSshConnection ? t("已复用 SSH 连接") : t("独立 SFTP 连接")
                 : t("连接中...")}
@@ -585,7 +585,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
         {openingDirectoryName ? t("正在打开目录 {name}…", { name: openingDirectoryName }) : ""}
       </p>
       <div className="relative min-h-0 flex-1 overflow-auto" aria-busy={loading}>
-        <div className={cn(FILE_COLUMNS, "sticky top-0 z-10 border-b border-border/60 bg-card/95 py-2 text-[11px] text-muted-foreground backdrop-blur-sm")}>
+        <div className={cn(FILE_COLUMNS, "sticky top-0 z-10 border-b border-border/60 bg-card/95 py-2 text-2xs text-muted-foreground backdrop-blur-sm")}>
           <span />
           <span>{t("名称")}</span>
           <span className="text-right">{t("大小")}</span>
@@ -640,14 +640,14 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
                 {opening ? (
                   <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" aria-hidden="true" />
                 ) : entry.is_dir ? (
-                  <Folder className="h-4 w-4 shrink-0 text-blue-500" aria-hidden="true" />
+                  <Folder className="h-4 w-4 shrink-0 text-folder" aria-hidden="true" />
                 ) : (
                   <File className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 )}
                 <span className="truncate">{entry.name}</span>
               </button>
-              <span className="truncate text-right text-[11px] text-muted-foreground">{entry.is_dir ? "—" : formatBytes(entry.size)}</span>
-              <span className="truncate text-right text-[11px] text-muted-foreground">
+              <span className="truncate text-right text-2xs text-muted-foreground">{entry.is_dir ? "—" : formatBytes(entry.size)}</span>
+              <span className="truncate text-right text-2xs text-muted-foreground">
                 {entry.modified ? new Date(entry.modified * 1000).toLocaleDateString(locale, { month: "2-digit", day: "2-digit" }) : "—"}
               </span>
             </div>
@@ -713,7 +713,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
                   <div key={root.path} className="flex min-w-0 items-center gap-2 px-1 py-0.5 text-xs">
                     {root.type === "directory" ? <Folder className="h-3.5 w-3.5 shrink-0" /> : <File className="h-3.5 w-3.5 shrink-0" />}
                     <span className="min-w-0 flex-1 truncate">{root.name}</span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">{formatBytes(root.size)}</span>
+                    <span className="shrink-0 text-2xs text-muted-foreground">{formatBytes(root.size)}</span>
                     <Button variant="ghost" size="icon-xs" onClick={() => setUploadItems((items) => items.filter((item) => item.sourcePath !== root.path))} aria-label={t("移除 {name}", { name: root.name })}>
                       <X className="h-3.5 w-3.5" />
                     </Button>
@@ -722,7 +722,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
               </div>
             )}
             <div className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+              <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
                 {selectionRoots.length > 0
                   ? t("共 {count} 项，总计 {size}", { count: selectionRoots.length, size: formatBytes(uploadTotal) })
                   : ""}
@@ -749,7 +749,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
               </Button>
             </div>
             <div className="flex items-center gap-2">
-              <span className="min-w-0 flex-1 text-[11px] text-muted-foreground">{t("已选择 {count} 项", { count: selectedPaths.length })}</span>
+              <span className="min-w-0 flex-1 text-2xs text-muted-foreground">{t("已选择 {count} 项", { count: selectedPaths.length })}</span>
               <Button size="sm" disabled={selectedPaths.length === 0 || !localDir || !sessionInfo || loading} onClick={() => void startDownload()}>
                 <Download className="mr-1.5 h-4 w-4" />{t("开始下载")}
               </Button>

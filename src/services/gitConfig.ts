@@ -49,7 +49,8 @@ export async function syncToGitDir(path: string): Promise<number> {
 function validateSettings(state: Record<string, unknown>) {
   const defaults = useSettingsStore.getInitialState();
   let recognized = false;
-  for (const [key, value] of Object.entries(state)) {
+  for (const [storedKey, value] of Object.entries(state)) {
+    const key = storedKey === "allowSavedSshPasswordReveal" ? "allowSavedPasswordReveal" : storedKey;
     if (!Object.hasOwn(defaults, key)) continue;
     const initial = defaults[key as keyof typeof defaults];
     requireValid(typeof initial !== "function");

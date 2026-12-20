@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="176" height="40" viewBox="0 0 176 40">
+  <title>GitHub Releases</title>
+  <style>
+    rect { fill: #00747b; }
+    g { color: #fff; }
+    @media (prefers-color-scheme: dark) {
+      rect { fill: #8bd5b7; }
+      g { color: #142d25; }
+    }
+  </style>
+  <rect width="176" height="40" rx="7"/>
+  <g>
+    <path d="M26 12v11m-5-5 5 5 5-5m-13 5v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"
+          fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="101" y="25" text-anchor="middle" fill="currentColor"
+          font-family="Inter, -apple-system, 'Segoe UI', Arial, sans-serif" font-size="14" font-weight="600">GitHub Releases</text>
+  </g>
+</svg>

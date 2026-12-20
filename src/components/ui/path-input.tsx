@@ -6,7 +6,7 @@ import { Input } from "./input";
 export function PathInput({ onBrowse, ...props }: ComponentProps<typeof Input> & { onBrowse: () => void }) {
   const { t } = useI18n();
   return (
-    <div className="flex h-10 min-w-0 items-center rounded-md border border-input bg-background/65 transition-colors hover:border-border focus-within:border-primary/70 focus-within:ring-2 focus-within:ring-ring">
+    <div className="flex h-10 min-w-0 items-center rounded-md border border-input bg-background/65 transition-colors hover:border-border focus-within:border-focus-edge focus-within:ring-focus focus-within:ring-ring">
       <Input {...props} className="h-full min-w-0 flex-1 border-0 bg-transparent focus-visible:ring-0" />
       <span aria-hidden="true" className="h-5 w-px shrink-0 bg-border" />
       <Button

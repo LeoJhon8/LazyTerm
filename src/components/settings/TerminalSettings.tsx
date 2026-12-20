@@ -34,13 +34,13 @@ export function TerminalSettings() {
   }, []);
 
   return (
-    <div className="flex flex-col gap-6 px-1 pb-10">
+    <div className="flex flex-col gap-6">
       <SettingsSection title={t("终端交互")}>
         {!IS_MOBILE && (
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
             <Label className="text-sm">{t("默认 Shell")}</Label>
             <Select value={defaultShell} onValueChange={(value) => setSettings({ defaultShell: value })}>
-              <SelectTrigger className="h-8 w-36 bg-background/80 border-0 shadow-none focus:ring-1 focus:ring-primary/30 text-sm">
+              <SelectTrigger className="h-8 w-36">
                 <SelectValue placeholder={t("选择 Shell")} />
               </SelectTrigger>
               <SelectContent>
@@ -80,7 +80,7 @@ export function TerminalSettings() {
               terminalRightClickBehavior: value as TerminalRightClickBehavior,
             })}
           >
-            <SelectTrigger className="h-8 w-44 bg-background/80 border-0 shadow-none focus:ring-1 focus:ring-primary/30 text-sm">
+            <SelectTrigger className="h-8 w-44">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

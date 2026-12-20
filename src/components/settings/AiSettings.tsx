@@ -156,15 +156,15 @@ export function AiSettings() {
   };
 
   return (
-    <div className="flex flex-col gap-6 pb-10">
-      <p className="px-1 text-sm text-muted-foreground">
+    <div className="flex flex-col gap-6">
+      <p className="text-sm text-muted-foreground">
         {t("可保存多个 OpenAI 兼容接口，并在 AI 助手中切换当前接口。")}
       </p>
 
-      <div className="flex flex-col gap-1">
-        <Label className="px-3 text-xs font-medium tracking-wide text-muted-foreground">
+      <div className="flex flex-col gap-2">
+        <h3 className="settings-heading">
           {t("接口配置")}
-        </Label>
+        </h3>
         {profiles.length > 0 && (
           <div className="mb-3 space-y-2">
             <Label>{t("当前启用接口")}</Label>
@@ -184,7 +184,7 @@ export function AiSettings() {
             <Plus className="mr-2 h-4 w-4" />{t("新增接口配置")}
           </Button>
         </div>
-        <fieldset disabled={busy} className="min-w-0 divide-y divide-border/30 overflow-hidden settings-section">
+        <fieldset disabled={busy} className="min-w-0 divide-y overflow-hidden settings-section">
           <SettingField label={t("配置名称")}>
             <Input value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" />
           </SettingField>

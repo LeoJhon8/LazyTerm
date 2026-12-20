@@ -1,6 +1,6 @@
 import * as React from "react"
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog"
-import { DialogMark, dialogTitleStyle } from "./dialog-shared"
+import { DialogMark, dialogContentStyle, dialogOverlayStyle, dialogTitleStyle } from "./dialog-shared"
 
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button-variants"
@@ -33,10 +33,7 @@ const AlertDialogOverlay = React.forwardRef<
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Overlay>
 >(({ className, ...props }, ref) => (
   <AlertDialogPrimitive.Overlay
-    className={cn(
-      "fixed inset-0 z-50 bg-black/35 backdrop-blur-sm duration-150 motion-reduce:animate-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-      className
-    )}
+    className={cn(dialogOverlayStyle, className)}
     {...props}
     ref={ref}
   />
@@ -51,11 +48,7 @@ const AlertDialogContent = React.forwardRef<
     <AlertDialogOverlay />
     <AlertDialogPrimitive.Content
       ref={ref}
-      className={cn(
-        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] floating-surface gap-5 rounded-xl border border-border/70 p-6 duration-150 motion-reduce:animate-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-98 data-[state=open]:zoom-in-98",
-        "max-h-[calc(100dvh-16px)] overflow-y-auto",
-        className
-      )}
+      className={cn(dialogContentStyle, className)}
       {...props}
     />
   </AlertDialogPortal>

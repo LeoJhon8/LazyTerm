@@ -34,10 +34,10 @@ export function AndroidHistoryRow({ command, onSend, onSendAll, onRemove }: {
     <>
       <ContextMenu onOpenChange={(open) => { if (open) menuOpened.current = true; }}>
         <ContextMenuTrigger asChild>
-          <div className="flex min-h-11 items-center border-b border-border/40">
+          <div className="flex min-h-11 items-center border-b border-(--mobile-divider)">
             <button
               type="button"
-              className="min-h-11 min-w-0 flex-1 select-none px-2 text-left"
+              className="mobile-history-command min-h-11 min-w-0 flex-1 select-none rounded-md px-2 text-left"
               onPointerDown={() => { menuOpened.current = false; }}
               onClick={() => {
                 if (!menuOpened.current) onSend(command);

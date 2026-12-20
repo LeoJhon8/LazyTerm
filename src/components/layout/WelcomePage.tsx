@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { Plus, Zap } from "lucide-react";
+import { IS_ANDROID } from "@/lib/platform";
 import { ConnectionLogo } from "./ConnectionLogo";
 import { useI18n } from "@/i18n";
 import { emitNewConnection, emitQuickConnect } from "@/lib/quick-connect-event";
@@ -9,11 +11,23 @@ import { emitNewConnection, emitQuickConnect } from "@/lib/quick-connect-event";
  */
 export function WelcomePage() {
   const { t } = useI18n();
+  const [logoSequence, setLogoSequence] = useState(0);
+
+  useEffect(() => {
+    if (!IS_ANDROID) return;
+    const replay = () => {
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setLogoSequence((sequence) => sequence + 1);
+      }
+    };
+    window.addEventListener("lazy-term-android-restart", replay);
+    return () => window.removeEventListener("lazy-term-android-restart", replay);
+  }, []);
 
   return (
     <div className="terminal-empty-state">
       <div className="terminal-empty-card welcome-card">
-        <ConnectionLogo />
+        <ConnectionLogo key={logoSequence} />
 
         <div className="welcome-heading">
           <h1 className="welcome-title">{t("一个懒人开发的全栈终端")}</h1>

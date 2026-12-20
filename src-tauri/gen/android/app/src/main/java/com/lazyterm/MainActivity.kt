@@ -51,6 +51,15 @@ class MainActivity : TauriActivity() {
     ViewCompat.requestApplyInsets(webView)
   }
 
+  // Only replay after the activity was stopped, not on every loss of focus.
+  override fun onRestart() {
+    super.onRestart()
+    appWebView?.evaluateJavascript(
+      "window.dispatchEvent(new Event('lazy-term-android-restart'))",
+      null
+    )
+  }
+
   override fun onResume() {
     super.onResume()
     lastRootBackAt = 0L

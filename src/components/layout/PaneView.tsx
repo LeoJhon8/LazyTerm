@@ -263,7 +263,7 @@ export function PaneView({ paneId, isVisible, isSplit }: PaneViewProps) {
               </HoverTooltip>
             </div>
           ) : (
-            <div className="mr-auto truncate text-[11px] text-muted-foreground/70">
+            <div className="mr-auto truncate text-2xs text-muted-foreground/70">
               {session.title}
             </div>
           )}

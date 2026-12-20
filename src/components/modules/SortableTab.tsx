@@ -230,14 +230,14 @@ export function SortableTab({
               {...listeners}
               onPointerDownCapture={handleContextMenuPointerDownCapture}
             >
-              <span className="pointer-events-none min-w-0 flex-1 text-[13px] flex items-center gap-1.5 leading-5">
+              <span className="pointer-events-none min-w-0 flex-1 text-ui flex items-center gap-1.5 leading-5">
                 {tabIcon}
                 {connectionPhase && (
                   <span className={cn(
                     "h-1.5 w-1.5 shrink-0 rounded-full", IS_ANDROID && "size-2.5",
-                    connectionPhase === "connected" ? "bg-emerald-600/80 dark:bg-emerald-400/80" :
+                    connectionPhase === "connected" ? "bg-success/80" :
                       connectionPhase === "failed" ? "bg-destructive" :
-                        connectionPhase === "disconnected" ? "bg-amber-600 dark:bg-amber-400" :
+                        connectionPhase === "disconnected" ? "bg-warning" :
                           connectionPhase === "closing" || connectionPhase === "idle" ? "bg-muted-foreground/50" : "bg-primary animate-pulse",
                   )} />
                 )}
@@ -245,7 +245,7 @@ export function SortableTab({
                 {pinned && <Pin className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />}
                 {backgroundModeEnabled && (
                   <Radio
-                    className="h-3 w-3 shrink-0 text-emerald-500"
+                    className="h-3 w-3 shrink-0 text-success"
                     aria-hidden="true"
                   />
                 )}

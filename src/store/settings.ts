@@ -65,7 +65,7 @@ interface SettingsData {
   confirmCloseNonDefaultTabs: boolean;
   rdpBackend: ConfigurableRdpBackend;
   autoUpdateChangedSshHostKeys: boolean;
-  allowSavedSshPasswordReveal: boolean;
+  allowSavedPasswordReveal: boolean;
   sshTmuxDetachOtherClients: boolean;
   terminalAutocomplete: boolean;
   autocompleteSource: ('history' | 'quick')[];  // 自动补全数据源（多选）
@@ -141,7 +141,7 @@ const defaultSettings: SettingsData = {
   confirmCloseNonDefaultTabs: false,
   rdpBackend: "freerdp",
   autoUpdateChangedSshHostKeys: false,
-  allowSavedSshPasswordReveal: false,
+  allowSavedPasswordReveal: false,
   sshTmuxDetachOtherClients: false,
   terminalAutocomplete: false,
   autocompleteSource: [],  // 默认不启用任何自动补全数据源
@@ -211,10 +211,11 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: "lazy-term-settings",
       storage: createJSONStorage(() => appStorage),
-      version: 14,
+      version: 15,
       migrate: (persistedState, version) => {
         if (persistedState && typeof persistedState === "object") {
           const data: Partial<SettingsData> & {
+            allowSavedSshPasswordReveal?: boolean;
             terminalOpacity?: number;
             mobileTerminalKeyIds?: unknown;
             sshTuiNotificationEnabled?: boolean;
@@ -286,6 +287,12 @@ export const useSettingsStore = create<SettingsState>()(
             delete data.sshTuiNotificationEnabled;
             delete data.longCommandNotificationEnabled;
             delete data.longCommandIdleSeconds;
+          }
+
+          if (version < 15) {
+            data.allowSavedPasswordReveal =
+              (data.allowSavedPasswordReveal ?? data.allowSavedSshPasswordReveal) === true;
+            delete data.allowSavedSshPasswordReveal;
           }
 
           data.mobileTerminalKeys = normalizeMobileTerminalKeys(

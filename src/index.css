@@ -1,7 +1,10 @@
 @import "tailwindcss";
 @import "./styles/tokens.css";
+@import "./styles/brand.css";
 @import "./styles/mobile-shell.css";
 @import "./styles/desktop-shell.css";
+@import "./styles/settings.css";
+@import "./styles/connection-dialog.css";
 @import "./styles/terminal.css";
 
 @plugin "tailwindcss-animate";

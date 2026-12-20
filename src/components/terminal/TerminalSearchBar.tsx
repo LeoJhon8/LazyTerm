@@ -129,7 +129,7 @@ export function TerminalSearchBar({
 
       <span
         className={cn(
-          "min-w-11 shrink-0 text-center text-[10px] tabular-nums text-muted-foreground",
+          "min-w-11 shrink-0 text-center text-3xs tabular-nums text-muted-foreground",
           query && (invalidRegex || resultCount === 0) && "text-destructive"
         )}
         aria-live="polite"

@@ -30,7 +30,7 @@
 }
 
 .ios :is(input, textarea):not(.xterm-helper-textarea) {
-  font-size: max(16px, 1rem);
+  font-size: max(16px, var(--text-base));
 }
 
 .mobile-app-shell.mobile-terminal-keys-hidden {
@@ -42,21 +42,63 @@
   min-height: 48px;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  padding: 4px 8px 4px 14px;
-  background: color-mix(in srgb, var(--panel-strong) 92%, transparent);
+  gap: --spacing(3);
+  border-bottom: 1px solid var(--mobile-divider);
+  padding: --spacing(1) --spacing(2) --spacing(1) --spacing(3.5);
+  background: var(--mobile-bar);
   backdrop-filter: var(--panel-strong-backdrop-filter);
+}
+
+.mobile-session-summary {
+  padding-inline-start: calc(--spacing(5) + var(--brand-gap));
+  line-height: 1.25;
+}
+
+.mobile-app-header button,
+.mobile-tabbar button {
+  color: var(--muted-foreground);
+}
+
+.mobile-app-header button > svg,
+.mobile-tabbar button > svg,
+.mobile-terminal-keys-edit > svg,
+.mobile-bottom-nav-item > svg {
+  stroke-width: 1.7;
+}
+
+.mobile-app-header button:active,
+.mobile-tabbar button:active,
+.mobile-tabbar button[data-keyboard-visible="true"] {
+  color: var(--mobile-emphasis);
+  background: var(--mobile-tint);
 }
 
 .mobile-tabbar {
   min-width: 0;
   overflow: hidden;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  border-bottom: 1px solid var(--mobile-divider);
+  background: color-mix(in srgb, var(--mobile-bar) 48%, transparent);
 }
 
 .mobile-tabbar .tabbar-surface {
   height: 44px;
+}
+
+/* 只内缩可见底色，保留标签、关闭按钮与横向滚动区的触控尺寸。 */
+.mobile-tabbar .tab-item::before {
+  inset: --spacing(1) --spacing(0.75);
+}
+
+.mobile-tabbar .tab-item:active::before {
+  background: var(--mobile-pressed);
+}
+
+.mobile-tabbar .tab-item-active .tab-session-icon {
+  color: var(--mobile-label);
+}
+
+.mobile-tabbar .tabbar-scroll:has(+ .tabbar-scroll [data-tab-id]) {
+  box-shadow: inset -1px 0 var(--mobile-divider);
 }
 
 .mobile-terminal-stage {
@@ -64,6 +106,62 @@
   min-height: 0;
   min-width: 0;
   overflow: hidden;
+}
+
+/* 按实际可用高度适配安全区、横屏和快捷栏，不缩小连接入口。 */
+.mobile-app-shell .terminal-empty-state {
+  container: mobile-welcome / size;
+}
+
+.mobile-app-shell .welcome-card {
+  width: min(480px, 100%);
+  max-width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: --spacing(4);
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.mobile-app-shell .welcome-card > * {
+  flex-shrink: 0;
+}
+
+.mobile-app-shell .welcome-action-card {
+  border-color: var(--mobile-divider);
+  background: var(--mobile-surface);
+  box-shadow: none;
+}
+
+.mobile-app-shell .welcome-action-card:active {
+  border-color: var(--mobile-emphasis);
+  background: var(--mobile-pressed);
+}
+
+.mobile-app-shell .welcome-action-icon--terminal {
+  color: var(--mobile-emphasis);
+  background: var(--mobile-tint);
+}
+
+@container mobile-welcome (max-height: 400px) {
+  .mobile-app-shell .welcome-card {
+    gap: --spacing(3);
+    padding-block: --spacing(2);
+  }
+
+  .mobile-app-shell .welcome-card .welcome-logo-area {
+    min-height: 0;
+  }
+
+  .mobile-app-shell .app-logo--welcome {
+    --logo-size: clamp(48px, 24cqh, 88px);
+  }
+
+  .mobile-app-shell .welcome-title {
+    font-size: var(--text-base);
+  }
 }
 
 .mobile-workspace-panel {
@@ -76,14 +174,55 @@
   backdrop-filter: var(--panel-strong-backdrop-filter);
 }
 
+.mobile-workspace-panel .module-header {
+  background: var(--mobile-bar);
+  border-bottom-color: var(--mobile-divider);
+}
+
+.mobile-workspace-panel .module-title > svg:first-child,
+.mobile-workspace-panel .session-row-selected .connection-icon {
+  color: var(--mobile-emphasis);
+}
+
+.mobile-workspace-panel .session-row:not(.session-row-selected) .session-node-label {
+  color: var(--mobile-label);
+}
+
+.mobile-workspace-panel .session-row-selected {
+  box-shadow: inset 2px 0 var(--mobile-emphasis), inset 0 0 0 1px var(--session-selected-border);
+}
+
+.mobile-workspace-panel .session-row:active,
+.mobile-workspace-panel .mobile-history-command:active,
+.mobile-command-row button:enabled:active {
+  background: var(--mobile-pressed);
+}
+
+.mobile-command-row button {
+  background: var(--mobile-surface);
+  border-color: var(--mobile-divider);
+  border-radius: var(--radius-lg);
+}
+
+.mobile-command-row button + button {
+  color: var(--mobile-emphasis);
+  background: var(--mobile-tint);
+}
+
+.mobile-dialog:is(.settings-dialog, .connection-dialog) > .dialog-close::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}
+
 .mobile-terminal-keys {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 44px;
   height: 44px;
   min-width: 0;
-  border-top: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
-  background: color-mix(in srgb, var(--muted) 78%, transparent);
+  border-top: 1px solid var(--mobile-divider);
+  border-bottom: 1px solid transparent;
+  background: color-mix(in srgb, var(--muted) 54%, var(--background));
 }
 
 .mobile-terminal-keys-scroll {
@@ -101,7 +240,7 @@
 .mobile-terminal-key-button,
 .mobile-terminal-keys-edit {
   border: 0;
-  border-right: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  border-right: 1px solid transparent;
   background: transparent;
   color: var(--foreground);
   touch-action: manipulation;
@@ -111,24 +250,41 @@
 }
 
 .mobile-terminal-key-button {
+  position: relative;
+  isolation: isolate;
   min-width: 42px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: var(--app-font-weight-medium);
+}
+
+/* 键帽的间隙只用于绘制，按住滑出和连续发送仍按完整按钮边界判定。 */
+.mobile-terminal-key-button::before {
+  content: "";
+  position: absolute;
+  inset: --spacing(1) --spacing(0.5);
+  z-index: -1;
+  border-radius: var(--radius-md);
+  background: var(--mobile-surface);
+  box-shadow: inset 0 0 0 1px var(--mobile-divider);
+  pointer-events: none;
 }
 
 .mobile-terminal-key-button[data-width="wide"] {
   min-width: 58px;
 }
 
-.mobile-terminal-key-button[data-active="true"],
-.mobile-terminal-key-button:active:not(:disabled),
+.mobile-terminal-key-button:is([data-active="true"], :active):enabled::before,
 .mobile-terminal-keys-edit:active {
-  background: color-mix(in srgb, var(--accent) 65%, transparent);
+  background: var(--mobile-pressed);
 }
 
 .mobile-terminal-key-button[data-repeating="true"] {
-  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--primary) 78%, transparent);
-  color: var(--primary);
+  color: var(--mobile-emphasis);
+}
+
+.mobile-terminal-key-button[data-repeating="true"]::before {
+  box-shadow: inset 0 -2px var(--mobile-emphasis), inset 0 0 0 1px var(--session-selected-border);
 }
 
 .mobile-terminal-key-button:disabled {
@@ -140,9 +296,9 @@
   align-items: center;
   justify-content: center;
   border-right: 0;
-  border-left: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
-  background: color-mix(in srgb, var(--panel-strong) 88%, transparent);
-  color: var(--muted-foreground);
+  border-left: 1px solid var(--mobile-divider);
+  background: var(--mobile-bar);
+  color: var(--mobile-label);
 }
 
 .mobile-terminal-keys-empty {
@@ -150,9 +306,9 @@
   min-width: 0;
   flex: 1;
   align-items: center;
-  padding: 0 12px;
+  padding: 0 --spacing(3);
   color: var(--muted-foreground);
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 
 .mobile-bottom-nav {
@@ -160,24 +316,37 @@
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  background: color-mix(in srgb, var(--panel-strong) 94%, transparent);
+  border-top: 1px solid var(--mobile-divider);
+  background: var(--mobile-bar);
   backdrop-filter: var(--panel-strong-backdrop-filter);
 }
 
 .mobile-bottom-nav-item {
+  position: relative;
+  isolation: isolate;
   display: flex;
   min-width: 0;
   min-height: 56px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: --spacing(0.75);
   border: 0;
   background: transparent;
   color: var(--muted-foreground);
-  font-size: 10px;
+  font-size: var(--text-2xs);
+  font-weight: var(--app-font-weight-medium);
+  line-height: 1.25;
   touch-action: manipulation;
+}
+
+.mobile-bottom-nav-item::before {
+  content: "";
+  position: absolute;
+  inset: --spacing(1);
+  z-index: -1;
+  border-radius: var(--radius-lg);
+  pointer-events: none;
 }
 
 .mobile-bottom-nav-item span {
@@ -188,8 +357,34 @@
 }
 
 .mobile-bottom-nav-item.is-active {
-  color: var(--primary);
-  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--mobile-emphasis);
+  font-weight: var(--app-font-weight-bold);
+}
+
+.mobile-bottom-nav-item.is-active > svg {
+  stroke-width: 2;
+}
+
+.mobile-bottom-nav-item.is-active::before {
+  background: var(--mobile-tint);
+}
+
+.mobile-bottom-nav-item:active::before {
+  background: var(--mobile-pressed);
+}
+
+.mobile-bottom-nav-item:focus-visible,
+.mobile-terminal-key-button:focus-visible,
+.mobile-terminal-keys-edit:focus-visible {
+  outline: 2px solid var(--mobile-emphasis);
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-bottom-nav-item::before,
+  .mobile-command-row button {
+    transition: background-color 150ms ease;
+  }
 }
 
 .mobile-app-shell button,
@@ -237,7 +432,7 @@
 
 .android-shell .mobile-terminal-key-button {
   flex: none;
-  padding-inline: 9px;
+  padding-inline: --spacing(2);
   white-space: nowrap;
 }
 
@@ -274,7 +469,7 @@
   .android-shell .mobile-bottom-nav-item {
     flex-direction: row;
     min-height: 40px;
-    gap: 6px;
+    gap: --spacing(1.5);
   }
 
   .android-shell .mobile-terminal-keys {

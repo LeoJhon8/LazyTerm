@@ -6,10 +6,10 @@ import type { ShellInfo } from "@/types/shell";
 
 function ShellIcon({ type }: { type: string }) {
   switch (type) {
-    case "powershell": return <MonitorCheck className="size-4 text-blue-500" />;
+    case "powershell": return <MonitorCheck className="size-4 text-powershell" />;
     case "cmd": return <Terminal className="size-4 text-muted-foreground" />;
-    case "bash": return <Terminal className="size-4 text-orange-500" />;
-    case "wsl": return <Boxes className="size-4 text-purple-500" />;
+    case "bash": return <Terminal className="size-4 text-bash" />;
+    case "wsl": return <Boxes className="size-4 text-wsl" />;
     default: return <Terminal className="size-4" />;
   }
 }
@@ -26,14 +26,14 @@ export function ShellPicker({ shells, value, onChange, showLabel = false }: {
   return (
     <fieldset className="min-w-0">
       {showLabel ? (
-        <legend className="mb-1.5 text-[13px] font-medium leading-5 text-muted-foreground">
+        <legend className="mb-1.5 text-ui font-medium leading-5 text-foreground">
           Shell<span className="ml-0.5 text-destructive">*</span>
         </legend>
       ) : (
         <legend className="sr-only">{t("选择终端类型")}</legend>
       )}
       {shells.length > 0 ? (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="connection-pair gap-2">
           {shells.map((shell) => {
             const selected = shell.path === value;
             return (
@@ -47,9 +47,9 @@ export function ShellPicker({ shells, value, onChange, showLabel = false }: {
                   className="peer sr-only"
                 />
                 <span className={cn(
-                  "flex min-w-0 items-center gap-2 rounded-md border px-3 py-2 text-[13px] font-medium transition-colors",
-                  "peer-focus-visible:ring-2 peer-focus-visible:ring-ring",
-                  selected ? "border-primary/55 bg-primary/10" : "border-border/60 bg-background/65 hover:border-primary/30 hover:bg-primary/5",
+                  "flex min-h-10 min-w-0 items-center gap-2 rounded-md border px-3 py-2 text-ui font-medium transition-colors pointer-coarse:min-h-11",
+                  "peer-focus-visible:outline-1 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring",
+                  selected ? "border-primary bg-(--connection-tint)" : "border-(--connection-divider) bg-background hover:bg-accent",
                 )}>
                   <span className="shrink-0" aria-hidden="true"><ShellIcon type={shell.icon_type} /></span>
                   <span className="min-w-0 flex-1 truncate">{shell.name}</span>

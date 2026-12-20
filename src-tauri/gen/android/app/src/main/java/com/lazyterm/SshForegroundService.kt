@@ -117,7 +117,7 @@ class SshForegroundService : Service(), DefaultLifecycleObserver {
     )
 
     return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setSmallIcon(R.drawable.ic_terminal_notification)
+      .setSmallIcon(R.drawable.lazyterm_mark)
       .setContentTitle(title)
       .setContentText(text)
       .setContentIntent(pendingIntent)

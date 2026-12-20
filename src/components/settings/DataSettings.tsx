@@ -217,7 +217,7 @@ export function DataSettings() {
       "rounded-lg border px-4 py-2.5 text-sm",
       feedback.type === "success"
         ? "border-border/40 bg-muted/20 text-foreground"
-        : "border-red-500/20 bg-red-500/8 text-red-700 dark:text-red-300"
+        : "border-destructive/20 bg-destructive/8 text-error-foreground"
     )}>
       {feedback.text}
     </div>
@@ -225,7 +225,7 @@ export function DataSettings() {
 
   return (
     <div className="flex flex-col h-full relative">
-      <div className="flex flex-col gap-6 pb-10 px-1">
+      <div className="flex flex-col gap-6">
 
         <SettingsSection title={t("本地备份与恢复")}>
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
@@ -246,9 +246,9 @@ export function DataSettings() {
             <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2">
               <div className="flex-1 min-w-0 mr-3">
                 <div className="text-sm truncate">{selectedFileName}</div>
-                <div className="text-[10px] text-muted-foreground truncate">{selectedImportFile}</div>
+                <div className="text-3xs text-muted-foreground truncate">{selectedImportFile}</div>
               </div>
-              <span className="text-[10px] font-medium text-muted-foreground bg-background/80 px-1.5 py-0.5 rounded shrink-0">JSON</span>
+              <span className="text-3xs font-medium text-muted-foreground bg-background/80 px-1.5 py-0.5 rounded shrink-0">JSON</span>
             </div>
           )}
         </SettingsSection>

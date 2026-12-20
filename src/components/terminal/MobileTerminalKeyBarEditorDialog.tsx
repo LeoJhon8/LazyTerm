@@ -28,6 +28,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { panelHeaderStyle } from "@/components/ui/dialog-shared";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
 import {
@@ -74,7 +75,7 @@ function SortableKeyChip({
     <div
       ref={setNodeRef}
       style={style}
-      className="flex h-10 items-center overflow-hidden rounded-lg border border-border/75 bg-background/70 shadow-sm"
+      className="flex h-10 items-center overflow-hidden rounded-md border border-(--mobile-divider) bg-(--mobile-surface)"
     >
       <HoverTooltip content={t("拖动排序")}>
         <button
@@ -250,7 +251,7 @@ export function MobileTerminalKeyBarEditorDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="grid max-h-[calc(100dvh-16px)] w-[min(520px,calc(100vw-16px))] max-w-none grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:rounded-xl">
-        <DialogHeader className="border-b border-border/65 px-5 py-4 pr-12 text-left">
+        <DialogHeader className={panelHeaderStyle}>
           <DialogTitle>{t("编辑终端快捷栏")}</DialogTitle>
           <DialogDescription>
             {t("只保留你在手机终端中真正需要的按键。")}
@@ -329,7 +330,7 @@ export function MobileTerminalKeyBarEditorDialog({
           </section>
         </div>
 
-        <DialogFooter className="flex-row items-center justify-between border-t border-border/65 px-4 py-3 sm:justify-between sm:space-x-0">
+        <DialogFooter className="dialog-section flex-row items-center justify-between border-t px-4 py-3 sm:justify-between sm:space-x-0">
           <Button
             type="button"
             variant="ghost"

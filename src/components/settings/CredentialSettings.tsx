@@ -214,8 +214,8 @@ export function CredentialSettings() {
   return (
     <div className="credential-layout">
       <div className="flex flex-col gap-2">
-        <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-1">
-          <Label className="text-xs font-medium text-muted-foreground tracking-wide">凭据列表</Label>
+        <div className="settings-row flex flex-wrap items-center justify-between gap-3">
+          <h3 className="settings-heading">凭据列表</h3>
           <Button variant="outline" size="sm" className="h-8 px-2" onClick={startCreate}>
             <Plus className="h-3.5 w-3.5" />
           </Button>
@@ -229,12 +229,10 @@ export function CredentialSettings() {
               key={credential.id}
               type="button"
               onClick={() => selectCredential(credential)}
-              className={cn(
-                "flex w-full items-center gap-3 border-b border-border/30 px-3 py-2.5 text-left last:border-b-0",
-                selectedId === credential.id ? "bg-accent/70" : "hover:bg-accent/40",
-              )}
+              aria-pressed={selectedId === credential.id}
+              className="settings-credential flex w-full items-center gap-3 border-b border-(--settings-divider) px-3 py-2.5 text-left last:border-b-0"
             >
-              <KeyRound className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <KeyRound className="size-4 shrink-0" strokeWidth={1.7} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium">{credential.name}</span>
                 <span className="block truncate text-xs text-muted-foreground">{getCredentialSubtitle(credential)}</span>
@@ -245,11 +243,11 @@ export function CredentialSettings() {
       </div>
 
       <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-1">
-          <Label className="text-xs font-medium text-muted-foreground tracking-wide px-3 mb-1">
+        <div className="flex flex-col gap-2">
+          <h3 className="settings-heading flex min-h-8 items-center">
             {selectedId ? "编辑凭据" : "新增凭据"}
-          </Label>
-          <div className="settings-section overflow-hidden divide-y divide-border/30">
+          </h3>
+          <div className="settings-section overflow-hidden divide-y">
             <CredentialFormField label="名称" required>
               <Input value={form.name} onChange={(event) => setField("name", event.target.value)} placeholder="请输入凭据名称" />
             </CredentialFormField>
@@ -311,11 +309,11 @@ export function CredentialSettings() {
           </Button>
         </div>
 
-        <div className="flex flex-col gap-1">
-          <Label className="text-xs font-medium text-muted-foreground tracking-wide px-3 mb-1">
+        <div className="flex flex-col gap-2">
+          <h3 className="settings-heading">
             {t("凭据保险库")}
-          </Label>
-          <div className="settings-section overflow-hidden divide-y divide-border/30">
+          </h3>
+          <div className="settings-section overflow-hidden divide-y">
             <div className="flex items-start gap-3 px-4 py-3">
               <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               <div>

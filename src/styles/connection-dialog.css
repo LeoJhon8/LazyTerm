@@ -1,0 +1,51 @@
+@layer components {
+  .connection-dialog {
+    /* 编辑窗口只保留表单宽度，和带协议栏的窗口共用尺寸基准。 */
+    --connection-entry-width: 704px;
+    --connection-sidebar-width: --spacing(41);
+    --connection-width: calc(var(--connection-entry-width) - var(--connection-sidebar-width));
+    --connection-divider: var(--mobile-divider, var(--desktop-divider));
+    --connection-tint: var(--mobile-tint, var(--session-selected));
+  }
+
+  .connection-entry-dialog {
+    --connection-width: var(--connection-entry-width);
+  }
+
+  .connection-fields {
+    container: connection-fields / inline-size;
+    /* 保持新建和编辑表单的字段对齐。 */
+    scrollbar-gutter: stable;
+  }
+
+  .connection-endpoint,
+  .connection-pair {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .connection-endpoint {
+    grid-template-columns: minmax(0, 1fr) minmax(6rem, 24%);
+    gap: --spacing(3);
+  }
+
+  .connection-endpoint input[type="number"] {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @container connection-fields (max-width: 300px) {
+    .connection-endpoint,
+    .connection-pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+
+  .connection-actions > button {
+    min-width: --spacing(20);
+  }
+
+  .mobile-dialog .connection-actions > button {
+    min-height: --spacing(11);
+  }
+}

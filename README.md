@@ -1,55 +1,99 @@
-<p align="center">
-  <img src="./src-tauri/icons/LazyTerm-128.png" width="96" height="96" alt="LazyTerm 图标">
-</p>
+<h1 align="center"><img src="./src-tauri/icons/LazyTerm.svg" width="64" height="64" align="middle" alt="">&nbsp; LazyTerm</h1>
 
-<h1 align="center">LazyTerm</h1>
-
-<p align="center">面向桌面多协议运维与 Android SSH 的现代终端工作区</p>
+<p align="center">在桌面端并排使用终端与远程桌面，在 Android 上通过 SSH 连接主机</p>
 
 <p align="center">
-  <strong>简体中文</strong> · <a href="./README_EN.md">English</a>
+  <a href="https://github.com/LeoJhon8/LazyTerm/releases"><img src="./docs/assets/readme/releases.svg" width="176" height="40" alt="前往 GitHub Releases 下载 LazyTerm"></a>
 </p>
 
-LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把本地 Shell、SSH、RDP、VNC、串口、Telnet 与 SFTP 文件传输整合到一个可分屏、可定制的工作区；Android 版面向随身 SSH 运维，提供适合触屏的精简界面。
-
-它适合同时管理多台主机、混合使用字符终端与远程桌面，或为不同项目保存可重复打开的连接与布局模板。
+<p align="center">
+  <a href="#当前构建平台">支持平台</a> &nbsp;·&nbsp;
+  <a href="./docs/user/getting-started.md">快速开始</a> &nbsp;·&nbsp;
+  <a href="./docs/README.md">文档</a> &nbsp;·&nbsp;
+  <a href="./README_EN.md">English</a>
+</p>
 
 ## 演示
 
-以下画面录自仓库内置的安全演示模式，统一使用英文界面；所有会话和文件都在内存中模拟，不会连接真实服务器或写入本机文件。
+<p align="center">
+  <a name="拖拽分屏工作区"></a>
+  <img src="./docs/assets/demo/split-workspace.gif" width="960" alt="LazyTerm 拖拽标签页创建分屏工作区演示">
+</p>
 
-### 终端与快捷命令
+<p align="center"><em>拖动标签页，将多个终端并排放在同一工作区。</em></p>
+
+<details>
+  <summary><a name="终端与快捷命令"></a><strong>终端与快捷命令</strong></summary>
 
 <p align="center">
   <img src="./docs/assets/demo/terminal-workflow.gif" width="960" alt="LazyTerm 模拟终端与快捷命令演示">
 </p>
 
-### 拖拽分屏工作区
+</details>
 
-<p align="center">
-  <img src="./docs/assets/demo/split-workspace.gif" width="960" alt="LazyTerm 拖拽标签页创建分屏工作区演示">
-</p>
-
-### 自动重连
+<details>
+  <summary><a name="自动重连"></a><strong>自动重连</strong></summary>
 
 <p align="center">
   <img src="./docs/assets/demo/automatic-reconnect.gif" width="960" alt="LazyTerm 连接中断后自动重连演示">
 </p>
 
+</details>
+
+> 演示使用内置的英文界面。会话和文件均在内存中模拟，不连接真实服务器，也不写入本机文件。
+
+## 当前构建平台
+
+| 平台 | 当前构建路径 | 支持范围 |
+| --- | --- | --- |
+| **Android ARM64** | GitHub Actions 生成签名 APK | SSH 移动端功能 |
+| **Windows x64** | GitHub Actions 生成 NSIS / MSI；也可本地构建 | 完整桌面功能；FreeRDP、MsTscAx |
+| **macOS Apple Silicon** | GitHub Actions 生成 DMG；也可本地构建 | 完整桌面功能；FreeRDP |
+| **Linux** | 安装 Tauri 与原生库依赖后从源码构建 | 完整桌面功能；FreeRDP |
+
+预构建产物、SHA-256 校验文件和构建来源证明统一发布到 [GitHub Releases](https://github.com/LeoJhon8/LazyTerm/releases)，发布成功后单向同步到 Gitee。应用内更新会优先探测 GitHub Releases；GitHub 超时、不可访问或没有有效安装包时自动回退到 Gitee。维护者发布步骤见[发布流程](./docs/developer/release-process.md)。
+
+### Android 支持范围
+
+Android 正式版支持 Android 7.0（API 24）及以上的 ARM64 真机，应用包名为 `com.lazyterm`。移动端当前专注于 SSH，支持：
+
+- SSH 密码、私钥和交互式认证，以及保存和管理 SSH 配置。
+- 多终端标签、命令历史、快捷命令、主题与终端字体设置。
+- 可隐藏的历史/快捷命令入口，以及 `Esc`、`Tab`、方向键、`Ctrl` 等移动终端按键栏。
+- SSH 后台保活、状态通知、自动重连，以及应用内检查、下载并调用系统安装器更新 APK。
+
+Android 当前不提供本地 Shell、Telnet、串口、RDP、VNC、SFTP、桌面分屏/工作区模板、AI 助手和 Git 配置同步。x86_64 APK 仅用于开发阶段的模拟器调试，不作为正式发布产物。
+
+### iOS 适配状态
+
+iPhone 和 iPad 的 SSH 客户端正在适配中。可通过 GitHub Actions 手动构建未签名真机 IPA 和模拟器应用，暂无正式签名版本。参见 [iOS 云端构建与开发说明](./docs/developer/ios.md)。
+
 ## 核心能力
 
+LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把本地 Shell、SSH、RDP、VNC、串口、Telnet 与 SFTP 文件传输整合到一个可分屏、可定制的工作区；Android 版面向随身 SSH 运维，提供适合触屏的精简界面。
+
+它适合同时管理多台主机、混合使用字符终端与远程桌面，或为不同项目保存可重复打开的连接与布局模板。
+
+### 会话与工作区
+
 - **统一多协议工作区**：本地终端、SSH、Telnet、串口、RDP 和 VNC 使用相同的标签页与分屏模型。
-- **Android SSH 真机版**：支持 ARM64 Android 设备，提供 SSH 配置、多终端标签、历史命令、快捷命令、主题、移动端按键栏、后台保活与应用内更新。
 - **递归分屏与工作区模板**：支持任意层级的横向/纵向分屏，并可保存会话组合、比例、焦点和字体覆盖。
+- **可定制应用布局**：会话树、历史、快捷命令和 AI 助手可放入可调整的侧边或底部插槽。
+- **现代终端体验**：基于 xterm.js，提供搜索、自动补全、命令时间线、快捷命令、历史记录和字体缩放。
+
+### 远程访问与传输
+
+- **Android SSH 真机版**：支持 ARM64 Android 设备，提供 SSH 配置、多终端标签、历史命令、快捷命令、主题、移动端按键栏、后台保活与应用内更新。
 - **两条 RDP 路径**：FreeRDP 在 WebView 内通过 Canvas 渲染；Windows 可选 MsTscAx 原生宿主。
 - **完整 VNC 交互**：支持区域帧、远端光标、剪贴板、文本输入、组合键和远端尺寸调整。
 - **SFTP 文件传输**：通过可折叠侧栏浏览远端目录，支持持久会话、批量上传/下载、进度展示和取消操作。
-- **现代终端体验**：基于 xterm.js，提供搜索、自动补全、命令时间线、快捷命令、历史记录和字体缩放。
-- **连接可靠性**：统一展示连接阶段和错误；SSH、Telnet、串口、RDP、VNC 对可重试故障执行退避重连。
 - **自适应图形质量**：根据焦点、面板可见性和应用可见性调整 RDP/VNC 帧率与图像质量。
+
+### 连接与配置
+
+- **连接可靠性**：统一展示连接阶段和错误；SSH、Telnet、串口、RDP、VNC 对可重试故障执行退避重连。
 - **凭据保险库**：敏感字段使用 AES-GCM 加密，支持可选主密码；会话配置只保存凭据引用。
 - **AI 助手**：可配置 OpenAI 兼容接口进行流式对话。
-- **可定制应用布局**：会话树、历史、快捷命令和 AI 助手可放入可调整的侧边或底部插槽。
 - **配置同步与更新**：主要配置可显式同步到 Git 仓库，并提供应用更新检查、下载与安装能力。
 
 ## 协议支持
@@ -64,31 +108,38 @@ LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把�
 | VNC | Canvas | LibVNCClient FFI | 支持输入、光标、剪贴板和质量策略 |
 | SFTP | 文件传输弹窗 | russh-sftp | 支持上传、下载、远端浏览、进度和取消 |
 
-### iOS 适配状态
+## 使用概览
 
-iPhone 和 iPad 的 SSH 客户端正在适配中。可通过 GitHub Actions 手动构建未签名真机 IPA 和模拟器应用，暂无正式签名版本。参见 [iOS 云端构建与开发说明](docs/developer/ios.md)。
+1. 从欢迎页、快速连接或会话树新建连接。
+2. 使用标签页和分屏同时放置终端、RDP 与 VNC 会话。
+3. 将常用连接按文件夹组织；多面板布局可另存为工作区模板。
+4. 从 SSH 节点选择上传或下载。SFTP 默认打开右侧模块栏，并在标题栏显示图标。
+5. 在设置中配置外观、终端行为、布局插槽、凭据、AI 助手和 Git 同步。
+6. 使用专注模式或沉浸模式减少界面干扰。
 
-### Android 支持范围
+## 常用快捷键
 
-Android 正式版支持 Android 7.0（API 24）及以上的 ARM64 真机，应用包名为 `com.lazyterm`。移动端当前专注于 SSH，支持：
+| 快捷键 | 功能 |
+| --- | --- |
+| <kbd>Ctrl</kbd> + <kbd>F</kbd> | 搜索当前终端缓冲区 |
+| <kbd>Ctrl</kbd> + <kbd>鼠标滚轮</kbd> | 调整当前终端字体大小 |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> | 复制终端选中内容 |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>V</kbd> | 粘贴到终端 |
+| <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd> | 切换专注模式 |
+| <kbd>F11</kbd> | 切换沉浸模式 |
 
-- SSH 密码、私钥和交互式认证，以及保存和管理 SSH 配置。
-- 多终端标签、命令历史、快捷命令、主题与终端字体设置。
-- 可隐藏的历史/快捷命令入口，以及 `Esc`、`Tab`、方向键、`Ctrl` 等移动终端按键栏。
-- SSH 后台保活、状态通知、自动重连，以及应用内检查、下载并调用系统安装器更新 APK。
+完整说明见 [快捷键文档](./docs/user/shortcuts.md)。
 
-Android 当前不提供本地 Shell、Telnet、串口、RDP、VNC、SFTP、桌面分屏/工作区模板、AI 助手和 Git 配置同步。x86_64 APK 仅用于开发阶段的模拟器调试，不作为正式发布产物。
+## 文档
 
-## 当前构建平台
-
-| 平台 | 当前构建路径 | 支持范围 |
-| --- | --- | --- |
-| Android ARM64 | GitHub Actions 生成签名 APK | SSH 移动端功能 |
-| Windows x64 | GitHub Actions 生成 NSIS / MSI；也可本地构建 | 完整桌面功能；FreeRDP、MsTscAx |
-| macOS Apple Silicon | GitHub Actions 生成 DMG；也可本地构建 | 完整桌面功能；FreeRDP |
-| Linux | 安装 Tauri 与原生库依赖后从源码构建 | 完整桌面功能；FreeRDP |
-
-预构建产物、SHA-256 校验文件和构建来源证明统一发布到 [GitHub Releases](https://github.com/LeoJhon8/LazyTerm/releases)，发布成功后单向同步到 Gitee。应用内更新会优先探测 GitHub Releases；GitHub 超时、不可访问或没有有效安装包时自动回退到 Gitee。维护者发布步骤见[发布流程](./docs/developer/release-process.md)。
+| 文档 | 内容 |
+| --- | --- |
+| [文档索引](./docs/README.md) | 所有用户与开发者文档 |
+| [快速开始](./docs/user/getting-started.md) | 环境、启动与首次使用 |
+| [功能说明](./docs/user/features.md) | 各协议与工作区能力 |
+| [故障排查](./docs/user/troubleshooting.md) | 连接、构建和原生依赖问题 |
+| [架构设计](./docs/developer/architecture.md) | 状态归属、连接编排、IPC 和持久化边界 |
+| [开发工作流](./docs/developer/development-workflow.md) | 日常开发与变更注意事项 |
 
 ## 快速开始
 
@@ -168,28 +219,6 @@ npm run lint
 cargo check --manifest-path .\src-tauri\Cargo.toml
 ```
 
-## 使用概览
-
-1. 从欢迎页、快速连接或会话树新建连接。
-2. 使用标签页和分屏同时放置终端、RDP 与 VNC 会话。
-3. 将常用连接按文件夹组织；多面板布局可另存为工作区模板。
-4. 从 SSH 节点选择上传或下载。SFTP 默认打开右侧模块栏，并在标题栏显示图标。
-5. 在设置中配置外观、终端行为、布局插槽、凭据、AI 助手和 Git 同步。
-6. 使用专注模式或沉浸模式减少界面干扰。
-
-## 常用快捷键
-
-| 快捷键 | 功能 |
-| --- | --- |
-| `Ctrl + F` | 搜索当前终端缓冲区 |
-| `Ctrl + 鼠标滚轮` | 调整当前终端字体大小 |
-| `Ctrl + Shift + C` | 复制终端选中内容 |
-| `Ctrl + Shift + V` | 粘贴到终端 |
-| `Ctrl + Shift + F` | 切换专注模式 |
-| `F11` | 切换沉浸模式 |
-
-完整说明见 [快捷键文档](./docs/user/shortcuts.md)。
-
 ## 架构概览
 
 ```text
@@ -210,24 +239,10 @@ React UI
 
 完整说明见 [架构设计](./docs/developer/architecture.md)，RDP 双后端细节见 [RDP 架构](./docs/developer/rdp-architecture.md)。
 
-## 数据与安全边界
-
-- 右键固定的标签页会保存连接配置和分屏布局，重启应用后自动尝试重连。普通标签页随应用退出而关闭。
-- 设置、会话树、工作区模板、快捷命令和其他用户配置保存在 WebView localStorage。
-- Git 同步以 localStorage 为主数据源，仅在用户触发时读写仓库根目录的 `lazy-term-config.json`。
-- 凭据保险库保存加密文档；启用主密码后使用 PBKDF2-SHA-256 派生密钥。
-- 工作区模板和会话树使用 `credentialId` 引用凭据，不应包含明文密码、API Key、私钥正文或私钥口令。
-- AI 助手的 API Key 由凭据保险库管理；AI 配置只保存服务地址、模型与凭据引用。
-
-常见应用数据目录：
-
-| 平台 | 路径 |
-| --- | --- |
-| Windows | `%APPDATA%/LazyTerm/` |
-| macOS | `~/Library/Application Support/LazyTerm/` |
-| Linux | `~/.config/LazyTerm/` |
-
 ## 项目结构
+
+<details>
+  <summary>查看前端和原生端目录</summary>
 
 ```text
 src/
@@ -250,16 +265,24 @@ src-tauri/
   capabilities/           # Tauri 权限配置
 ```
 
-## 文档
+</details>
 
-| 文档 | 内容 |
+## 数据与安全边界
+
+- 右键固定的标签页会保存连接配置和分屏布局，重启应用后自动尝试重连。普通标签页随应用退出而关闭。
+- 设置、会话树、工作区模板、快捷命令和其他用户配置保存在 WebView localStorage。
+- Git 同步以 localStorage 为主数据源，仅在用户触发时读写仓库根目录的 `lazy-term-config.json`。
+- 凭据保险库保存加密文档；启用主密码后使用 PBKDF2-SHA-256 派生密钥。
+- 工作区模板和会话树使用 `credentialId` 引用凭据，不应包含明文密码、API Key、私钥正文或私钥口令。
+- AI 助手的 API Key 由凭据保险库管理；AI 配置只保存服务地址、模型与凭据引用。
+
+常见应用数据目录：
+
+| 平台 | 路径 |
 | --- | --- |
-| [文档索引](./docs/README.md) | 所有用户与开发者文档 |
-| [快速开始](./docs/user/getting-started.md) | 环境、启动与首次使用 |
-| [功能说明](./docs/user/features.md) | 各协议与工作区能力 |
-| [故障排查](./docs/user/troubleshooting.md) | 连接、构建和原生依赖问题 |
-| [架构设计](./docs/developer/architecture.md) | 状态归属、连接编排、IPC 和持久化边界 |
-| [开发工作流](./docs/developer/development-workflow.md) | 日常开发与变更注意事项 |
+| Windows | `%APPDATA%/LazyTerm/` |
+| macOS | `~/Library/Application Support/LazyTerm/` |
+| Linux | `~/.config/LazyTerm/` |
 
 ## 常见问题
 

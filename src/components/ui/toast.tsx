@@ -68,7 +68,7 @@ export const toast = {
 const toastConfig = {
   success: {
     icon: CheckCircle,
-    className: "text-emerald-700 dark:text-emerald-400",
+    className: "text-success",
   },
   error: {
     icon: XCircle,

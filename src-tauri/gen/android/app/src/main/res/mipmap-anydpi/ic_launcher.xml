@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <size android:width="48dp" android:height="48dp" />
+            <solid android:color="@color/ic_launcher_background" />
+            <corners android:radius="11dp" />
+        </shape>
+    </item>
+    <item android:drawable="@drawable/lazyterm_mark"
+        android:left="6.4dp" android:right="6.4dp" android:top="6.4dp" android:bottom="6.4dp" />
+</layer-list>

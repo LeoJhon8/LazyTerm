@@ -101,7 +101,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
         <FolderSync className={cn("size-4 shrink-0", unavailable ? "text-destructive" : "text-primary")} aria-hidden="true" />
         <div className="module-title-text min-w-0">
           <div className="module-heading">SFTP · {targetNode.name}</div>
-          <div className="truncate text-[11px] text-muted-foreground">{demoText("label")}</div>
+          <div className="truncate text-2xs text-muted-foreground">{demoText("label")}</div>
         </div>
       </div>
     </header>
@@ -116,7 +116,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
           <button type="button" disabled={mode !== "download" || progress !== null} onClick={() => setSelected((items) => checked ? items.filter((item) => item !== entry.path) : [...items, entry.path])}>
             {mode === "download" ? checked ? <CheckSquare className="h-4 w-4 text-primary" /> : <Square className="h-4 w-4 text-muted-foreground" /> : <span className="block h-4 w-4" />}
           </button>
-          {entry.is_dir ? <Folder className="h-4 w-4 text-blue-500" /> : <File className="h-4 w-4 text-muted-foreground" />}
+          {entry.is_dir ? <Folder className="h-4 w-4 text-folder" /> : <File className="h-4 w-4 text-muted-foreground" />}
           <button type="button" className="min-w-0 flex-1 truncate text-left" onDoubleClick={() => entry.is_dir && setPath(entry.path)}>{entry.name}</button>
           <span className="text-xs text-muted-foreground">{entry.is_dir ? "—" : `${entry.size} B`}</span>
         </div>;

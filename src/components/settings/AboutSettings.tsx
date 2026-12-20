@@ -14,7 +14,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { IS_UPDATE_SUPPORTED } from "@/config/update-config";
 import { useI18n } from "@/i18n";
 import { notifyUpdateAvailable } from "@/hooks/useUpdateNotification";
@@ -187,15 +186,15 @@ export function AboutSettings() {
   return (
     <>
       <div className="flex flex-col h-full relative">
-        <div className="flex flex-col gap-6 pb-10 px-1">
+        <div className="flex flex-col gap-6">
           {/* 关于 */}
-          <div className="flex flex-col gap-1">
-            <Label className="text-xs font-medium text-muted-foreground tracking-wide px-3 mb-1">{t("关于")}</Label>
-            <div className="settings-section overflow-hidden divide-y divide-border/30">
+          <div className="flex flex-col gap-2">
+            <h3 className="settings-heading">{t("关于")}</h3>
+            <div className="settings-section overflow-hidden divide-y">
               <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <div>
-                  <div className="flex items-center gap-2 text-base font-semibold">
-                    <AppLogo className="size-6" />
+                  <div className="app-brand text-base font-semibold">
+                    <AppLogo variant="about" />
                     LazyTerm
                   </div>
                   <div className="text-xs text-muted-foreground mt-0.5">{t("当前版本：{version}", { version: displayedVersion })}</div>
@@ -208,7 +207,7 @@ export function AboutSettings() {
 
               {(updateStatus || downloadProgress !== null) && (
                 <div className="px-4 py-3">
-                  <div className="p-3 rounded-lg bg-primary/10 text-primary text-sm font-medium border border-primary/20 space-y-3">
+                  <div className="space-y-3 border-l-2 border-primary pl-3 text-sm text-foreground">
                     {updateStatus && <div className="leading-relaxed">{updateStatus}</div>}
                     {latestUpdateUrl && downloadProgress === null && (
                       <div className="flex flex-wrap gap-2">

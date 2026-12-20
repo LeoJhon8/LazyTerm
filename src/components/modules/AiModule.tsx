@@ -330,7 +330,7 @@ function MarkdownContent({
   }), [allowTerminalInsertion]);
 
   return (
-    <div className="min-w-0 max-w-full overflow-hidden break-words text-[12px] leading-5 [overflow-wrap:anywhere] [&_blockquote]:my-2 [&_blockquote]:min-w-0 [&_blockquote]:border-l-2 [&_blockquote]:border-primary/50 [&_blockquote]:pl-3 [&_h1]:my-2 [&_h1]:break-words [&_h1]:text-base [&_h1]:font-semibold [&_h2]:my-2 [&_h2]:break-words [&_h2]:text-sm [&_h2]:font-semibold [&_h3]:my-1.5 [&_h3]:break-words [&_h3]:font-semibold [&_li]:my-0.5 [&_li]:break-words [&_ol]:my-2 [&_ol]:min-w-0 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1.5 [&_p]:break-words [&_table]:my-2 [&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_td]:break-words [&_td]:border [&_td]:border-border/50 [&_td]:p-1.5 [&_td]:[overflow-wrap:anywhere] [&_th]:break-words [&_th]:border [&_th]:border-border/50 [&_th]:p-1.5 [&_th]:[overflow-wrap:anywhere] [&_ul]:my-2 [&_ul]:min-w-0 [&_ul]:list-disc [&_ul]:pl-5">
+    <div className="min-w-0 max-w-full overflow-hidden break-words text-xs leading-5 [overflow-wrap:anywhere] [&_blockquote]:my-2 [&_blockquote]:min-w-0 [&_blockquote]:border-l-2 [&_blockquote]:border-primary/50 [&_blockquote]:pl-3 [&_h1]:my-2 [&_h1]:break-words [&_h1]:text-base [&_h1]:font-semibold [&_h2]:my-2 [&_h2]:break-words [&_h2]:text-sm [&_h2]:font-semibold [&_h3]:my-1.5 [&_h3]:break-words [&_h3]:font-semibold [&_li]:my-0.5 [&_li]:break-words [&_ol]:my-2 [&_ol]:min-w-0 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1.5 [&_p]:break-words [&_table]:my-2 [&_table]:w-full [&_table]:table-fixed [&_table]:border-collapse [&_td]:break-words [&_td]:border [&_td]:border-border/50 [&_td]:p-1.5 [&_td]:[overflow-wrap:anywhere] [&_th]:break-words [&_th]:border [&_th]:border-border/50 [&_th]:p-1.5 [&_th]:[overflow-wrap:anywhere] [&_ul]:my-2 [&_ul]:min-w-0 [&_ul]:list-disc [&_ul]:pl-5">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {content}
       </ReactMarkdown>
@@ -583,7 +583,7 @@ function AiWorkspace() {
             return (
               <div key={message.id}>
                 {isNewTopic && (
-                  <div className="mb-3 flex items-center gap-2 text-[10px] text-muted-foreground">
+                  <div className="mb-3 flex items-center gap-2 text-3xs text-muted-foreground">
                     <span className="h-px flex-1 bg-border/60" />
                     <span>{t("新话题")}</span>
                     <span className="h-px flex-1 bg-border/60" />
@@ -609,12 +609,12 @@ function AiWorkspace() {
                         </div>
                       )
                     ) : (
-                      <div className="whitespace-pre-wrap break-words text-[12px] leading-5">{message.content}</div>
+                      <div className="whitespace-pre-wrap break-words text-xs leading-5">{message.content}</div>
                     )}
 
                     {message.role === "assistant" && message.content && (
                       <div className="mt-1 flex items-center justify-between gap-2">
-                        <span className="text-[10px] text-muted-foreground">
+                        <span className="text-3xs text-muted-foreground">
                           {message.status === "streaming" && t("正在生成...")}
                           {message.status === "interrupted" && t("已停止")}
                           {message.status === "failed" && t("请求失败")}
@@ -646,7 +646,7 @@ function AiWorkspace() {
           {t("关联当前话题")}
         </label>
 
-        <div className="rounded-lg border border-border/60 bg-background/70 transition-colors focus-within:border-primary/70 focus-within:ring-2 focus-within:ring-ring">
+        <div className="rounded-lg border border-border/60 bg-background/70 transition-colors focus-within:border-focus-edge focus-within:ring-focus focus-within:ring-ring">
           <Textarea
             value={input}
             onChange={(event) => setInput(event.target.value)}

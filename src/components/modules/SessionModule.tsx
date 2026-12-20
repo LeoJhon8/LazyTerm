@@ -778,7 +778,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
 
       {/* 本地终端弹窗 */}
       <Dialog open={dialog.isOpen('local')} onOpenChange={() => dialog.close()}>
-        <ConnectionDialogContent title={t("本地终端")} className="sm:max-w-165">
+        <ConnectionDialogContent title={t("本地终端")}>
           <LocalForm
             initialConfig={editNode?.type === "local" ? editNode.config as LocalConfig : undefined}
             submitLabel="保存"
@@ -798,7 +798,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
       </Dialog>
 
       <Dialog open={dialog.isOpen('ssh')} onOpenChange={() => dialog.close()}>
-        <ConnectionDialogContent title={t("编辑 SSH 配置")} className="sm:max-w-165">
+        <ConnectionDialogContent title={t("编辑 SSH 配置")}>
           {editNode?.type === "ssh" && (
             <SshForm
               key={editNode.id}

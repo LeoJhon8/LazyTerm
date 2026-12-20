@@ -74,7 +74,7 @@ function SelectionAction({ label, hint, icon: Icon, action, disabled }: {
       <TooltipTrigger asChild>
         <Button
           type="button" variant="ghost"
-          className="h-12 min-w-11 shrink-0 select-none flex-col gap-1 px-1.5 py-1 text-[11px] leading-tight aria-disabled:opacity-50"
+          className="h-12 min-w-11 shrink-0 select-none flex-col gap-1 px-1.5 py-1 text-2xs leading-tight active:bg-(--mobile-pressed) aria-disabled:opacity-50"
           aria-disabled={disabled}
           onPointerDown={(event) => {
             if (!event.isPrimary) return;
@@ -229,7 +229,7 @@ export function AndroidTerminalControls({ instance, paneId, clampFontSize, onCop
       {layout && !layout.adjusting && (
         <div
           ref={toolbar}
-          className="absolute left-1/2 top-0 z-30 flex w-max max-w-full -translate-x-1/2 overflow-x-auto rounded-xl border bg-popover p-1 text-popover-foreground shadow-lg"
+          className="absolute left-1/2 top-0 z-30 flex w-max max-w-full -translate-x-1/2 overflow-x-auto rounded-lg border border-(--mobile-divider) bg-popover p-1 text-popover-foreground shadow-(--dialog-shadow) [&_svg]:stroke-[1.7]"
           onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
           onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}
         >
@@ -256,14 +256,14 @@ export function AndroidTerminalControls({ instance, paneId, clampFontSize, onCop
         </div>
       )}
       {preview !== null && (
-        <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-lg bg-background/95 px-4 py-2 text-sm shadow">
+        <div className="pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-lg border border-(--mobile-divider) bg-popover px-4 py-2 text-sm text-popover-foreground shadow-(--dialog-shadow)">
           {t("字号 {size} px", { size: preview })}
         </div>
       )}
       {showJump && !layout && (
         <Button
           type="button" variant="outline" size="icon"
-          className="absolute bottom-3 right-3 z-20 size-11 rounded-full bg-background/95 shadow-md"
+          className="absolute bottom-3 right-3 z-20 size-11 rounded-full border-(--mobile-divider) bg-(--mobile-surface) text-(--mobile-emphasis) shadow-md active:bg-(--mobile-pressed)"
           aria-label={t("回到底部")}
           onPointerDown={(event) => event.preventDefault()}
           onClick={() => {

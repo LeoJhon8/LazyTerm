@@ -12,9 +12,9 @@ export function LocalAdminOption({ checked, onCheckedChange }: {
   const { t } = useI18n();
 
   return (
-    <div className="flex items-center gap-3 border-t border-border/60 pt-2">
-      <Label htmlFor={id} className="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 text-[13px] leading-5">
-        <ShieldAlert className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+    <div className="flex items-center gap-3 border-b border-(--connection-divider) pb-3 last:border-b-0 last:pb-0">
+      <Label htmlFor={id} className="flex min-h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 text-ui leading-5">
+        <ShieldAlert className="size-4 shrink-0 text-warning" aria-hidden="true" />
         {t("以管理员身份运行")}
       </Label>
       <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} />

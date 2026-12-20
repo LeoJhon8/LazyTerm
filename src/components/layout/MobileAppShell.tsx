@@ -235,12 +235,12 @@ export function MobileAppShell() {
     >
       <header className="mobile-app-header">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <AppLogo className="size-5" />
-            <span className="truncate text-sm font-semibold tracking-wide">LazyTerm</span>
+          <div className="app-brand">
+            <AppLogo variant="compact" />
+            <span className="truncate text-sm font-semibold">LazyTerm</span>
             <MoodButton />
           </div>
-          <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+          <div className="mobile-session-summary flex items-center gap-2 text-2xs text-muted-foreground">
             <span className="truncate">{focusSession?.title || "SSH"}</span>
             {IS_ANDROID && focusSession && <AndroidConnectionStatus phase={focusSession.connectionStatus.phase} />}
           </div>
@@ -270,6 +270,7 @@ export function MobileAppShell() {
         {IS_ANDROID && !activePanel && focusSessionId && (
           <Button
             type="button" variant="ghost" size="icon" className="h-11 shrink-0"
+            data-keyboard-visible={imeVisible}
             aria-label={imeVisible ? t("收起键盘") : t("显示键盘")}
             onPointerDown={(event) => event.preventDefault()}
             onClick={() => {
@@ -305,7 +306,7 @@ export function MobileAppShell() {
             {activePanel === "commands" && mobileQuickCommandsVisible && (
               <div className="module-shell">
                 <div className="module-header shrink-0 border-b-0">
-                  <span className="module-heading truncate text-[15px]">{t("快捷命令")}</span>
+                  <span className="module-heading truncate">{t("快捷命令")}</span>
                   <Button type="button" variant="outline" size="sm" onClick={() => setCommandManagerOpen(true)}>
                     {t("管理快捷命令")}
                   </Button>
@@ -315,7 +316,7 @@ export function MobileAppShell() {
                     {commands.length === 0 ? (
                       <div className="py-10 text-center text-sm text-muted-foreground">{t("暂无快捷命令")}</div>
                     ) : commands.map((command) => (
-                      <div key={command.id} className="flex min-w-0 items-stretch gap-1">
+                      <div key={command.id} className="mobile-command-row flex min-w-0 items-stretch gap-1">
                         <Button
                           type="button"
                           variant="outline"
@@ -325,9 +326,9 @@ export function MobileAppShell() {
                         >
                           <span className="min-w-0">
                             <span className="block truncate text-sm font-medium">{command.label}</span>
-                            <code className="block truncate text-[11px] text-muted-foreground">{command.command}</code>
+                            <code className="block truncate text-2xs text-muted-foreground">{command.command}</code>
                           </span>
-                          <Send className="h-4 w-4 shrink-0" />
+                          <Send className="h-4 w-4 shrink-0 text-(--mobile-emphasis)" />
                         </Button>
                         {IS_ANDROID && (
                           <Button
@@ -371,6 +372,7 @@ export function MobileAppShell() {
               key={id}
               type="button"
               className={cn("mobile-bottom-nav-item", active && "is-active")}
+              aria-pressed={active}
               onClick={() => {
                 if (id === "terminal") setActivePanel(null);
                 else setActivePanel((current) => current === id ? null : id);

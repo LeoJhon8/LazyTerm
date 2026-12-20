@@ -20,7 +20,7 @@ export function ConnectionSettings() {
   const {
     rdpBackend,
     autoUpdateChangedSshHostKeys,
-    allowSavedSshPasswordReveal,
+    allowSavedPasswordReveal,
     sshTmuxDetachOtherClients,
     sshReliableNotificationEnabled,
     longCommandThresholdMinutes,
@@ -31,12 +31,12 @@ export function ConnectionSettings() {
   const resolvedRdpBackend = resolveRdpBackend(rdpBackend);
 
   return (
-    <div className="flex flex-col gap-6 px-1 pb-10">
-      <SettingsSection title={t("SSH 连接安全")}>
+    <div className="flex flex-col gap-6">
+      <SettingsSection title={t("连接安全")}>
         <div className="settings-row flex flex-wrap items-center justify-between gap-4 px-4 py-2.5">
           <div className="flex min-w-0 flex-col gap-0.5">
             <Label htmlFor="auto-update-changed-ssh-host-keys" className="text-sm cursor-pointer">
-              {t("主机密钥变更时自动更新")}
+              {t("SSH 主机密钥变更时自动更新")}
             </Label>
             <span className="text-xs text-muted-foreground">
               {t("仅对可信服务器启用。密钥变更时会替换 known_hosts 中的旧记录并继续连接。")}
@@ -51,19 +51,21 @@ export function ConnectionSettings() {
         </div>
         <div className="settings-row flex flex-wrap items-center justify-between gap-4 px-4 py-2.5">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <Label htmlFor="allow-saved-ssh-password-reveal" className="cursor-pointer text-sm">
-              {t("允许查看已保存的 SSH 密码")}
+            <Label htmlFor="allow-saved-password-reveal" className="cursor-pointer text-sm">
+              {t("允许查看已保存的连接密码")}
             </Label>
-            <span id="allow-saved-ssh-password-reveal-description" className="text-xs text-muted-foreground">
-              {t("解锁凭据保险库后，可在编辑已保存的 SSH 连接时点击眼睛图标查看密码。")}
+            <span id="allow-saved-password-reveal-description" className="text-xs text-muted-foreground">
+              {IS_MOBILE
+                ? t("解锁凭据保险库后，可在编辑已保存的 SSH 连接时点击眼睛图标查看密码。")
+                : t("解锁凭据保险库后，可在编辑已保存的 SSH、RDP 或 VNC 连接时点击眼睛图标查看密码。")}
             </span>
           </div>
           <Switch
-            id="allow-saved-ssh-password-reveal"
-            aria-describedby="allow-saved-ssh-password-reveal-description"
+            id="allow-saved-password-reveal"
+            aria-describedby="allow-saved-password-reveal-description"
             className="shrink-0"
-            checked={allowSavedSshPasswordReveal === true}
-            onCheckedChange={(checked) => setSettings({ allowSavedSshPasswordReveal: checked })}
+            checked={allowSavedPasswordReveal === true}
+            onCheckedChange={(checked) => setSettings({ allowSavedPasswordReveal: checked })}
           />
         </div>
       </SettingsSection>
@@ -80,7 +82,7 @@ export function ConnectionSettings() {
             <span className="text-xs text-muted-foreground">
               {t("TUI 使用 OSC 9。Codex 需启用 tui.notifications，并将 tui.notification_method 设为 osc9。")}
             </span>
-            <span className="text-xs text-amber-600 dark:text-amber-400">
+            <span className="text-xs text-warning">
               {t("tmux 后台模式暂不支持此通知。")}
             </span>
           </div>
@@ -197,7 +199,7 @@ export function ConnectionSettings() {
               disabled={!isWindows}
               onValueChange={(value) => setSettings({ rdpBackend: value as ConfigurableRdpBackend })}
             >
-              <SelectTrigger className="h-8 w-44 bg-background/80 border-0 shadow-none focus:ring-1 focus:ring-primary/30 text-sm">
+              <SelectTrigger className="h-8 w-44">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

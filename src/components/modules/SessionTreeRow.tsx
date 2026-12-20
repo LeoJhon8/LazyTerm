@@ -72,23 +72,31 @@ export function NodeRowContent({
       style={{ paddingLeft: `${isOverlay ? 8 : depth * 14 + 6}px` }}
       className={cn(
         "session-row flex items-center gap-2 py-1 px-2 rounded-md text-sm leading-5 relative border-y border-transparent",
-        !IS_MOBILE && "text-[13px]",
+        !IS_MOBILE && "text-ui",
         !isOverlay && "group",
         IS_ANDROID && !isOverlay && "min-h-11 pr-11",
-        !isOverlay && !isSelected && "hover:bg-accent/50",
+        !isOverlay && !isSelected && (IS_MOBILE ? "hover:bg-accent/50" : "hover:bg-(--desktop-hover)"),
         isSelected && !isOverlay && "session-row-selected",
         isOverlay && sessionDragOverlayClass,
-        isUploading && !isOverlay && "border-slate-300/80 bg-amber-100/80 text-amber-950 ring-1 ring-amber-300/80 dark:border-cyan-400/40 dark:bg-cyan-500/16 dark:text-cyan-50 dark:ring-cyan-400/45",
+        isUploading && !isOverlay && "border-transfer-border bg-transfer text-transfer-foreground ring-1 ring-transfer-ring",
 
         // 放置指示器
         isOver && !isDragging && getDropIndicatorClass(dropPos),
       )}
     >
-      <div className="flex items-center gap-2 flex-1 min-w-0">
+      <div className={cn(
+        "flex items-center gap-2 flex-1 min-w-0",
+        !IS_MOBILE && !isOverlay && depth > 0 && "session-branch",
+      )}>
         {isFolder ? (
           <div className="flex shrink-0 items-center gap-1 text-muted-foreground">
             {node.isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-            <Folder className={cn("h-4 w-4", node.isRoot ? "text-primary fill-primary/10" : "text-muted-foreground fill-muted-foreground/10")} />
+            <Folder className={cn(
+              "h-4 w-4",
+              IS_MOBILE
+                ? node.isRoot ? "text-primary fill-primary/10" : "text-muted-foreground fill-muted-foreground/10"
+                : "session-folder",
+            )} />
           </div>
         ) : (
           <div className="shrink-0 pl-[18px]">
@@ -104,7 +112,7 @@ export function NodeRowContent({
               ? <Usb className="h-4 w-4 connection-icon connection-icon-device" />
               : node.type === "telnet"
               ? <Terminal className="h-4 w-4 connection-icon connection-icon-shell" />
-              : <Server className={cn("h-4 w-4 connection-icon connection-icon-remote", isUploading && "text-amber-700 dark:text-cyan-300 animate-pulse")} />
+              : <Server className={cn("h-4 w-4 connection-icon connection-icon-remote", isUploading && "text-transfer-icon animate-pulse")} />
             }
           </div>
         )}
@@ -112,10 +120,10 @@ export function NodeRowContent({
           <span
             className={cn(
               "truncate flex-1 select-none",
-              node.isRoot ? "font-semibold text-foreground" : "text-muted-foreground group-hover:text-foreground",
-              !node.isRoot && (IS_MOBILE || isSelected) && "font-medium",
+              node.isRoot ? "font-semibold text-foreground" : "session-node-label group-hover:text-foreground",
+              !node.isRoot && (isFolder || IS_MOBILE || isSelected) && "font-medium",
               isSelected && !node.isRoot && "text-foreground",
-              isUploading && "text-amber-950 dark:text-cyan-50"
+              isUploading && "text-transfer-foreground"
             )}
           >
             {node.name}
@@ -159,7 +167,7 @@ function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy,
               <button
                 {...(!IS_MOBILE ? { ...attributes, ...listeners } : {})}
                 type="button"
-                className={cn("session-row flex w-full items-center gap-2 rounded-md border-y border-transparent px-2 py-1 text-left leading-5 text-muted-foreground hover:bg-accent/50 hover:text-foreground", IS_MOBILE ? "pr-9 text-sm" : "text-[13px]", IS_ANDROID && "min-h-11 pr-11")}
+                className={cn("session-row flex w-full items-center gap-2 rounded-md border-y border-transparent px-2 py-1 text-left leading-5 text-muted-foreground hover:bg-accent/50 hover:text-foreground", IS_MOBILE ? "pr-9 text-sm" : "text-ui", IS_ANDROID && "min-h-11 pr-11")}
                 style={{ paddingLeft: depth * 14 + 24 }}
                 aria-label={label}
                 onClick={(event) => {

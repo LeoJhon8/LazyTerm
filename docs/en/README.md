@@ -1,8 +1,13 @@
-# LazyTerm Documentation
+<h1 align="center"><img src="../../src-tauri/icons/LazyTerm.svg" width="40" height="40" align="middle" alt="">&nbsp;LazyTerm Documentation</h1>
 
-> [简体中文](../README.md) | **English**
+<p align="center">
+  <a href="../../README_EN.md">Project home</a> &nbsp;·&nbsp;
+  <a href="#user-documentation">User guides</a> &nbsp;·&nbsp;
+  <a href="#developer-documentation">Developers</a> &nbsp;·&nbsp;
+  <a href="../README.md">简体中文</a>
+</p>
 
-This directory contains LazyTerm user guides and maintainer documentation. See the repository [README](../../README_EN.md) for the project overview, feature summary, and primary build commands.
+Follow the [setup guide](./user/getting-started.md) to install LazyTerm and make your first connection. The [project home page](../../README_EN.md) covers features and build commands.
 
 ## User Documentation
 
@@ -19,6 +24,7 @@ This directory contains LazyTerm user guides and maintainer documentation. See t
 | --- | --- |
 | [Architecture design](./developer/architecture.md) | Workspace/session models, connection orchestration, Tauri IPC, Rust backend, and persistence |
 | [Windows development setup](./developer/development-setup-windows.md) | Toolchains, native dependencies, environment variables, and setup scripts |
+| [iOS development guide](../developer/ios.md) (Chinese) | Device and simulator builds, signing, and debugging |
 | [Development workflow](./developer/development-workflow.md) | Daily commands, verification rules, protocol extensions, and bilingual documentation |
 | [Release process](./developer/release-process.md) | Version synchronization, GitHub Release gates, one-way Gitee mirroring, checksums, and provenance |
 | [RDP architecture](./developer/rdp-architecture.md) | FreeRDP, MsTscAx sidecar, connection state, and performance paths |

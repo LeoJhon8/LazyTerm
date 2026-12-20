@@ -1,8 +1,13 @@
-# LazyTerm 文档
+<h1 align="center"><img src="../src-tauri/icons/LazyTerm.svg" width="40" height="40" align="middle" alt="">&nbsp;LazyTerm 文档</h1>
 
-> **简体中文** | [English](./en/README.md)
+<p align="center">
+  <a href="../README.md">项目首页</a> &nbsp;·&nbsp;
+  <a href="#用户文档">用户文档</a> &nbsp;·&nbsp;
+  <a href="#开发者文档">开发者文档</a> &nbsp;·&nbsp;
+  <a href="./en/README.md">English</a>
+</p>
 
-这里收录 LazyTerm 的用户指南和维护者文档。项目入口、功能摘要与构建命令见仓库根目录的 [README](../README.md)。
+首次使用请从[快速开始](./user/getting-started.md)了解安装和连接步骤。功能摘要与构建命令见[项目首页](../README.md)。
 
 ## 用户文档
 
@@ -19,6 +24,7 @@
 | --- | --- |
 | [架构设计](./developer/architecture.md) | 工作区与会话模型、连接编排、Tauri IPC、Rust 后端和持久化边界 |
 | [Windows 开发环境](./developer/development-setup-windows.md) | Windows 工具链、原生依赖、环境变量与初始化脚本 |
+| [iOS 开发说明](./developer/ios.md) | 真机与模拟器构建、签名和调试 |
 | [开发工作流](./developer/development-workflow.md) | 日常命令、验证规则、协议扩展和双语文档维护 |
 | [发布流程](./developer/release-process.md) | 版本同步、GitHub Release 门禁、Gitee 单向镜像、校验和与来源证明 |
 | [RDP 架构](./developer/rdp-architecture.md) | FreeRDP、MsTscAx sidecar、连接状态和性能路径 |

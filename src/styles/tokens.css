@@ -15,8 +15,25 @@
 }
 
 @theme {
+  /* 工具类和手写 CSS 共用 4px 基准，半档用于紧凑布局。 */
+  --spacing: 0.25rem;
+
   --font-sans: "Inter", "Noto Sans SC", "Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
   --font-mono: "Geist Mono", "Cascadia Code", "JetBrains Mono", "Fira Code", "Consolas", monospace;
+
+  /* 微型标记、紧凑说明、辅助文字、列表与标签、正文、弹窗标题、欢迎标题。 */
+  --text-3xs: 0.625rem;
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.5;
+  --text-ui: 0.8125rem;
+  --text-ui--line-height: calc(20 / 13);
+  --text-sm: 0.875rem;
+  --text-sm--line-height: calc(22 / 14);
+  --text-base: 1rem;
+  --text-base--line-height: 1.5;
+  --text-welcome: 1.2rem;
+  --text-welcome--line-height: 1.5;
 
   --font-weight-normal: var(--app-font-weight-normal);
   --font-weight-medium: var(--app-font-weight-medium);
@@ -24,12 +41,16 @@
   --font-weight-bold: var(--app-font-weight-bold);
 
   /* 圆角层级：微件 sm → 控件 md → 卡片/浮层 lg → 弹窗 xl；更大档位统一收敛到 xl。 */
+  --radius: var(--radius-sm);
+  --radius-xs: 2px; /* 仅用于细线指示器和终端选区 */
   --radius-sm: 4px;
   --radius-md: 7px;
   --radius-lg: 9px;
   --radius-xl: 12px;
-  --radius-2xl: 12px;
-  --radius-3xl: 12px;
+  --radius-2xl: var(--radius-xl);
+  --radius-3xl: var(--radius-xl);
+  --radius-4xl: var(--radius-xl);
+  --radius-full: 9999px;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -47,9 +68,23 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-error-foreground: var(--error-foreground);
+  --color-transfer: var(--transfer);
+  --color-transfer-foreground: var(--transfer-foreground);
+  --color-transfer-border: var(--transfer-border);
+  --color-transfer-ring: var(--transfer-ring);
+  --color-transfer-icon: var(--transfer-icon);
+  --color-folder: var(--color-blue-500);
+  --color-powershell: var(--color-blue-500);
+  --color-bash: var(--color-orange-500);
+  --color-wsl: var(--color-purple-500);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --ring-width-focus: 2px;
+  --color-focus-edge: color-mix(in srgb, var(--primary) 70%, transparent);
 }
 
 @layer base {
@@ -57,42 +92,97 @@
     --app-font-weight-normal: 400;
     --app-font-weight-medium: 475;
     --app-font-weight-bold: 550;
+    --brand-gap: --spacing(2);
+    --workspace-inset: 6px;
     --titlebar-height: 42px;
+
+    /* 桌面与移动端的交互颜色都从当前主题推导，兼容用户自定义色板。 */
+    --workspace-edge: color-mix(in srgb, var(--foreground) 6%, transparent);
+    --shell-divider: color-mix(in srgb, var(--foreground) 5%, transparent);
+    --active-tab-surface: color-mix(in srgb, var(--foreground) 10%, var(--background));
+    --session-selected: color-mix(in srgb, var(--primary) 12%, transparent);
+    --session-selected-hover: color-mix(in srgb, var(--primary) 18%, transparent);
+    --session-selected-border: color-mix(in srgb, var(--primary) 10%, transparent);
+    --mobile-session-selected: color-mix(in srgb, var(--primary) 12%, var(--panel));
+    --mobile-session-selected-hover: color-mix(in srgb, var(--primary) 17%, var(--panel));
+    --toolbar-hover: color-mix(in srgb, var(--accent) 52%, transparent);
+    --toolbar-icon: color-mix(in srgb, var(--muted-foreground) 84%, transparent);
+    --floating-surface: color-mix(in srgb, var(--popover) 85%, var(--background));
+    --connection-shell: oklch(0.62 0.09 245);
+    --connection-remote: oklch(0.62 0.09 175);
+    --connection-device: oklch(0.62 0.09 305);
+
+    --success: var(--color-emerald-700);
+    --warning: var(--color-amber-700);
+    --error-foreground: var(--color-red-700);
+    --transfer: color-mix(in srgb, var(--color-amber-100) 80%, transparent);
+    --transfer-foreground: var(--color-amber-950);
+    --transfer-border: color-mix(in srgb, var(--color-slate-300) 80%, transparent);
+    --transfer-ring: color-mix(in srgb, var(--color-amber-300) 80%, transparent);
+    --transfer-icon: var(--warning);
+
     --background: oklch(0.978 0.002 255);
     --foreground: oklch(0.24 0.012 255);
-    --card: oklch(0.997 0.001 255);
+    --card: #fff;
     --card-foreground: oklch(0.236 0.02 245);
-    --popover: oklch(0.997 0.001 255 / 0.96);
+    --popover: #fff;
     --popover-foreground: oklch(0.236 0.02 245);
-    --primary: oklch(0.58 0.115 205);
-    --primary-foreground: oklch(0.99 0.001 255);
+    --primary: #00747b;
+    --primary-foreground: #fff;
     --secondary: oklch(0.948 0.003 255);
     --secondary-foreground: oklch(0.285 0.012 255);
     --muted: oklch(0.94 0.003 255);
     --muted-foreground: oklch(0.51 0.012 255);
-    --accent: oklch(0.932 0.012 205);
+    --accent: oklch(0.944 0.004 255);
     --accent-foreground: oklch(0.29 0.018 235);
     --destructive: oklch(0.62 0.225 25);
     --destructive-foreground: oklch(0.985 0.002 255);
-    --border: oklch(0.865 0.006 255 / 0.72);
-    --input: oklch(0.84 0.006 255 / 0.85);
-    --ring: oklch(0.62 0.09 205 / 0.36);
+    --border: color-mix(in srgb, var(--foreground) 13%, transparent);
+    --input: color-mix(in srgb, var(--foreground) 24%, transparent);
+    --ring: var(--primary);
 
     --panel: color-mix(in srgb, white 82%, transparent);
     --panel-strong: color-mix(in srgb, white 90%, transparent);
-    --panel-border: color-mix(in srgb, oklch(0.72 0.006 255) 24%, transparent);
-    --panel-shadow: 0 14px 40px rgba(15, 23, 42, 0.055);
-    --panel-glow: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+    --panel-border: var(--border);
+    --panel-shadow: 0 3px 10px rgb(15 23 42 / 6%);
+    --panel-glow: inset 0 0 transparent;
     --app-gradient-a: rgba(148, 163, 184, 0.08);
     --app-gradient-b: rgba(148, 163, 184, 0.055);
     --app-gradient-c: rgba(14, 165, 233, 0.045);
     --titlebar-surface: var(--card);
     --titlebar-surface-hover: color-mix(in srgb, var(--accent) 42%, var(--card) 58%);
     --terminal-shell: color-mix(in srgb, white 70%, transparent);
-    --terminal-border: color-mix(in srgb, oklch(0.68 0.006 255) 22%, transparent);
+    --terminal-border: var(--border);
+  }
+
+  /* 浅色和桌面深色共用单线焦点，选中行只保留左侧标记。 */
+  :root:not(.dark),
+  :root:has(.desktop-frame) {
+    --ring-width-focus: 1px;
+    --color-focus-edge: transparent;
+    --session-selected-border: transparent;
+  }
+
+  :root:not(.dark) {
+    --workspace-edge: color-mix(in srgb, var(--foreground) 10%, transparent);
+    --shell-divider: color-mix(in srgb, var(--foreground) 8%, transparent);
+    --session-selected: color-mix(in srgb, var(--primary) 9%, transparent);
+    --session-selected-hover: color-mix(in srgb, var(--primary) 14%, transparent);
+    --mobile-session-selected: color-mix(in srgb, var(--primary) 9%, var(--panel));
+    --mobile-session-selected-hover: color-mix(in srgb, var(--primary) 14%, var(--panel));
+    --floating-shadow: 0 6px 20px rgb(15 23 42 / 10%), 0 1px 3px rgb(15 23 42 / 6%);
   }
 
   .dark {
+    --success: var(--color-emerald-400);
+    --warning: var(--color-amber-400);
+    --error-foreground: var(--color-red-300);
+    --transfer: color-mix(in srgb, var(--color-cyan-500) 16%, transparent);
+    --transfer-foreground: var(--color-cyan-50);
+    --transfer-border: color-mix(in srgb, var(--color-cyan-400) 40%, transparent);
+    --transfer-ring: color-mix(in srgb, var(--color-cyan-400) 45%, transparent);
+    --transfer-icon: var(--color-cyan-300);
+
     --background: oklch(0.178 0.016 255);
     --foreground: oklch(0.952 0.01 95);
     --card: oklch(0.23 0.014 250 / 0.9);
@@ -117,6 +207,7 @@
     --panel-strong: color-mix(in srgb, oklch(0.25 0.015 252) 94%, transparent);
     --panel-border: color-mix(in srgb, oklch(0.7 0.03 200) 18%, transparent);
     --panel-shadow: 0 24px 60px rgba(2, 6, 23, 0.34);
+    --floating-shadow: 0 16px 40px rgb(0 0 0 / 16%), 0 2px 8px rgb(0 0 0 / 8%);
     --panel-glow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
     --app-gradient-a: rgba(36, 178, 160, 0.16);
     --app-gradient-b: rgba(251, 191, 36, 0.1);
@@ -127,7 +218,46 @@
     --terminal-border: color-mix(in srgb, oklch(0.72 0.03 198) 16%, transparent);
   }
 
-  /* 桌面深色外观。变量放在根节点上，让弹出菜单也使用同一套颜色。 */
+  /* 移动浮层通过 Portal 挂到 body，和主界面使用同一组主题色。 */
+  .mobile-app-shell,
+  .mobile-dialog,
+  .mobile-dialog-overlay {
+    --mobile-bar: color-mix(in srgb, var(--panel-strong) 72%, var(--background));
+    --mobile-surface: color-mix(in srgb, var(--card) 88%, var(--background));
+    --mobile-divider: color-mix(in srgb, var(--foreground) 10%, transparent);
+    --mobile-label: color-mix(in srgb, var(--foreground) 78%, var(--muted-foreground));
+    --mobile-emphasis: var(--primary);
+    --mobile-tint: color-mix(in srgb, var(--primary) 9%, transparent);
+    --mobile-pressed: color-mix(in srgb, var(--primary) 15%, var(--mobile-surface));
+    --dialog-section: var(--mobile-bar);
+    --dialog-edge: var(--mobile-divider);
+    --dialog-dim: rgb(25 34 45 / 25%);
+    --dialog-shadow: var(--floating-shadow);
+  }
+
+  .dark :is(.mobile-app-shell, .mobile-dialog, .mobile-dialog-overlay) {
+    --mobile-tint: color-mix(in srgb, var(--primary) 12%, transparent);
+    --mobile-pressed: color-mix(in srgb, var(--primary) 19%, var(--mobile-surface));
+    --dialog-dim: rgb(5 10 18 / 48%);
+    --dialog-shadow: 0 16px 40px rgb(2 6 15 / 38%), 0 2px 8px rgb(2 6 15 / 22%);
+  }
+
+  /* 桌面弹窗通过 Portal 挂在 body 下，与工作区共用根节点上的颜色。 */
+  :root:has(.desktop-frame) {
+    --desktop-ink: color-mix(in srgb, var(--foreground) 76%, var(--muted-foreground));
+    --desktop-emphasis: var(--primary);
+    --desktop-hover: color-mix(in srgb, var(--foreground) 6%, transparent);
+    --desktop-divider: color-mix(in srgb, var(--foreground) 11%, transparent);
+    --desktop-key: color-mix(in srgb, var(--card) 94%, var(--background));
+    --desktop-key-shadow: inset 0 0 0 1px var(--desktop-divider);
+    --desktop-titlebar: color-mix(in srgb, var(--titlebar-surface) 46%, var(--background));
+    --dialog-dim: rgb(25 34 45 / 23%);
+    --dialog-edge: color-mix(in srgb, var(--foreground) 14%, transparent);
+    --dialog-shadow: 0 10px 28px rgb(15 23 42 / 12%), 0 2px 4px rgb(15 23 42 / 6%);
+    --dialog-section: color-mix(in srgb, var(--background) 55%, var(--popover));
+  }
+
+  /* 桌面深色外观。 */
   :root.dark:has(.desktop-frame) {
     --background: #29242c;
     --foreground: #f6efe8;
@@ -135,7 +265,7 @@
     --card-foreground: var(--foreground);
     --popover: #373039;
     --popover-foreground: var(--foreground);
-    --primary: #9ce3c7;
+    --primary: #8bd5b7;
     --primary-foreground: #142d25;
     --secondary: #453e47;
     --secondary-foreground: var(--foreground);
@@ -145,7 +275,7 @@
     --accent-foreground: var(--foreground);
     --border: rgb(248 228 242 / 13%);
     --input: rgb(248 228 242 / 24%);
-    --ring: rgb(156 227 199 / 38%);
+    --ring: color-mix(in srgb, var(--primary) 78%, var(--background));
     --panel: rgb(48 42 51 / 90%);
     --panel-strong: rgb(55 48 58 / 95%);
     --panel-border: var(--border);
@@ -153,6 +283,12 @@
     --panel-glow: inset 0 1px rgb(255 240 227 / 8%);
     --terminal-shell: rgb(33 24 37 / 90%);
     --terminal-border: var(--border);
+    --desktop-key: color-mix(in srgb, var(--foreground) 11%, var(--background));
+    --desktop-key-shadow: inset 0 0 0 1px var(--workspace-edge), 0 1px 3px rgb(18 11 20 / 22%);
+    --desktop-titlebar: color-mix(in srgb, var(--titlebar-surface) 24%, var(--background));
+    --dialog-dim: rgb(12 8 15 / 48%);
+    --dialog-edge: color-mix(in srgb, var(--foreground) 16%, transparent);
+    --dialog-shadow: 0 24px 64px rgb(12 8 15 / 40%), 0 4px 12px rgb(12 8 15 / 22%);
   }
 
   html,
@@ -225,7 +361,7 @@
 
 ::-webkit-scrollbar-thumb {
   background-color: color-mix(in srgb, var(--muted-foreground) 42%, transparent);
-  border-radius: 9999px;
+  border-radius: var(--radius-full);
 }
 
 ::-webkit-scrollbar-thumb:hover {

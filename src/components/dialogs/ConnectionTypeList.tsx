@@ -48,11 +48,11 @@ function SortableConnectionTypeButton<T extends ConnectionTypeId>({
       onClick={() => onSelect(option.type)}
       {...listeners}
       className={cn(
-        "flex w-full min-w-0 cursor-grab select-none items-center rounded-md px-2 text-[13px] font-medium transition-colors active:cursor-grabbing [&>svg]:shrink-0",
-        compact ? "min-h-9 gap-2 py-1.5 pointer-coarse:min-h-11" : "gap-2.5 py-2",
+        "dialog-nav-item flex w-full min-w-0 cursor-grab select-none items-center rounded-md px-3 text-ui transition-colors focus-visible:outline-1 focus-visible:outline-ring active:cursor-grabbing [&>svg]:shrink-0 [&>svg]:stroke-[1.7]",
+        compact ? "min-h-10 gap-2 py-2 pointer-coarse:min-h-11" : "gap-3 py-2.5",
         selected
-          ? (compact ? "bg-primary/10 text-foreground" : "bg-accent/80 text-accent-foreground")
-          : "text-muted-foreground hover:bg-accent/30 hover:text-foreground",
+          ? "bg-(--session-selected) font-semibold text-foreground"
+          : "font-medium text-muted-foreground hover:bg-(--desktop-hover) hover:text-foreground",
         isDragging && "opacity-70 shadow-sm",
       )}
       style={{
@@ -78,17 +78,12 @@ export function ConnectionTypeList<T extends ConnectionTypeId>({
   compact?: boolean;
 }) {
   const { t } = useI18n();
-  const connectionTypeOrder = useConnectionTypeOrderStore((state) => state.connectionTypeOrder);
   const reorderConnectionTypes = useConnectionTypeOrderStore((state) => state.reorderConnectionTypes);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
   );
-  const optionMap = new Map(options.map((option) => [option.type, option]));
-  const orderedOptions = connectionTypeOrder
-    .filter((type): type is T => optionMap.has(type as T))
-    .map((type) => optionMap.get(type as T)!);
-  const orderedIds = orderedOptions.map((option) => option.type);
+  const orderedIds = options.map((option) => option.type);
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
@@ -107,21 +102,18 @@ export function ConnectionTypeList<T extends ConnectionTypeId>({
 
   return (
     <div className={cn(
-      "shrink-0 border-border/60",
+      "shrink-0 overflow-y-auto border-(--desktop-divider) bg-(--dialog-section)",
       compact
-        ? "max-h-[35dvh] overflow-y-auto border-b bg-muted/35 p-2 dark:bg-background/30 min-[560px]:max-h-none min-[560px]:w-41 min-[560px]:border-r min-[560px]:border-b-0"
-        : "w-44 border-r bg-muted/20 px-2 py-2",
+        ? "max-h-[35dvh] border-b p-2 min-[560px]:max-h-none min-[560px]:w-(--connection-sidebar-width) min-[560px]:border-r min-[560px]:border-b-0"
+        : "w-44 border-r p-2",
     )}>
-      <div className={cn(
-        "px-2 py-1.5 text-muted-foreground",
-        compact ? "text-xs font-medium" : "text-[11px] font-semibold uppercase tracking-wider",
-      )}>
+      <div className="px-3 py-2 text-ui font-semibold leading-5">
         {t("连接类型")}
       </div>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={orderedIds} strategy={compact ? rectSortingStrategy : verticalListSortingStrategy}>
           <div className={compact ? "grid grid-cols-2 gap-1 min-[430px]:grid-cols-3 min-[560px]:grid-cols-1" : "space-y-1"}>
-            {orderedOptions.map((option) => (
+            {options.map((option) => (
               <SortableConnectionTypeButton
                 key={option.type}
                 option={option}
