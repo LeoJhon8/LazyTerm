@@ -2,39 +2,27 @@
 
 ### 桌面端
 
-- 统一深浅色主题下的标题栏、会话树、标签页和设置界面，调整文字、间距和选中状态，让界面层次更清晰。
-- 快速连接和新建连接默认选中列表中的第一种连接类型，切换类型时弹窗尺寸保持稳定。编辑连接的字段顺序也与新建连接一致。
-- 编辑 RDP 和 VNC 连接时，可以选择已保存的凭据，也可以直接修改或清空之前手动输入的密码。
-- 「允许查看已保存的连接密码」现在同时适用于 SSH、RDP 和 VNC。默认关闭，升级时沿用原 SSH 开关状态。开启并解锁凭据保险库后，可在编辑连接时点击眼睛图标查看原密码。
+- 新建连接和快速连接共用连接类型排序。拖动时显示原尺寸预览，单列用插入线、网格用轮廓提示落点，当前表单和输入内容保持不变。
+- 统一 RDP、VNC、Telnet 和串口连接的必填项校验与提交方式。编辑 Telnet 和串口连接时可按回车保存。刷新串口列表仅在设备名为空时自动选择首项。
+- 会话树、标签页和设置使用一致的选中标记。单击 tmux 子项可保留选中，双击连接或切换到已打开的会话。
+- 调整侧栏宽度或分屏比例时，窗口失焦会结束拖动并保留当前尺寸。通知在鼠标和键盘焦点都离开后才继续倒计时。
 
 ### Android
 
-- 调整深浅色主题、工具栏和设置界面的配色与间距，保留适合触屏操作的布局。
-- 桌面图标换成炭黑底、白色斜切标志。标志两侧留出更多空间，在深色壁纸和圆形图标下也更容易辨认。
-- SSH 后台运行通知使用同一款斜切标志，方便在状态栏找到 LazyTerm。
-- 从后台返回首页时，Logo 会重播一次连接动效。开启系统的减少动态效果选项后，Logo 保持静止。
-
-### macOS
-
-- 应用图标改用炭黑色圆角底板和白色斜切标志，在深色程序坞中更醒目。
+- 标签仍可在栏内拖动排序，拖出标签栏松开会取消排序，避免误触分屏。
+- 统一标签选中标记、连接状态和操作反馈。历史命令保留轻触执行、长按或点更多打开菜单的操作。
 
 ### Desktop changes
 
-- Light and dark themes now use consistent typography, spacing, and selection colors across the title bar, session tree, tabs, and settings.
-- Quick Connect and New Connection open with the first connection type in your list selected. The dialog stays the same size when you switch types, and the edit form follows the same field order as the new connection form.
-- When editing RDP and VNC connections, you can select a saved credential or edit and clear a previously typed password directly in the password field.
-- “Allow revealing saved connection passwords” now covers SSH, RDP, and VNC. It defaults to off and keeps your previous SSH setting on upgrade. When enabled, unlock the credential vault and select the eye icon while editing a connection to see its saved password.
+- New Connection and Quick Connect share the same connection type order. A full-size drag preview and an insertion line or grid outline show where the item will land while preserving your current form and draft.
+- RDP, VNC, Telnet and serial forms now share validation and submission rules across entry points. Press Enter to save Telnet or serial edits. Refreshing serial ports only selects the first device if the device name is empty.
+- The session tree, tabs and settings use consistent selection markers. Click a tmux entry to select it and double-click to connect or switch to its open session.
+- Sidebar and split resizing stops at the current size when the window loses focus. Timed notifications resume only after both the pointer and keyboard focus leave.
 
 ### Android changes
 
-- Updated colors and spacing in the toolbars and settings for both themes while keeping the touch-friendly layout.
-- The launcher icon now pairs a white LazyTerm mark with a charcoal background. Extra padding keeps the mark clear of circular edges and makes it easier to spot on dark wallpapers.
-- The background SSH notification now uses the same mark in the status bar.
-- The connection animation plays once when you return to the home screen from the background. The logo stays still when reduced motion is enabled.
-
-### macOS changes
-
-- The app icon now uses a white mark on a rounded charcoal background for better contrast in a dark Dock.
+- Drag tabs within the tab bar to reorder them. Releasing outside the bar cancels reordering and prevents accidental splits.
+- Updated tab selection, connection status and action feedback. In history, tap to run a command or long press or tap the more button to open its menu.
 
 ## 下载 / Downloads
 
