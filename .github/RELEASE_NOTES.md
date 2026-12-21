@@ -2,27 +2,25 @@
 
 ### 桌面端
 
-- 新建连接和快速连接共用连接类型排序。拖动时显示原尺寸预览，单列用插入线、网格用轮廓提示落点，当前表单和输入内容保持不变。
-- 统一 RDP、VNC、Telnet 和串口连接的必填项校验与提交方式。编辑 Telnet 和串口连接时可按回车保存。刷新串口列表仅在设备名为空时自动选择首项。
-- 会话树、标签页和设置使用一致的选中标记。单击 tmux 子项可保留选中，双击连接或切换到已打开的会话。
-- 调整侧栏宽度或分屏比例时，窗口失焦会结束拖动并保留当前尺寸。通知在鼠标和键盘焦点都离开后才继续倒计时。
+- 连接类型、会话树、标签页和快捷命令统一了拖动提示。悬停时显示六点手柄，开始拖动后鼠标才变为抓手。插入线表示排序位置，文件夹轮廓表示移入该文件夹。
+- 在快捷命令管理中，拖动命令内容、时间或手柄都能排序。勾选、编辑和删除仍可单独操作。底部命令栏拖动排序时不会发送命令。
+- 拖出标签分屏时，高亮区域和方向图标会标明落点。将文件拖入 SFTP 侧栏时，松开即可加入上传列表。
+- 键盘排序的预览和落位动画节奏一致，并支持系统的减少动态效果设置。
 
 ### Android
 
-- 标签仍可在栏内拖动排序，拖出标签栏松开会取消排序，避免误触分屏。
-- 统一标签选中标记、连接状态和操作反馈。历史命令保留轻触执行、长按或点更多打开菜单的操作。
+- 编辑终端快捷栏时，拖动按键左侧的手柄即可看到按键预览和目标轮廓。松开后新顺序立即生效。
 
 ### Desktop changes
 
-- New Connection and Quick Connect share the same connection type order. A full-size drag preview and an insertion line or grid outline show where the item will land while preserving your current form and draft.
-- RDP, VNC, Telnet and serial forms now share validation and submission rules across entry points. Press Enter to save Telnet or serial edits. Refreshing serial ports only selects the first device if the device name is empty.
-- The session tree, tabs and settings use consistent selection markers. Click a tmux entry to select it and double-click to connect or switch to its open session.
-- Sidebar and split resizing stops at the current size when the window loses focus. Timed notifications resume only after both the pointer and keyboard focus leave.
+- Connection types, session tree rows, tabs and quick commands now share drag feedback. Hover to reveal the six-dot grip. The cursor changes to a hand when dragging starts. Lines mark insertion points, and an outlined folder accepts the item.
+- Reorder quick commands by dragging the command, timestamp or grip. Selection, edit and delete controls remain independent. Dragging in the bottom bar never sends a command.
+- A highlighted area and direction icon show where a tab will split a pane. Drop files on the SFTP sidebar to add them to the upload list.
+- Keyboard sorting now uses consistent preview and drop timing and respects reduced motion preferences.
 
 ### Android changes
 
-- Drag tabs within the tab bar to reorder them. Releasing outside the bar cancels reordering and prevents accidental splits.
-- Updated tab selection, connection status and action feedback. In history, tap to run a command or long press or tap the more button to open its menu.
+- In the terminal key bar editor, drag the grip on the left to preview the key and see its destination. Release to apply the new order immediately.
 
 ## 下载 / Downloads
 
