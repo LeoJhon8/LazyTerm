@@ -7,7 +7,6 @@ import {
   PointerSensor,
   useSensor,
   useSensors,
-  DragOverlay,
   type Active,
   type CollisionDetection,
   type DataRef,
@@ -16,6 +15,7 @@ import {
 import { Folder, Zap } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { SortPreview } from "@/components/ui/SortableList";
 import { ScrollEdgeHints } from "@/components/ui/scroll-edge-hints";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -54,7 +54,7 @@ import { toast } from "@/components/ui/toast";
 import { ModuleSearchHeader } from "./ModuleSearchHeader";
 import { useSftpPanelStore } from "@/store/sftp-panel";
 import {
-  DraggableDroppableRow, NodeRowContent, TmuxSessionLabel, isSshConfig, sessionDragOverlayClass,
+  DraggableDroppableRow, NodeRowContent, TmuxSessionLabel, isSshConfig,
   useTmuxChildren, type DropPosition, type TmuxTreeItem,
 } from "./SessionTreeRow";
 
@@ -212,10 +212,10 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
   // 拖拽状态
   const [dragState, setDragState] = useState<{
     activeId: string | null;
-    tmuxName: string | undefined;
+    tmux?: TmuxTreeItem;
     overId: string | null;
     dropPos: DropPosition | null;
-  }>({ activeId: null, tmuxName: undefined, overId: null, dropPos: null });
+  }>({ activeId: null, overId: null, dropPos: null });
   const pointerYRef = useRef<number | null>(null);
 
   // 弹窗状态管理
@@ -298,10 +298,8 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
       ? `${deleteTargetNodes.length} 个项目`
       : `${deleteTargetNodes.length} selected items`;
 
-  const activeDragNode = useMemo(
-    () => (dragState.activeId ? nodes.find((node) => node.id === dragState.activeId) ?? null : null),
-    [dragState.activeId, nodes]
-  );
+  const dragNodeId = dragState.tmux?.profileId ?? dragState.activeId;
+  const activeDragNode = dragNodeId ? sortedNodes.find((node) => node.id === dragNodeId) : undefined;
 
   useEffect(() => {
     const existingIds = new Set(nodes.map((node) => node.id));
@@ -373,12 +371,12 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
     dropPos: DropPosition | null,
   ) => {
     const activeId = (active?.id as string | undefined) ?? null;
-    const tmuxName = active ? getTmuxDragItem(active.data)?.name : undefined;
+    const tmux = active ? getTmuxDragItem(active.data) : undefined;
     setDragState((prev) => {
-      if (prev.activeId === activeId && prev.tmuxName === tmuxName && prev.overId === overId && prev.dropPos === dropPos) {
+      if (prev.activeId === activeId && prev.overId === overId && prev.dropPos === dropPos) {
         return prev;
       }
-      return { activeId, tmuxName, overId, dropPos };
+      return { activeId, tmux, overId, dropPos };
     });
   };
 
@@ -723,15 +721,18 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
               ))}
             </div>
 
-            <DragOverlay dropAnimation={null} style={{ pointerEvents: 'none' }}>
-              {dragState.tmuxName ? (
-                <div className={cn("session-row flex items-center gap-2 rounded-md px-2 py-1 text-sm leading-5", sessionDragOverlayClass)}>
-                  <TmuxSessionLabel name={dragState.tmuxName} />
+            <SortPreview offsetPointer>
+              {activeDragNode && (dragState.tmux ? (
+                <div
+                  className={cn("session-row flex h-full items-center gap-2 pr-6 leading-5", IS_MOBILE ? "pr-11 text-sm" : "text-ui")}
+                  style={{ paddingLeft: (activeDragNode.depth + 1) * 14 + 24 }}
+                >
+                  <TmuxSessionLabel name={dragState.tmux.name} />
                 </div>
-              ) : activeDragNode ? (
-                <NodeRowContent isOverlay node={activeDragNode} depth={0} />
-              ) : null}
-            </DragOverlay>
+              ) : (
+                <NodeRowContent isOverlay node={activeDragNode} depth={activeDragNode.depth} />
+              ))}
+            </SortPreview>
           </DndContext>
         </div>
         <ScrollEdgeHints viewport={scrollViewport} />

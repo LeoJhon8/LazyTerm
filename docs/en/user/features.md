@@ -23,14 +23,14 @@ SSH, Telnet, serial, RDP, and VNC use backoff reconnects for recoverable failure
 
 If an ordinary local shell keeps exiting shortly after startup, LazyTerm retries up to three times and then offers a manual restart. Interactive startup sessions keep their output and wait for a manual restart.
 
-On desktop, New Connection and Quick Connect share the same connection type order. Drag a type and release at the insertion line or outlined grid cell to reorder it. Your current form and its contents stay in place.
+On desktop, New Connection and Quick Connect share the same connection type order. Click to select a type or drag anywhere on its row to reorder it. The arrow changes to a closed hand when dragging starts. Release at the insertion line or outlined grid cell. Your current form and its contents stay in place.
 
 ## Session Tree and Credentials
 
 The session tree stores and organizes reusable configuration:
 
 - Use folders to group connections by project, environment, or customer.
-- Create, edit, duplicate, delete, drag-sort, import, and export nodes.
+- Create, edit, duplicate, delete, drag-sort, import, and export nodes. A horizontal line marks the insertion point. An outlined folder indicates that the node will move inside it.
 - On desktop, click a tmux child under an SSH profile to select it. Double-click to connect or switch to an open session. Click empty space to clear selection. Select one tmux child at a time. Bulk actions on saved nodes exclude tmux children.
 - Remote profiles prefer `credentialId` references instead of storing plaintext passwords or private-key contents in normal configuration.
 - The credential vault encrypts sensitive fields with AES-GCM and supports optional master-password protection.
@@ -41,8 +41,8 @@ The session tree stores and organizes reusable configuration:
 
 The central workspace supports:
 
-- Multiple tabs with drag-and-drop ordering. On mobile, reorder within the tab bar. Releasing outside it cancels the reorder.
-- Arbitrarily nested horizontal and vertical split panes.
+- Multiple tabs with drag-and-drop ordering. Release at the vertical line to place a tab. On mobile, reorder within the tab bar. Releasing outside it cancels the reorder.
+- Arbitrarily nested horizontal and vertical split panes. On desktop, drag a tab over a pane in another workspace. Release in the highlighted half to move the entire source workspace to that side.
 - A mix of local terminal, SSH, RDP, VNC, and other views in one workspace.
 - Pane focus, ratio adjustment, maximize operations, and per-pane font zoom.
 - Saving multi-pane session groups as workspace templates.
@@ -67,6 +67,9 @@ The terminal view is built on xterm.js:
 - Copy, paste, right-click behavior, and per-pane font zoom.
 - Terminal-buffer search with case-sensitive, whole-word, and regular-expression options.
 - Command history, quick commands, and optional autocomplete. On mobile, tap a history entry to run it. Long press or tap the more button to broadcast or delete it. Broadcasts require confirmation. Android also lets you copy, edit and run, or save the entry as a quick command.
+- In the mobile terminal key bar editor, drag the six-dot grip on the left of a key and release at the outlined position. The new order takes effect immediately.
+- Drag a command in the bottom bar to reorder it. A vertical line marks the insertion point in bar mode and an outline marks the target in panel mode. Dragging updates the order in the manager without sending a command.
+- In the quick command manager, drag the command text, timestamp or six-dot grip on the right. Release at the insertion line to reorder. On touch screens, press and hold before dragging. Click the command text to edit it.
 - An optional command timeline for locating submitted commands.
 - The SSH terminal can show OSC 9 notifications sent by remote programs. When the remote shell emits OSC 633 start and finish events, commands that reach the configured duration can trigger an in-app or system notification. Neither notification is available during active tmux persistence.
 - Automatic selection of a compatible rendering path when opacity or a background image is enabled.
@@ -76,6 +79,7 @@ The terminal view is built on xterm.js:
 SSH profiles support independent SFTP operations:
 
 - After choosing upload or download from an SSH session, use the SFTP icon in the title bar to show or hide the file manager. The module is on the right by default. Use **Settings → Layout → Sidebar modules** to move it to the left.
+- Drag local files or folders over the SFTP sidebar and release when the upload hint appears. Review the list before starting the upload.
 - Only uploads write to the remote host, creating directories as needed. For each file that already exists, choose **Overwrite** or **Skip**. Skipping keeps the remote file and continues with the remaining items.
 - The path field shows the directory resolved by the server. Relative paths start in the remote home directory. Transfers use the directory you are browsing.
 - Recursive downloads preserve empty directories. When a local file already exists, choose **Overwrite**, **Skip**, or **Stop download**. The original stays in place until the new file finishes writing.

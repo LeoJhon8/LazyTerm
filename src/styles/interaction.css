@@ -12,6 +12,46 @@
 }
 
 @layer utilities {
+  /* 预览穿透指针，拖过表单、弹窗遮罩和远程画布时也要覆盖控件自身的光标。 */
+  :root.mouse-dragging,
+  :root.mouse-dragging * {
+    cursor: url("../assets/drag-grip.svg") 12 12, grabbing !important;
+  }
+
+  /* 落点绘制在目标内部，滚动容器边缘也能看清插入线。 */
+  [data-sort-drop]::after {
+    content: "";
+    position: absolute;
+    z-index: 5;
+    pointer-events: none;
+    border-radius: var(--radius-xs);
+    background: var(--primary);
+  }
+
+  [data-sort-drop="top"]::after,
+  [data-sort-drop="bottom"]::after {
+    inset-inline: 4px;
+    height: 2px;
+  }
+
+  [data-sort-drop="left"]::after,
+  [data-sort-drop="right"]::after {
+    inset-block: 4px;
+    width: 2px;
+  }
+
+  [data-sort-drop="top"]::after { top: 0; }
+  [data-sort-drop="bottom"]::after { bottom: 0; }
+  [data-sort-drop="left"]::after { left: 0; }
+  [data-sort-drop="right"]::after { right: 0; }
+
+  [data-sort-drop="inside"]::after {
+    inset: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    box-shadow: inset 0 0 0 2px color-mix(in oklch, var(--primary) 70%, transparent);
+  }
+
   @media (hover: hover) {
     summary:hover {
       color: var(--foreground);

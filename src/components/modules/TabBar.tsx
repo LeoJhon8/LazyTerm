@@ -3,6 +3,8 @@ import { usePanesStore } from "@/store/panes";
 import { logger } from "@/lib/logger";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SortPreview } from "@/components/ui/SortableList";
+import { getSortTransition, sortTransition } from "@/lib/sort-feedback";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,7 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Check, ChevronDown, GripVertical, Plus } from "lucide-react";
+import { Check, ChevronDown, Plus } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ConnectionPhase, tabConnectionPhase } from "@/components/terminal/ConnectionPhase";
 import { useSettingsStore } from "@/store/settings";
@@ -47,7 +49,6 @@ import {
   type CollisionDetection,
   type DragEndEvent,
   type DragStartEvent,
-  DragOverlay,
 } from "@dnd-kit/core";
 import { SortableContext, arrayMove, horizontalListSortingStrategy, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import type { ShellInfo } from "@/types/shell";
@@ -62,7 +63,7 @@ import {
   tabDragState,
   updateTabDragPosition,
 } from "@/lib/tab-drag-state";
-import { createPortal, flushSync } from "react-dom";
+import { flushSync } from "react-dom";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 import { WorkspaceTemplateDialog } from "@/components/modules/WorkspaceTemplateDialog";
@@ -70,7 +71,7 @@ import { SshBackgroundModeDialog, SshEndTmuxSessionDialog, SshActiveTmuxTagsDial
 import { IS_ANDROID, IS_MOBILE } from "@/lib/platform";
 import { emitQuickConnect } from "@/lib/quick-connect-event";
 import { useSftpPanelStore, type SftpPanelMode } from "@/store/sftp-panel";
-import { SortableTab } from "./SortableTab";
+import { SortableTab, TabLabel } from "./SortableTab";
 
 interface CloseConfirmationState {
   open: boolean;
@@ -208,11 +209,9 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
     pendingSort.current = null;
     for (const [node, left] of sort.positions) {
       const delta = left - node.offsetLeft;
-      if (!delta || !node.isConnected) continue;
-      const frames = node.dataset.tabId === sort.source
-        ? [{ opacity: 0.35 }, { opacity: 1 }]
-        : [{ transform: `translateX(${delta}px)` }, { transform: "translateX(0)" }];
-      node.animate(frames, { duration: 160, easing: "cubic-bezier(0.2, 0, 0, 1)" });
+      if (!delta || !node.isConnected || node.dataset.tabId === sort.source) continue;
+      // 源标签由浮动预览负责落位，其他标签从原位置让位。
+      node.animate([{ transform: `translateX(${delta}px)` }, { transform: "translateX(0)" }], sortTransition);
     }
   }, [tabs]);
 
@@ -465,7 +464,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
       const oldIndex = currentOrder.indexOf(String(active.id));
       const newIndex = currentOrder.indexOf(String(over.id));
       if (oldIndex !== -1 && newIndex !== -1) {
-        if (pointer && container && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        if (pointer && container && getSortTransition()) {
           const nodes = container.querySelectorAll<HTMLElement>("[data-tab-id]");
           pendingSort.current = {
             source: String(active.id),
@@ -801,17 +800,18 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
       : getSessionTabTitle(leafSessions[0], tab.title);
     const tabSessions = leafSessions.filter((session): session is TerminalSession => Boolean(session));
     const connectionPhase = tabConnectionPhase(tabSessions);
-    return [tab.id, { title, displayTitle, leaves, tabSessions, connectionPhase }];
-  }));
-
-  const renderTab = (tab: TabWorkspace) => {
-    const { title, displayTitle, leaves, tabSessions, connectionPhase } = tabDetails.get(tab.id)!;
-    const isSplit = leaves.length > 1;
-    const canDuplicate = leaves.length === 1 && !!leaves[0]?.sessionId;
-    const singleSession = canDuplicate ? tabSessions[0] : undefined;
     const backgroundModeEnabled = tabSessions.some((session) =>
       session.type === "ssh" && session.sshBackgroundModeEnabled === true
     );
+    return [tab.id, { title, displayTitle, leaves, tabSessions, connectionPhase, backgroundModeEnabled, pinned: tab.pinned }];
+  }));
+  const preview = drag ? tabDetails.get(drag.id) : undefined;
+
+  const renderTab = (tab: TabWorkspace) => {
+    const { title, displayTitle, leaves, tabSessions, connectionPhase, backgroundModeEnabled } = tabDetails.get(tab.id)!;
+    const isSplit = leaves.length > 1;
+    const canDuplicate = leaves.length === 1 && !!leaves[0]?.sessionId;
+    const singleSession = canDuplicate ? tabSessions[0] : undefined;
     const tmuxPersistenceEnabled = tabSessions.some((session) =>
       session.type === "ssh" && session.sshTmuxPersistenceEnabled === true
     );
@@ -897,19 +897,20 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
               ) : null}
             </div>
           </SortableContext>
-          {typeof document !== "undefined" && createPortal(
-            <DragOverlay zIndex={9999} dropAnimation={null} style={{ pointerEvents: "none" }}>
-              {drag ? (
-                <div className={cn("tab-drag-preview", drag.pointer && "translate-y-11")}>
-                  <GripVertical className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                  <span className="truncate">
-                    {tabDetails.get(drag.id)?.displayTitle || t("标签")}
-                  </span>
-                </div>
-              ) : null}
-            </DragOverlay>,
-            document.body
-          )}
+          <SortPreview offsetPointer>
+            {preview && (
+              <div className="flex h-full items-center px-2 font-medium">
+                <TabLabel
+                  displayTitle={preview.displayTitle}
+                  sessionType={preview.tabSessions[0]?.type}
+                  isSplit={preview.leaves.length > 1}
+                  connectionPhase={preview.connectionPhase}
+                  pinned={preview.pinned}
+                  backgroundModeEnabled={preview.backgroundModeEnabled}
+                />
+              </div>
+            )}
+          </SortPreview>
         </DndContext>
       </div>
 

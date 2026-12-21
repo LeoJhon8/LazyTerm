@@ -3,31 +3,24 @@ import {
   useEffect,
   useMemo,
   useState,
-  type CSSProperties,
   type FormEvent,
 } from "react";
 import {
-  DndContext,
   KeyboardSensor,
   PointerSensor,
-  closestCenter,
+  TouchSensor,
   type DragEndEvent,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
 import {
-  SortableContext,
   arrayMove,
   sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
 import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  GripVertical,
   Pencil,
   Plus,
   Search,
@@ -56,6 +49,7 @@ import {
 import { panelHeaderStyle } from "@/components/ui/dialog-shared";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SortableList, SortGrip, type SortableRowState } from "@/components/ui/SortableList";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Textarea } from "@/components/ui/textarea";
 import { useI18n } from "@/i18n";
@@ -73,7 +67,11 @@ type EditorState =
 type SortKey = "name" | "createdAt";
 type SortDirection = "asc" | "desc";
 
-const LIST_COLUMNS = "grid min-w-0 grid-cols-[1rem_1.25rem_minmax(0,1fr)_minmax(4.5rem,22%)_3.5rem] items-center gap-1.5 px-2";
+const LIST_COLUMNS = "grid min-w-0 grid-cols-[1rem_minmax(0,1fr)_minmax(4.5rem,22%)_3.5rem] items-center gap-1.5 pl-2 pr-8";
+
+function canStartRowDrag(target: EventTarget) {
+  return target instanceof Element && !target.closest("[data-sort-ignore]");
+}
 
 function ManagerSortButton({
   label,
@@ -112,7 +110,8 @@ function ManagerSortButton({
   );
 }
 
-function SortableManagerRow({
+function ManagerRow({
+  sort,
   command,
   selected,
   editing,
@@ -121,6 +120,7 @@ function SortableManagerRow({
   onEdit,
   onDelete,
 }: {
+  sort?: SortableRowState;
   command: QuickCommand;
   selected: boolean;
   editing: boolean;
@@ -130,49 +130,47 @@ function SortableManagerRow({
   onDelete: () => void;
 }) {
   const { t } = useI18n();
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: command.id });
-  const style: CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? "var(--opacity-drag-item)" : 1,
-    zIndex: isDragging ? 1 : undefined,
-  };
+  const preview = !sort;
+  const { listeners, isDragging } = sort ?? {};
 
   return (
     <div
-      ref={setNodeRef}
-      style={style}
       data-selected={selected}
       className={cn(
         LIST_COLUMNS,
-        "selectable-row relative min-h-12 border-b border-border/45 py-1 transition-colors",
-        editing ? "bg-(--list-selected)" : !selected && "hover:bg-list-hover",
+        "group relative min-h-12 cursor-default select-none rounded-md border-b border-border/45 py-1 transition-colors",
+        preview ? "h-full border-transparent" : isDragging ? "opacity-drag-source" : "selectable-row",
+        !preview && !isDragging && (editing ? "bg-(--list-selected)" : !selected && "hover:bg-list-hover"),
       )}
+      onPointerDown={(event) => {
+        // 触屏交给长按传感器，避免滚动列表时误触排序。
+        if (event.pointerType !== "touch" && canStartRowDrag(event.target)) listeners?.onPointerDown(event);
+      }}
+      onTouchStart={(event) => {
+        if (canStartRowDrag(event.target)) listeners?.onTouchStart(event);
+      }}
     >
       <Checkbox
+        data-sort-ignore
         checked={selected}
         onCheckedChange={onSelect}
         className="rounded-sm"
         aria-label={t("选择 {name}", { name: command.label })}
       />
-      <HoverTooltip content={t("拖动排序")}>
-        <button
-          type="button"
-          className="flex h-7 w-5 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground/65 outline-none transition-colors hover:bg-tool-hover hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring active:cursor-grabbing"
-          aria-label={t("拖动排序")}
-          {...attributes}
-          {...listeners}
-        >
-          <GripVertical className="size-3.5" aria-hidden="true" />
-        </button>
-      </HoverTooltip>
+      {sort && (
+        <HoverTooltip content={t("拖动排序")}>
+          <button
+            ref={sort.setActivatorNodeRef}
+            type="button"
+            className="absolute inset-y-1 right-0 flex w-6 cursor-default items-center rounded-sm outline-none focus-visible:ring-focus focus-visible:ring-ring"
+            aria-label={t("拖动排序")}
+            {...sort.attributes}
+            onKeyDown={(event) => listeners?.onKeyDown(event)}
+          >
+            <SortGrip sorting={sort.isSorting} />
+          </button>
+        </HoverTooltip>
+      )}
       <button
         type="button"
         className="min-w-0 rounded-sm px-0.5 py-0.5 text-left outline-none focus-visible:ring-focus focus-visible:ring-ring"
@@ -193,7 +191,7 @@ function SortableManagerRow({
           {createdAtLabel}
         </time>
       </HoverTooltip>
-      <div className="flex items-center text-muted-foreground">
+      <div data-sort-ignore className="flex items-center text-muted-foreground">
         <HoverTooltip content={t("编辑")}>
           <Button
             type="button"
@@ -342,6 +340,7 @@ export function QuickCommandManagerDialog({
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
@@ -405,6 +404,19 @@ export function QuickCommandManagerDialog({
     reorderCommands(arrayMove(currentOrder, oldIndex, newIndex));
     setSortState(null);
   };
+
+  const renderCommandRow = (command: QuickCommand, sort?: SortableRowState) => (
+    <ManagerRow
+      command={command}
+      sort={sort}
+      selected={selectedIds.has(command.id)}
+      editing={editingCommand?.id === command.id}
+      createdAtLabel={createdAtFormatter.format(command.createdAt)}
+      onSelect={() => toggleSelected(command.id)}
+      onEdit={() => setEditorState({ mode: "edit", commandId: command.id })}
+      onDelete={() => setPendingDeleteIds([command.id])}
+    />
+  );
 
   const handleQuickSort = (key: SortKey) => {
     const direction: SortDirection = sortState?.key === key && sortState.direction === "asc"
@@ -481,7 +493,6 @@ export function QuickCommandManagerDialog({
                   className="rounded-sm"
                   aria-label={t("全选当前列表")}
                 />
-                <span aria-hidden="true" />
                 <ManagerSortButton
                   label={t("名称")}
                   description={t("按名称排序")}
@@ -503,31 +514,14 @@ export function QuickCommandManagerDialog({
                 !IS_MOBILE && "max-[639px]:max-h-60",
               )}>
                 {filteredCommands.length > 0 ? (
-                  <DndContext
+                  <SortableList
+                    items={filteredCommands}
+                    getId={(command) => command.id}
                     sensors={sensors}
-                    collisionDetection={closestCenter}
                     onDragEnd={handleDragEnd}
-                  >
-                    <SortableContext
-                      items={filteredCommands.map((item) => item.id)}
-                      strategy={verticalListSortingStrategy}
-                    >
-                      <div>
-                        {filteredCommands.map((command) => (
-                          <SortableManagerRow
-                            key={command.id}
-                            command={command}
-                            selected={selectedIds.has(command.id)}
-                            editing={editingCommand?.id === command.id}
-                            createdAtLabel={createdAtFormatter.format(command.createdAt)}
-                            onSelect={() => toggleSelected(command.id)}
-                            onEdit={() => setEditorState({ mode: "edit", commandId: command.id })}
-                            onDelete={() => setPendingDeleteIds([command.id])}
-                          />
-                        ))}
-                      </div>
-                    </SortableContext>
-                  </DndContext>
+                    renderRow={renderCommandRow}
+                    renderPreview={renderCommandRow}
+                  />
                 ) : (
                   <div className="flex h-full min-h-24 flex-col items-center justify-center px-4 py-4 text-center">
                     <Search className="mb-2 size-6 text-muted-foreground/55" aria-hidden="true" />

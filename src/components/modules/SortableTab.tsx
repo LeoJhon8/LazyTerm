@@ -34,11 +34,13 @@ import {
 } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { SortGrip } from "@/components/ui/SortableList";
+import { getSortTransition } from "@/lib/sort-feedback";
 import { ConnectionPhase, connectionPhases } from "@/components/terminal/ConnectionPhase";
 import type { SessionConnectionPhase } from "@/types/terminal";
 import { flushSync } from "react-dom";
 import { cn } from "@/lib/utils";
-import { IS_ANDROID } from "@/lib/platform";
+import { IS_ANDROID, IS_MOBILE } from "@/lib/platform";
 import { useI18n } from "@/i18n";
 import { SshBackgroundModeMenuItem } from "@/components/layout/SshBackgroundModeControl";
 import { SessionIcon } from "@/components/layout/SessionIcon";
@@ -51,6 +53,32 @@ function getTabIcon(type: TerminalSession["type"] | undefined, isSplit?: boolean
   }
 
   return type ? <SessionIcon type={type} className="tab-session-icon selection-icon" /> : null;
+}
+
+export function TabLabel({ displayTitle, sessionType, isSplit, connectionPhase, pinned, backgroundModeEnabled }: {
+  displayTitle: string;
+  sessionType?: TerminalSession["type"];
+  isSplit?: boolean;
+  connectionPhase?: SessionConnectionPhase;
+  pinned?: boolean;
+  backgroundModeEnabled?: boolean;
+}) {
+  return (
+    <span className="pointer-events-none min-w-0 flex-1 text-ui flex items-center gap-1.5 leading-5">
+      {getTabIcon(sessionType, isSplit)}
+      {connectionPhase && (
+        <ConnectionPhase phase={connectionPhase} compact className={IS_ANDROID ? "size-2.5" : undefined} />
+      )}
+      <span className="min-w-0 flex-1 truncate">{displayTitle}</span>
+      {pinned && <Pin className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />}
+      {backgroundModeEnabled && (
+        <Radio
+          className="h-3 w-3 shrink-0 text-success"
+          aria-hidden="true"
+        />
+      )}
+    </span>
+  );
 }
 
 export function SortableTab({
@@ -127,14 +155,16 @@ export function SortableTab({
     transform,
     transition,
     isDragging,
+    isSorting,
     activeIndex,
     overIndex,
     isOver,
-  } = useSortable({ id });
+  } = useSortable({ id, transition: getSortTransition() });
   const pointerSorting = pointerDrag !== null;
   const isSplitTarget = pointerSorting && active && !isDragging;
-  const insertionSide = pointerSorting && isOver && !isDragging && activeIndex >= 0 && overIndex >= 0
-    ? (activeIndex < overIndex ? "after" : "before")
+  const showInsertion = pointerSorting ? isOver && !isDragging : isDragging;
+  const insertionSide = showInsertion && activeIndex >= 0 && overIndex >= 0 && activeIndex !== overIndex
+    ? (activeIndex < overIndex ? "right" : "left")
     : undefined;
   const [contextMenuKey, setContextMenuKey] = useState(0);
   const contextMenuTriggerRef = useRef<HTMLDivElement | null>(null);
@@ -177,7 +207,6 @@ export function SortableTab({
     }));
   };
 
-  const tabIcon = getTabIcon(sessionType, isSplit);
   const tmuxPending = backgroundModeEnabled && tmuxPersistenceEnabled && !tmuxPersistenceActive;
   const backgroundStatus = tmuxPersistenceActive
     ? t("tmux 可恢复会话已连接")
@@ -193,15 +222,14 @@ export function SortableTab({
     <div
       ref={setNodeRef}
       data-tab-id={id}
-      data-insert={insertionSide}
+      data-sort-drop={insertionSide}
       data-split-target={isSplitTarget || undefined}
       style={{
         transform: pointerSorting ? undefined : CSS.Transform.toString(transform),
         transition: pointerSorting ? undefined : transition,
-        opacity: isDragging ? "var(--opacity-drag-source)" : 1,
-        zIndex: isDragging && !pointerSorting ? 20 : undefined,
+        zIndex: insertionSide ? 5 : undefined,
       }}
-      className={cn("relative shrink-0", pointerSorting && "pointer-events-none")}
+      className={cn("relative shrink-0", isDragging && "rounded-md bg-primary/5", pointerSorting && "pointer-events-none")}
     >
       <ContextMenu
         key={contextMenuKey}
@@ -212,10 +240,11 @@ export function SortableTab({
             <div
               ref={contextMenuTriggerRef}
               className={cn(
-                "tab-item selection-inset group cursor-pointer select-none",
+                "tab-item selection-inset group select-none",
+                IS_MOBILE ? "cursor-pointer" : "cursor-default gap-5",
                 // 拖动源的 aria-pressed 和分屏目标分别有自己的反馈。
                 !isDragging && !isSplitTarget && "selectable-row selection-label",
-                isDragging && !pointerSorting && "bg-background/90 shadow-lg ring-1 ring-border/70",
+                isDragging && "opacity-drag-source",
               )}
               aria-label={tabTooltip}
               aria-current={active ? "page" : undefined}
@@ -233,20 +262,15 @@ export function SortableTab({
               {...listeners}
               onPointerDownCapture={handleContextMenuPointerDownCapture}
             >
-              <span className="pointer-events-none min-w-0 flex-1 text-ui flex items-center gap-1.5 leading-5">
-                {tabIcon}
-                {connectionPhase && (
-                  <ConnectionPhase phase={connectionPhase} compact className={IS_ANDROID ? "size-2.5" : undefined} />
-                )}
-                <span className="min-w-0 flex-1 truncate">{displayTitle}</span>
-                {pinned && <Pin className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />}
-                {backgroundModeEnabled && (
-                  <Radio
-                    className="h-3 w-3 shrink-0 text-success"
-                    aria-hidden="true"
-                  />
-                )}
-              </span>
+              <TabLabel
+                displayTitle={displayTitle}
+                sessionType={sessionType}
+                isSplit={isSplit}
+                connectionPhase={connectionPhase}
+                pinned={pinned}
+                backgroundModeEnabled={backgroundModeEnabled}
+              />
+              {!IS_MOBILE && <SortGrip sorting={isSorting} className="right-8" />}
 
               {(!IS_ANDROID || active) && <Button
                 variant="ghost"

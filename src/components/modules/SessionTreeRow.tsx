@@ -1,4 +1,5 @@
 import { HoverTooltip } from "@/components/ui/tooltip";
+import { SortGrip } from "@/components/ui/SortableList";
 import { useState, useId, type MouseEvent } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import {
@@ -64,17 +65,10 @@ export function useTmuxChildren(node?: SessionNode) {
   return { target, sessions };
 }
 
-export const sessionDragOverlayClass = "bg-background border shadow-xl opacity-90 w-60 z-50 pointer-events-none";
-
-function getDropIndicatorClass(position?: DropPosition | null): string | undefined {
-  switch (position) {
-    case 'before':
-      return "before:content-[''] before:absolute before:-top-px before:left-0 before:right-0 before:h-0.5 before:bg-primary before:z-100 bg-primary/8";
-    case 'after':
-      return "after:content-[''] after:absolute after:-bottom-px after:left-0 after:right-0 after:h-0.5 after:bg-primary after:z-100 bg-primary/8";
-    case 'inside':
-      return "bg-primary/15 ring-1 ring-primary/40 ring-inset";
-  }
+function dropIndicator(position?: DropPosition | null) {
+  if (position === "before") return "top";
+  if (position === "after") return "bottom";
+  return position ?? undefined;
 }
 
 export function NodeRowContent({
@@ -85,19 +79,18 @@ export function NodeRowContent({
   const isFolder = node.type === "folder";
   return (
     <div
-      data-selected={isSelected && !isOverlay && !isUploading && !isOver}
-      style={{ paddingLeft: `${isOverlay ? 8 : depth * 14 + 6}px` }}
+      data-selected={isSelected && !isOverlay && !isUploading && !isOver && !isDragging}
+      data-sort-drop={isOver && !isDragging ? dropIndicator(dropPos) : undefined}
+      style={{ paddingLeft: depth * 14 + 6 }}
       className={cn(
         "session-row selectable-row flex items-center gap-2 py-1 px-2 rounded-md text-sm leading-5 relative border-y border-transparent",
-        !IS_MOBILE && "text-ui",
+        !IS_MOBILE && "cursor-default text-ui",
         !isOverlay && "group",
-        IS_ANDROID && !isOverlay && "min-h-11 pr-11",
+        IS_ANDROID && "min-h-11 pr-11",
+        !IS_MOBILE && !node.isRoot && "pr-6",
         !isOverlay && !isSelected && !isUploading && !isOver && "hover:bg-list-hover",
-        isOverlay && sessionDragOverlayClass,
+        isOverlay && "h-full",
         isUploading && !isOverlay && "border-transfer-border bg-transfer text-transfer-foreground ring-1 ring-transfer-ring",
-
-        // 放置指示器
-        isOver && !isDragging && getDropIndicatorClass(dropPos),
       )}
     >
       <div className="flex items-center gap-2 flex-1 min-w-0">
@@ -169,14 +162,18 @@ function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy,
   const id = `tmux:${JSON.stringify([profileId, target, name])}`;
   const item = { profileId, target, name };
   const data = { tmuxSession: item };
-  const { attributes, listeners, setNodeRef: setDraggableRef, isDragging } = useDraggable({ id, data });
+  const { attributes, listeners, setNodeRef: setDraggableRef, isDragging, active } = useDraggable({ id, data });
   const { setNodeRef: setDroppableRef, isOver } = useDroppable({ id, data });
   const label = t("tmux 会话：{name}", { name });
   const isDropTarget = isOver && !isDragging && overId === id;
 
   return (
-    <div ref={setDroppableRef} className="relative" data-session-node-row>
-      <div ref={setDraggableRef} className={cn("relative rounded-md", isDragging && "opacity-drag-source", isDropTarget && getDropIndicatorClass(dropPos))}>
+    <div ref={setDroppableRef} className={cn("relative rounded-md", isDragging && "bg-primary/5")} data-session-node-row>
+      <div
+        ref={setDraggableRef}
+        className={cn("relative rounded-md", isDragging && "opacity-drag-source")}
+        data-sort-drop={isDropTarget ? dropIndicator(dropPos) : undefined}
+      >
         <ContextMenu onOpenChange={(open) => { if (open) onSelect(item); }}>
           <ContextMenuTrigger asChild>
             <HoverTooltip content={label}>
@@ -189,7 +186,7 @@ function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy,
                   // 拖动时 dnd-kit 会设置 aria-pressed，不能把它当成选中。
                   !isDragging && !isDropTarget && "selectable-row",
                   !isSelected && !isDropTarget && "hover:bg-list-hover",
-                  IS_MOBILE ? "pr-9 text-sm" : "text-ui",
+                  IS_MOBILE ? "pr-9 text-sm" : "group cursor-default pr-6 text-ui",
                   IS_ANDROID && "min-h-11 pr-11",
                 )}
                 style={{ paddingLeft: depth * 14 + 24 }}
@@ -201,6 +198,7 @@ function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy,
                 onDoubleClick={IS_ANDROID ? undefined : onConnect}
               >
                 <TmuxSessionLabel name={name} />
+                {!IS_MOBILE && <SortGrip sorting={Boolean(active)} />}
               </button>
             </HoverTooltip>
           </ContextMenuTrigger>
@@ -222,7 +220,7 @@ function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy,
             aria-label={t("拖动 {key} 调整顺序", { key: name })}
             className={cn("absolute inset-y-0 right-1 flex w-8 touch-none items-center justify-center rounded-md text-muted-foreground", IS_ANDROID && "right-0 w-11")}
           >
-            <GripVertical className="h-4 w-4" />
+            {!active && <GripVertical className="h-4 w-4" />}
           </button>
         )}
       </div>
@@ -268,7 +266,7 @@ export function DraggableDroppableRow({
   const [tmuxExpanded, setTmuxExpanded] = useState(true);
   const tmuxGroupId = useId();
 
-  const { attributes, listeners, setNodeRef: setDraggableRef, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef: setDraggableRef, isDragging, active } = useDraggable({
     id: node.id,
     disabled: node.isRoot
   });
@@ -282,7 +280,7 @@ export function DraggableDroppableRow({
       <ContextMenuTrigger>
         <div
           ref={setDroppableRef}
-          className="relative"
+          className={cn("relative rounded-md", isDragging && "bg-primary/5")}
           aria-busy={tmuxLoading || undefined}
           data-session-node-row
           onClick={(event) => {
@@ -301,7 +299,7 @@ export function DraggableDroppableRow({
             role={node.type === "folder" ? "button" : undefined}
             {...(IS_ANDROID ? {} : { ...attributes, ...listeners })}
             aria-expanded={node.type === "folder" ? node.isExpanded : undefined}
-            className={cn(isDragging && "opacity-drag-source", tmuxLoading && "pr-6")}
+            className={cn("group relative", isDragging && "opacity-drag-source", IS_MOBILE && tmuxLoading && "pr-6")}
           >
             <NodeRowContent
               node={node}
@@ -311,6 +309,7 @@ export function DraggableDroppableRow({
               dropPos={overId === node.id ? dropPos : null}
               isSelected={isSelected}
             />
+            {!IS_MOBILE && !node.isRoot && !tmuxLoading && <SortGrip sorting={Boolean(active)} />}
           </div>
           {IS_ANDROID && !node.isRoot && (
             <button
@@ -325,7 +324,7 @@ export function DraggableDroppableRow({
               }}
               onClick={(event) => event.stopPropagation()}
             >
-              <GripVertical className="size-4" />
+              {!active && <GripVertical className="size-4" />}
             </button>
           )}
           {tmuxLoading && <LoaderCircle aria-hidden className={cn("pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground", IS_ANDROID && "right-11")} />}

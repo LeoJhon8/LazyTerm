@@ -24,6 +24,8 @@
 
 New Connection and Quick Connect share [type options](../../../src/components/dialogs/connection-type-options.tsx), [order storage](../../../src/store/connection-type-order.ts), [forms](../../../src/components/dialogs/connection-forms.tsx) and [layout](../../../src/components/dialogs/connection-dialog-layout.tsx). Compare all three entry points for the same protocol whenever one changes.
 
+For [connection type list](../../../src/components/dialogs/ConnectionTypeList.tsx) changes, follow [UI-09](./frontend-design.md#ui-09) and [LINK-10](#link-10) in both dialogs. Check column and grid layouts, clicks and actual drags, the floating preview, and cursor and grip restoration after cancellation. The edit dialog has no type list.
+
 | Change | New Connection | Quick Connect | Edit |
 | --- | --- | --- | --- |
 | Add, remove or adjust shared fields | Fields, order and visibility | Check the same fields and applicable shortcuts | Check relative order, prefill and retention or clearing of hidden values |
@@ -154,6 +156,9 @@ For every basic interaction, trace the state from its source to every presentati
 
 - For input focus, start with which field the user is editing. Check `:focus`, `:focus-visible`, `:focus-within`, `ring`, `outline` and local focus state. Compare standalone inputs with composite field boundaries, internal buttons and error messages to avoid duplicate or missing focus indicators.
 - For selection, identify which object, view, mode or value remains chosen. Trace states such as `selected`, `active`, `current`, `checked`, `mode` and `value` to their consumers. For example, follow `activeTabId` to all tab presentations and switch menus. Distinguish the current choice from dragging, pressing and temporary highlighting.
+- For the mouse drag cursor, apply [UI-09](./frontend-design.md#ui-09) across connection types in [LINK-01](#link-01), session tree rows and tabs in [LINK-02](#link-02), and the quick command bar and manager in [LINK-05](#link-05). Check input types, cross-region movement and cursor restoration after interruptions.
+- Connection types, the quick command manager and bar, tree rows and tabs share drag feedback. Check grips, previews, placeholders, drop indicators and reduced motion together. Check row controls, keyboard sorting, touch scrolling, filtering and drafts in the manager. Check both bottom bar layouts and click-to-send. Distinguish before, after, folder and same-target tmux drops. Check tab groups, dragging out to split, cancellation and mobile restrictions.
+- Check keyboard preview movement, shifting, settling and reduced motion together. The mobile key editor under [LINK-11](#link-11) shares grid previews and preserves the touch grip and remove action. Splits under [LINK-02](#link-02) and SFTP under [LINK-07](#link-07) share drop area hints. Check directions, narrow panes and native window overlap for splits. Check hit testing, exit and upload list handling for file drops.
 
 | Trigger | Review together | Differences and expected outcomes |
 | --- | --- | --- |

@@ -1,25 +1,17 @@
 import { HoverTooltip } from "@/components/ui/tooltip";
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import {
-  DndContext,
   KeyboardSensor,
   PointerSensor,
-  closestCenter,
   type DragEndEvent,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import {
-  SortableContext,
-  arrayMove,
-  rectSortingStrategy,
-  sortableKeyboardCoordinates,
-  useSortable,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { GripVertical, Plus, RotateCcw, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { SortableList, type SortableRowState } from "@/components/ui/SortableList";
 import {
   Dialog,
   DialogContent,
@@ -46,46 +38,37 @@ import {
   type MobileTerminalKeyToken,
 } from "@/lib/mobile-terminal-keys";
 import { useSettingsStore } from "@/store/settings";
+import { cn } from "@/lib/utils";
 
 function SortableKeyChip({
   item,
+  sort,
   onRemove,
 }: {
   item: MobileTerminalKeyItem;
+  sort: SortableRowState;
   onRemove: () => void;
 }) {
   const { t } = useI18n();
   const definition = resolveMobileTerminalKeyDefinition(item);
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: definition.id });
-  const style: CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? "var(--opacity-drag-item)" : 1,
-    zIndex: isDragging ? 1 : undefined,
-  };
 
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      className="flex h-10 items-center overflow-hidden rounded-md border border-(--mobile-divider) bg-(--mobile-surface)"
+      className={cn(
+        "flex h-10 items-center overflow-hidden rounded-md border border-(--mobile-divider) bg-(--mobile-surface)",
+        sort.isDragging && "opacity-drag-source",
+      )}
     >
       <HoverTooltip content={t("拖动排序")}>
         <button
           type="button"
           className="flex h-full w-8 touch-none items-center justify-center text-muted-foreground outline-none hover:bg-tool-hover hover:text-foreground focus-visible:ring-focus focus-visible:ring-inset focus-visible:ring-ring"
           aria-label={t("拖动 {key} 调整顺序", { key: definition.label })}
-          {...attributes}
-          {...listeners}
+          ref={sort.setActivatorNodeRef}
+          {...sort.attributes}
+          {...sort.listeners}
         >
-          <GripVertical className="h-3.5 w-3.5" />
+          {!sort.isSorting && <GripVertical aria-hidden="true" strokeWidth={1.7} className="size-3.5" />}
         </button>
       </HoverTooltip>
       <span className="min-w-11 px-1.5 text-center font-mono text-xs font-medium">
@@ -272,21 +255,28 @@ export function MobileTerminalKeyBarEditorDialog({
               </span>
             </div>
 
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-              <SortableContext items={itemIds} strategy={rectSortingStrategy}>
-                <div className="flex min-h-14 flex-wrap content-start gap-2 rounded-lg border border-border/60 bg-muted/18 p-2">
-                  {terminalKeys.map((item) => {
-                    const id = getMobileTerminalKeyItemId(item);
-                    return <SortableKeyChip key={id} item={item} onRemove={() => removeKey(id)} />;
-                  })}
-                  {terminalKeys.length === 0 && (
-                    <div className="flex min-h-10 w-full items-center justify-center text-xs text-muted-foreground">
-                      {t("快捷栏为空，可从下方添加按键。")}
-                    </div>
-                  )}
+            <SortableList
+              items={terminalKeys}
+              getId={getMobileTerminalKeyItemId}
+              sensors={sensors}
+              onDragEnd={handleDragEnd}
+              layout="wrap"
+              className="flex min-h-14 flex-wrap content-start gap-2 rounded-lg border border-border/60 bg-muted/18 p-2"
+              itemClassName="origin-top-left"
+              empty={
+                <div className="flex min-h-10 w-full items-center justify-center text-xs text-muted-foreground">
+                  {t("快捷栏为空，可从下方添加按键。")}
                 </div>
-              </SortableContext>
-            </DndContext>
+              }
+              renderRow={(item, sort) => (
+                <SortableKeyChip item={item} sort={sort} onRemove={() => removeKey(getMobileTerminalKeyItemId(item))} />
+              )}
+              renderPreview={(item) => (
+                <div className="flex h-full items-center justify-center font-mono text-xs font-medium">
+                  {resolveMobileTerminalKeyDefinition(item).label}
+                </div>
+              )}
+            />
           </section>
 
           <section className="mt-5">

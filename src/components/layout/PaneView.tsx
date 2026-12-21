@@ -1,4 +1,5 @@
 import { HoverTooltip } from "@/components/ui/tooltip";
+import { DropTarget } from "@/components/ui/DropTarget";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { X, Maximize2, PanelBottom, PanelLeft, PanelRight, PanelTop } from "lucide-react";
 import { SessionIcon } from "./SessionIcon";
@@ -331,20 +332,11 @@ function DropZoneOverlay({ zone }: { zone: DropZone }) {
     <div className="pointer-events-none absolute inset-0 z-50">
       <div
         className={cn(
-          "absolute transition-all duration-150 motion-reduce:transition-none",
-          IS_DESKTOP ? "pane-drop-zone" : "rounded-sm border-2 border-primary/60 bg-primary/15",
+          "pane-drop-zone absolute transition-[left,top,width,height] duration-150 ease-out motion-reduce:transition-none",
           overlayStyle[zone],
         )}
       >
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className={cn(
-            "rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-lg",
-            IS_DESKTOP && "pane-drop-label",
-          )}>
-            {IS_DESKTOP && <ZoneIcon className="size-4 shrink-0" aria-hidden="true" />}
-            <span>{overlayLabel[zone]}</span>
-          </div>
-        </div>
+        <DropTarget className="inset-[5px]" icon={ZoneIcon} label={overlayLabel[zone]} />
       </div>
     </div>
   );

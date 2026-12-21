@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropTarget } from "@/components/ui/DropTarget";
 import { Input } from "@/components/ui/input";
 import { HoverTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
@@ -660,9 +661,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
       </HintedViewport>
 
       {isDragOver && (
-        <div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-md border-2 border-dashed border-primary bg-background/90 p-3 text-center text-sm font-medium text-primary backdrop-blur-sm">
-          {t("松开以添加到上传列表")}
-        </div>
+        <DropTarget className="inset-2 z-30" icon={Upload} label={t("松开以添加到上传列表")} />
       )}
 
       <div className="shrink-0 border-t border-border/70 bg-muted/15">

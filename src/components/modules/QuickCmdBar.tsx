@@ -26,34 +26,28 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
-  DndContext,
-  closestCenter,
+  type DragEndEvent,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  horizontalListSortingStrategy,
-  rectSortingStrategy,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { SortableList, SortGrip, type SortableRowState } from "@/components/ui/SortableList";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { emitTerminalCommandSubmitted } from "@/lib/terminal-command-events";
 
 // 可排序的快捷命令按钮组件
 function SortableQuickCommand({
+  sort,
   cmd,
   onClick,
   onContextMenu,
   onEdit,
   onDelete,
 }: {
+  sort: SortableRowState;
   cmd: QuickCommand;
   onClick: () => void;
   onContextMenu: () => void;
@@ -61,37 +55,22 @@ function SortableQuickCommand({
   onDelete: () => void;
 }) {
   const { t } = useI18n();
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: cmd.id });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? "var(--opacity-drag-item)" : 1,
-  };
+  const { attributes, listeners, isDragging, isSorting } = sort;
 
   return (
     <div
-      ref={setNodeRef}
-      style={style}
-      className="quickcmd-command-item"
+      className={cn("flex min-w-0 flex-1", isDragging && "opacity-drag-source")}
       onContextMenu={(event) => event.stopPropagation()}
     >
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <HoverTooltip content={t("命令：{command}", {
-              command: `${cmd.command.split("\n")[0].substring(0, 30)}${cmd.command.length > 30 ? "..." : ""}`,
-            })}>
+            command: `${cmd.command.split("\n")[0].substring(0, 30)}${cmd.command.length > 30 ? "..." : ""}`,
+          })}>
             <Button
               variant="ghost"
               size="sm"
-              className="command-card disabled:opacity-100 h-full min-h-0 rounded-md border-transparent bg-transparent px-2.5 text-muted-foreground shadow-none hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0"
+              className="command-card group relative h-full min-h-0 cursor-default rounded-md border-transparent bg-transparent pl-2.5 pr-6 text-muted-foreground shadow-none hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0 disabled:opacity-100"
               onClick={onClick}
               aria-label={t("命令：{command}", {
                 command: `${cmd.command.split("\n")[0].substring(0, 30)}${cmd.command.length > 30 ? "..." : ""}`,
@@ -103,6 +82,7 @@ function SortableQuickCommand({
               <span className="command-card-main">
                 <span className="command-card-label">{cmd.label}</span>
               </span>
+              <SortGrip sorting={isSorting} className="size-3.5!" />
             </Button>
           </HoverTooltip>
         </ContextMenuTrigger>
@@ -198,7 +178,7 @@ export function QuickCmdBar() {
   };
 
   // 处理拖动结束
-  const handleDragEnd = (event: { active: { id: string | number }; over: { id: string | number } | null }) => {
+  const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     
     if (over && active.id !== over.id) {
@@ -278,42 +258,38 @@ export function QuickCmdBar() {
               </Button>
             </HoverTooltip>
 
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={handleDragEnd}
-          >
-            <SortableContext
-              items={sortedCommands.map(cmd => cmd.id)}
-              strategy={isPanelMode ? rectSortingStrategy : horizontalListSortingStrategy}
-            >
-              <div
-                ref={commandsContainerRef}
-                className={cn(
-                  "toolbar-scroll command-scroll no-scrollbar flex-1",
-                  isPanelMode ? "quickcmd-panel-scroll" : "h-full"
-                )}
-                onWheel={isPanelMode ? undefined : handleCommandsWheel}
-              >
-                {sortedCommands.length === 0 ? (
-                  <div className="quickcmd-empty">
-                    {t("暂无快捷命令")}
-                  </div>
-                ) : (
-                  sortedCommands.map((cmd) => (
-                    <SortableQuickCommand
-                      key={cmd.id}
-                      cmd={cmd}
-                      onClick={() => handleCommandClick(cmd)}
-                      onContextMenu={() => sendToAllSessions(cmd)}
-                      onEdit={() => handleEditCommand(cmd)}
-                      onDelete={() => handleDeleteCommand(cmd)}
-                    />
-                  ))
-                )}
-              </div>
-            </SortableContext>
-          </DndContext>
+            <SortableList
+              items={sortedCommands}
+              getId={(cmd) => cmd.id}
+              sensors={sensors}
+              layout={isPanelMode ? "grid" : "horizontal"}
+              onDragEnd={handleDragEnd}
+              containerProps={{
+                ref: commandsContainerRef,
+                onWheel: isPanelMode ? undefined : handleCommandsWheel,
+              }}
+              className={cn(
+                "toolbar-scroll command-scroll no-scrollbar flex-1",
+                isPanelMode ? "quickcmd-panel-scroll" : "h-full",
+              )}
+              itemClassName="quickcmd-command-item"
+              empty={<div className="quickcmd-empty">{t("暂无快捷命令")}</div>}
+              renderRow={(cmd, sort) => (
+                <SortableQuickCommand
+                  cmd={cmd}
+                  sort={sort}
+                  onClick={() => handleCommandClick(cmd)}
+                  onContextMenu={() => sendToAllSessions(cmd)}
+                  onEdit={() => handleEditCommand(cmd)}
+                  onDelete={() => handleDeleteCommand(cmd)}
+                />
+              )}
+              renderPreview={(cmd) => (
+                <div className="flex h-full items-center px-2.5" style={quickCommandStyle}>
+                  <span className="command-card-label">{cmd.label}</span>
+                </div>
+              )}
+            />
 
           {/* 添加命令按钮 */}
           <Dialog open={configOpen} onOpenChange={handleConfigOpenChange}>

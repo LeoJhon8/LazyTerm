@@ -18,7 +18,8 @@
 | Entry point | Behavior |
 | --- | --- |
 | History | Ignore blank input, move exact duplicates to the front and keep 30 entries by default. Click to send with Enter. Confirm broadcast |
-| Quick command bar | Respect user order. Click to write to the focused terminal or use the menu to broadcast. Convert embedded newlines to carriage returns without appending Enter |
+| Quick command bar | Respect user order in bar and panel modes. Follow [UI-09](./frontend-design.md#ui-09) for drag feedback. Valid moves update the manager. Cancelling or dropping in place preserves order. Dragging never sends a command. Click to write to the focused terminal or use the menu to broadcast. Convert embedded newlines to carriage returns without appending Enter |
+| Quick command manager | Drag to reorder as described in [UI-09](./frontend-design.md#ui-09). When filtering, use the visible target to move the command in the complete order. Save and clear header sorting only after a valid move. Cancellation, missing targets and dropping in place leave the order untouched. Dragging preserves the edited command, draft and checked items and sends no command |
 | AI code blocks | Use terminal paste. See AI-02 for target selection and multiline confirmation |
 
 **Acceptance example**　Clicking a history entry with RDP focused must not send it to an adjacent SSH session. After focusing SSH, clicking a single-line quick command without a trailing newline inserts it without an extra submission.
