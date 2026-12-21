@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { Check, ChevronDown, GripVertical, Plus } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { AndroidConnectionStatus } from "@/components/terminal/AndroidConnectionStatus";
+import { ConnectionPhase, tabConnectionPhase } from "@/components/terminal/ConnectionPhase";
 import { useSettingsStore } from "@/store/settings";
 import { getAllLeaves } from "@/lib/pane-utils";
 import {
@@ -319,6 +319,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
     let pointerUpFallbackTimer: number | null = null;
 
     const handleTabDragMove = () => {
+      if (IS_MOBILE) return;
       const { input, sessionId: sourceId, pointerX: x, pointerY: y } = tabDragState;
       if (input !== "pointer" || !sourceId) return;
       clearPreviewTimer();
@@ -451,7 +452,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
     const pointer = tabDragState.input === "pointer";
     const shouldReorder = tabDragState.isDragging && (!pointer
       || containsPointer(container, tabDragState.pointerX, tabDragState.pointerY));
-    endTabDrag(!shouldReorder);
+    endTabDrag(!IS_MOBILE && !shouldReorder);
     // 分屏成功会同步移除源标签，此时保留目标工作区。其余情况只提交排序或撤销预览。
     if (!useTabsStore.getState().tabs.some((tab) => tab.id === active.id)) {
       originalTabId.current = null;
@@ -799,10 +800,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
       ? leafSessions.map((session) => getSessionTabTitle(session, session?.title || t("新标签"))).join(" | ")
       : getSessionTabTitle(leafSessions[0], tab.title);
     const tabSessions = leafSessions.filter((session): session is TerminalSession => Boolean(session));
-    const connectionPhase = tabSessions.find((session) => session.connectionStatus.phase === "failed")?.connectionStatus.phase
-      ?? tabSessions.find((session) => session.connectionStatus.phase === "disconnected")?.connectionStatus.phase
-      ?? tabSessions.find((session) => ["connecting", "authenticating", "reconnecting"].includes(session.connectionStatus.phase))?.connectionStatus.phase
-      ?? tabSessions[0]?.connectionStatus.phase;
+    const connectionPhase = tabConnectionPhase(tabSessions);
     return [tab.id, { title, displayTitle, leaves, tabSessions, connectionPhase }];
   }));
 
@@ -932,10 +930,15 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
             {[...pinnedTabs, ...unpinnedTabs].map(({ id }) => {
               const { displayTitle, connectionPhase } = tabDetails.get(id)!;
               return (
-                <DropdownMenuItem key={id} className="min-h-11 gap-2" onSelect={() => handleTabSwitch(id)}>
+                <DropdownMenuItem
+                  key={id}
+                  className="selectable-row min-h-11 gap-2"
+                  aria-current={id === activeTabId ? "page" : undefined}
+                  onSelect={() => handleTabSwitch(id)}
+                >
                   <Check className={cn("size-4 shrink-0", id !== activeTabId && "invisible")} />
-                  <span className="min-w-0 flex-1 break-all">{displayTitle}</span>
-                  {connectionPhase && <AndroidConnectionStatus phase={connectionPhase} />}
+                  <span className="selection-label min-w-0 flex-1 break-all">{displayTitle}</span>
+                  {connectionPhase && <ConnectionPhase phase={connectionPhase} />}
                 </DropdownMenuItem>
               );
             })}

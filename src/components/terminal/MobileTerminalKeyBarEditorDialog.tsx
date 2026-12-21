@@ -67,7 +67,7 @@ function SortableKeyChip({
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: isDragging ? 0.55 : 1,
+    opacity: isDragging ? "var(--opacity-drag-item)" : 1,
     zIndex: isDragging ? 1 : undefined,
   };
 
@@ -80,7 +80,7 @@ function SortableKeyChip({
       <HoverTooltip content={t("拖动排序")}>
         <button
           type="button"
-          className="flex h-full w-8 touch-none items-center justify-center text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="flex h-full w-8 touch-none items-center justify-center text-muted-foreground outline-none hover:bg-tool-hover hover:text-foreground focus-visible:ring-focus focus-visible:ring-inset focus-visible:ring-ring"
           aria-label={t("拖动 {key} 调整顺序", { key: definition.label })}
           {...attributes}
           {...listeners}
@@ -94,7 +94,7 @@ function SortableKeyChip({
       <HoverTooltip content={t("移除 {key}", { key: definition.label })}>
         <button
           type="button"
-          className="flex h-full w-8 items-center justify-center text-muted-foreground outline-none hover:bg-destructive/10 hover:text-destructive focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          className="flex h-full w-8 items-center justify-center text-muted-foreground outline-none danger-icon focus-visible:ring-focus focus-visible:ring-inset focus-visible:ring-ring"
           onClick={onRemove}
           aria-label={t("移除 {key}", { key: definition.label })}
         >
@@ -128,10 +128,10 @@ function CombinationPicker({
           <Button
             key={key}
             type="button"
-            variant={selected ? "default" : "outline"}
+            variant="outline"
             aria-pressed={selected}
             disabled={!selected && modifiers.length >= 2}
-            className="col-span-4 px-0 font-mono text-xs"
+            className="selectable-row selection-label col-span-4 px-0 font-mono text-xs"
             onClick={() => {
               const next = MOBILE_TERMINAL_MODIFIERS.filter((modifier) =>
                 modifier === key ? !selected : modifiers.includes(modifier),
@@ -147,11 +147,11 @@ function CombinationPicker({
         <Button
           key={key}
           type="button"
-          variant={primary === key ? "default" : "outline"}
+          variant="outline"
           aria-pressed={primary === key}
           aria-label={mobileTerminalKeyLabels[key]}
           disabled={modifiers.length > 2}
-          className="col-span-3 px-0 font-mono text-lg"
+          className="selectable-row selection-label col-span-3 px-0 font-mono text-lg"
           onClick={() => update(modifiers, primary === key ? undefined : key)}
         >
           {mobileTerminalKeyLabels[key]}
@@ -310,7 +310,7 @@ export function MobileTerminalKeyBarEditorDialog({
                   />
                   <p aria-live="polite" className="mt-1.5 min-h-4 text-xs leading-4 text-muted-foreground">
                     {validationMessage
-                      ? <span className="text-destructive">{validationMessage}</span>
+                      ? <span className="text-error-foreground">{validationMessage}</span>
                       : parseResult.ok
                         ? t("预览：{key}", { key: parseResult.definition.label })
                         : t("请选择或输入一个普通按键")}

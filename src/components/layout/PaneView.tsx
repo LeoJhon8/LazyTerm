@@ -51,7 +51,6 @@ export function PaneView({ paneId, isVisible, isSplit }: PaneViewProps) {
     ? session.connector
     : null;
   const isNativeRdpPane = nativeRdp !== null;
-  const showDockedPaneControls = isSplit && (IS_DESKTOP || isNativeRdpPane);
 
   useEffect(() => {
     if (!nativeRdp || !isVisible || !isSplit) return;
@@ -94,7 +93,7 @@ export function PaneView({ paneId, isVisible, isSplit }: PaneViewProps) {
   }, []);
 
   useEffect(() => {
-    if (!isVisible) {
+    if (!IS_DESKTOP || !isVisible) {
       setIsTabDragging(false);
       setDropZone(null);
       return;
@@ -240,13 +239,13 @@ export function PaneView({ paneId, isVisible, isSplit }: PaneViewProps) {
       onClick={handlePaneClick}
       onFocusCapture={handlePaneClick}
     >
-      {showDockedPaneControls && (
+      {isSplit && (
         <div
           className={cn(
             "relative z-20 flex shrink-0 items-center border-b",
             IS_DESKTOP
               ? "pane-header"
-              : "h-8 justify-end border-border/50 bg-background/95 pl-2 backdrop-blur-sm",
+              : "min-h-11 justify-end border-border/50 bg-background/95 pl-2 backdrop-blur-sm",
           )}
           onMouseDown={(event) => {
             // 点击当前标题的空白处时保留终端输入焦点。
@@ -270,8 +269,6 @@ export function PaneView({ paneId, isVisible, isSplit }: PaneViewProps) {
           <PaneControlButtons
             onClose={handleClose}
             onMaximize={handleMaximize}
-            showMaximize
-            compact
           />
         </div>
       )}
@@ -308,14 +305,6 @@ export function PaneView({ paneId, isVisible, isSplit }: PaneViewProps) {
         </div>
       )}
       {isTabDragging && dropZone && <DropZoneOverlay zone={dropZone} />}
-
-      {!showDockedPaneControls && isSplit && (
-        <PaneControls
-          onClose={handleClose}
-          onMaximize={handleMaximize}
-          showMaximize
-        />
-      )}
     </div>
   );
 }
@@ -361,63 +350,32 @@ function DropZoneOverlay({ zone }: { zone: DropZone }) {
   );
 }
 
-function PaneControls({
-  onClose,
-  onMaximize,
-  showMaximize,
-}: {
-  onClose: (e: React.MouseEvent) => void;
-  onMaximize: (e: React.MouseEvent) => void;
-  showMaximize: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "absolute left-0 right-0 top-0 z-20",
-        "flex h-8 items-center justify-end",
-        "bg-gradient-to-b from-background/90 to-transparent",
-        "opacity-0 -translate-y-full transition-all duration-200",
-        "group-hover:translate-y-0 group-hover:opacity-100",
-      )}
-    >
-      <PaneControlButtons
-        onClose={onClose}
-        onMaximize={onMaximize}
-        showMaximize={showMaximize}
-      />
-    </div>
-  );
-}
-
 function PaneControlButtons({
   onClose,
   onMaximize,
-  showMaximize,
-  compact = false,
 }: {
   onClose: (e: React.MouseEvent) => void;
   onMaximize: (e: React.MouseEvent) => void;
-  showMaximize: boolean;
-  compact?: boolean;
 }) {
   const { t } = useI18n();
 
   return (
-    <div className={cn("pane-actions flex items-center gap-1 pr-2", compact ? "" : "pt-1")}>
-      {showMaximize && (
-        <HoverTooltip content={t("最大化面板")}>
-          <button
-            className="rounded-sm p-0.5 text-muted-foreground/70 transition-colors hover:bg-accent/80 hover:text-foreground"
-            onClick={onMaximize}
-            aria-label={t("最大化面板")}
-          >
-            <Maximize2 className="h-3 w-3" />
-          </button>
-        </HoverTooltip>
-      )}
+    <div className={cn(
+      "pane-actions flex shrink-0 items-center gap-1 pr-2",
+      !IS_DESKTOP && "[&_button]:grid [&_button]:size-11 [&_button]:place-items-center [&_svg]:size-4",
+    )}>
+      <HoverTooltip content={t("最大化面板")}>
+        <button
+          className="rounded-sm p-0.5 text-muted-foreground/70 transition-colors hover:bg-tool-hover hover:text-foreground"
+          onClick={onMaximize}
+          aria-label={t("最大化面板")}
+        >
+          <Maximize2 className="h-3 w-3" />
+        </button>
+      </HoverTooltip>
       <HoverTooltip content={t("关闭面板")}>
         <button
-          className="rounded-sm p-0.5 text-muted-foreground/70 transition-colors hover:bg-destructive/20 hover:text-destructive"
+          className="rounded-sm p-0.5 text-muted-foreground/70 transition-colors danger-icon"
           onClick={onClose}
           aria-label={t("关闭面板")}
         >

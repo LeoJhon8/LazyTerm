@@ -16,6 +16,12 @@ function defineMessages<const T extends MessageMap>(messages: T) {
 }
 
 const zhMessages = defineMessages({
+  "新增凭据": "新增凭据",
+  "新增终端配色方案": "新增终端配色方案",
+  "删除终端配色方案": "删除终端配色方案",
+  "获取 Shell 列表失败": "获取 Shell 列表失败",
+  "获取串口列表失败": "获取串口列表失败",
+  "未检测到可用串口，可手动输入": "未检测到可用串口，可手动输入",
   "修改 Windows 登录凭据": "修改 Windows 登录凭据",
   "修改凭据并重试": "修改凭据并重试",
   "新凭据仅用于当前标签页，不会修改已保存的会话或共享凭据。": "新凭据仅用于当前标签页，不会修改已保存的会话或共享凭据。",
@@ -1005,6 +1011,12 @@ const zhMessages = defineMessages({
 type TranslationKey = keyof typeof zhMessages;
 
 const enMessages = defineMessages({
+  "新增凭据": "Add credential",
+  "新增终端配色方案": "Add terminal color scheme",
+  "删除终端配色方案": "Delete terminal color scheme",
+  "获取 Shell 列表失败": "Could not load available shells",
+  "获取串口列表失败": "Could not load serial ports",
+  "未检测到可用串口，可手动输入": "No serial ports detected. You can enter a port manually.",
   "修改 Windows 登录凭据": "Edit Windows sign-in credentials",
   "修改凭据并重试": "Edit credentials and retry",
   "新凭据仅用于当前标签页，不会修改已保存的会话或共享凭据。": "These credentials apply only to the current tab. Saved sessions and shared credentials will not be changed.",

@@ -73,7 +73,7 @@ export function SshTmuxSessionDialog({ request, target, onClose, onConfirm }: {
               setName(event.target.value);
               setError(undefined);
             }} />
-            {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+            {error && <p role="alert" className="text-xs text-error-foreground">{error}</p>}
           </FormField>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>{t("取消")}</Button>

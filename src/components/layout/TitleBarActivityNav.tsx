@@ -17,7 +17,6 @@ import { SFTP_MODULE_ID } from "@/config/default-slot-config";
 import { useSlotConfigStore } from "@/store/slot-config";
 import { useFocusedSession } from "@/store/panes";
 import { useSettingsStore } from "@/store/settings";
-import { cn } from "@/lib/utils";
 import { isAiConfigured, useAiConfigStore } from "@/store/ai";
 import { useSftpPanelStore } from "@/store/sftp-panel";
 
@@ -101,10 +100,7 @@ export function TitleBarActivityNav() {
             type="button"
             variant="ghost"
             size="icon"
-            className={cn(
-              "window-titlebar__activity-button relative",
-              entry.active && "window-titlebar__activity-button--active",
-            )}
+            className="window-titlebar__activity-button selection-inset selectable-row"
             disabled={entry.disabled}
             aria-label={entry.label}
             aria-pressed={entry.active}
@@ -126,7 +122,7 @@ export function TitleBarActivityNav() {
                 type="button"
                 variant="ghost"
                 size="icon"
-                className="window-titlebar__activity-button"
+                className="window-titlebar__activity-button selection-inset"
                 aria-label={t("更多活动入口")}
               >
                 <MoreHorizontal className="h-5 w-5" />
@@ -137,10 +133,12 @@ export function TitleBarActivityNav() {
             {overflowEntries.map((entry) => (
               <DropdownMenuItem
                 key={`${entry.side}-${entry.id}`}
+                className="selectable-row selection-label"
+                data-selected={entry.active}
                 disabled={entry.disabled}
                 onClick={() => handleEntryClick(entry)}
               >
-                <span className="mr-2 flex h-4 w-4 items-center justify-center [&_svg]:h-4 [&_svg]:w-4">
+                <span className="selection-icon mr-2 flex h-4 w-4 items-center justify-center [&_svg]:h-4 [&_svg]:w-4">
                   {entry.icon}
                 </span>
                 <span>{entry.label}</span>

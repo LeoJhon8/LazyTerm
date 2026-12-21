@@ -8,6 +8,7 @@ import { useTabsStore, type TerminalSession } from "@/store/tabs";
 import { useFocusedSession, usePanesStore } from "@/store/panes";
 import { useSettingsStore } from "@/store/settings";
 import { useSettingsDialogStore } from "@/store/settings-dialog";
+import { ConnectionPhase, connectionPhases, tabConnectionPhase } from "@/components/terminal/ConnectionPhase";
 import { useI18n } from "@/i18n";
 import { useViewMode } from "@/hooks/useViewMode";
 import { useTmuxTabTags } from "@/hooks/useTmuxTabTags";
@@ -27,28 +28,29 @@ function ImmersiveTab({ title, active, sessions, onClick }: {
   sessions: TerminalSession[];
   onClick: () => void;
 }) {
-  const { lines, loadTags, hasConnectedTmux } = useTmuxTabTags(sessions);
+  const { t } = useI18n();
+  const { lines, loadTags } = useTmuxTabTags(sessions);
+  const phase = tabConnectionPhase(sessions);
+  const description = [title, phase && t(connectionPhases[phase].label), ...lines].filter(Boolean).join("\n");
   const button = (
     <button
-      className={cn(
-        "shrink-0 max-w-32 truncate rounded-md px-2.5 py-0.5 text-2xs font-medium transition-colors",
-        active ? "bg-(--active-tab-surface) text-foreground" : "text-muted-foreground hover:bg-(--desktop-hover) hover:text-foreground",
-      )}
+      aria-label={description}
+      aria-current={active ? "page" : undefined}
+      className="selectable-row selection-label shrink-0 max-w-32 truncate rounded-md px-2.5 py-0.5 text-2xs font-medium text-muted-foreground transition-colors hover:bg-(--desktop-hover) hover:text-foreground"
       onClick={onClick}
       onPointerEnter={loadTags}
       onFocus={loadTags}
     >
+      {phase && <ConnectionPhase phase={phase} compact className="mr-1.5 inline-block align-middle" />}
       {title}
     </button>
   );
-
-  if (!hasConnectedTmux) return button;
 
   return (
     <Tooltip>
       <TooltipTrigger asChild>{button}</TooltipTrigger>
       <TooltipContent side="bottom" className="z-[10000]">
-        {[title, ...lines].join("\n")}
+        {description}
       </TooltipContent>
     </Tooltip>
   );
@@ -341,7 +343,7 @@ export function ImmersiveHoverBar() {
               </button>
               <button
                 type="button"
-                className="hover:bg-destructive/20 hover:text-destructive"
+                className="window-titlebar__control--danger"
                 onClick={() => {
                   void appWindow.close();
                 }}

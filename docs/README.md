@@ -3,6 +3,7 @@
 <p align="center">
   <a href="../README.md">项目首页</a> &nbsp;·&nbsp;
   <a href="#用户文档">用户文档</a> &nbsp;·&nbsp;
+  <a href="../SPEC.md">项目 SPEC</a> &nbsp;·&nbsp;
   <a href="#开发者文档">开发者文档</a> &nbsp;·&nbsp;
   <a href="./en/README.md">English</a>
 </p>
@@ -17,6 +18,19 @@
 | [功能说明](./user/features.md) | 协议、工作区、终端、文件传输、AI 和配置同步 |
 | [快捷键](./user/shortcuts.md) | 全局和终端快捷操作 |
 | [常见问题](./user/troubleshooting.md) | 连接、凭据、SFTP、原生依赖和开发环境排查 |
+
+## 项目 SPEC
+
+[SPEC 总览](../SPEC.md) 管理产品规则和修改顺序。修改时先更新主责条款和英文镜像，再改实现。
+
+| 主题 | 相关分册 |
+| --- | --- |
+| 全局联动 | [CORE-06 修改规则](../SPEC.md#core-06) · [全局联动修改清单](./spec/change-impact.md) · [连接表单联动](./spec/change-impact.md#link-01) |
+| 界面 | [前端设计规范](./spec/frontend-design.md) · [设计验收场景](./spec/frontend-design.md#验收场景) |
+| 会话 | [工作区与布局](./spec/workspace.md) · [连接与重连](./spec/connections.md) |
+| 交互 | [字符终端](./spec/terminal.md) · [远程桌面](./spec/remote-desktop.md) |
+| 数据 | [文件传输](./spec/sftp.md) · [凭据与配置同步](./spec/data.md) |
+| 其他 | [AI 对话与会话接管](./spec/ai.md) · [平台与发布](./spec/platform.md) |
 
 ## 开发者文档
 

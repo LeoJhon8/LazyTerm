@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Save, ShieldCheck, Trash2 } from "lucide-react";
+import { FeedbackText } from "@/components/ui/feedback";
 import { Button } from "@/components/ui/button";
 import { AiProfileSelect } from "@/components/ai/AiProfileSelect";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -234,21 +235,19 @@ export function AiSettings() {
       </div>
 
       {message && (
-        <div className={cn(
-          "rounded-lg border px-4 py-3 text-sm",
-          message.type === "error"
-            ? "border-destructive/20 bg-destructive/8 text-destructive"
-            : "border-border/40 bg-muted/20 text-foreground",
-        )}>
-          {message.text}
-        </div>
+        <FeedbackText
+          result={message}
+          className={cn(
+            "rounded-lg border px-4 py-3 text-sm",
+            message.type === "error" ? "border-destructive/20 bg-destructive/8" : "border-border/40 bg-muted/20",
+          )}
+        />
       )}
 
       <div className="flex justify-end gap-2">
         {configured && (
           <Button
-            variant="ghost"
-            className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+            variant="dangerAction"
             onClick={() => setClearConfirmOpen(true)}
             disabled={busy}
           >

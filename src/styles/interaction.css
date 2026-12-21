@@ -1,0 +1,62 @@
+/* UI-09。基础轮廓允许组合字段和自带光环的控件在组件层替换。 */
+@layer base {
+  :where(button, summary, a[href], input[type="radio"], input[type="checkbox"], input[type="color"]):focus-visible {
+    outline: var(--ring-width-focus) solid var(--ring);
+    outline-offset: -2px;
+  }
+
+  summary {
+    cursor: pointer;
+    transition: color 150ms ease;
+  }
+}
+
+@layer utilities {
+  @media (hover: hover) {
+    summary:hover {
+      color: var(--foreground);
+    }
+  }
+
+  /* 只叠加按下反馈，不覆盖已有底色、焦点环或选中标记。 */
+  :where(button, [role="button"], [role="tab"], summary):active:not(
+    :disabled, [aria-disabled="true"], [data-disabled], .mobile-terminal-key-button, .selection-inset
+  ),
+  .selection-inset:active:not(:disabled, [aria-disabled="true"], [data-disabled])::after {
+    background-image: linear-gradient(var(--color-control-press), var(--color-control-press));
+  }
+
+  .danger-icon:is(:focus-visible, :active),
+  .danger-action:is(:focus-visible, :active) {
+    color: var(--destructive);
+    background-color: var(--color-danger-hover);
+  }
+
+  @media (hover: hover) {
+    .danger-icon:enabled:hover,
+    .danger-action:enabled:hover {
+      color: var(--destructive);
+      background-color: var(--color-danger-hover);
+    }
+  }
+
+  .danger-action {
+    color: var(--destructive);
+  }
+
+  .settings-row:has(> [role="combobox"]:disabled, > div > [data-disabled][data-orientation])
+    :is(label, .settings-value) {
+    opacity: var(--opacity-disabled);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.animate-pulse, .animate-spin, .animate-in, .animate-out),
+  [data-state]:is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tooltip"]) {
+    animation: none !important;
+  }
+
+  :is(.resize-grip, .progress-fill) {
+    transition: none;
+  }
+}

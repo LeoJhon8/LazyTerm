@@ -9,7 +9,7 @@ LazyTerm 维护两条共享应用级会话模型、但图形呈现完全不同�
 | FreeRDP 内嵌 | Rust/FreeRDP 解码 → Tauri Channel → WebView Canvas | Windows、macOS、Linux（需原生依赖） | 与标签页、分屏和 WebView 交互统一 |
 | MsTscAx sidecar | Microsoft RDP stack → 原生子窗口 | Windows | 更接近系统 RDP 客户端的兼容性与图形路径 |
 
-`ConnectorFactory` 根据设置选择后端。非 Windows 平台始终解析为 `freerdp`。
+`ConnectorFactory` 根据设置选择后端。非 Windows 平台始终解析为 `freerdp`。行为约束见 [远程桌面 SPEC](../spec/remote-desktop.md)。
 
 ## 共享应用层
 
@@ -117,7 +117,7 @@ sidecar 位于 `src-tauri/native/msrdpax-host`，发布输出由 Tauri 作为资
 
 ### 凭据交互
 
-- MsTscAx 通过 `IMsRdpClientNonScriptable5.AllowPromptingForCredentials = false` 禁用本地原生凭据弹窗；认证失败交由 LazyTerm 的连接错误弹窗展示。
+- MsTscAx 通过 `IMsRdpClientNonScriptable5.AllowPromptingForCredentials = false` 禁用本地原生凭据弹窗，认证失败由当前会话的 `ConnectionStatusOverlay` 展示。
 - 原生断开和登录错误码用于识别认证失败，不依赖 Windows 的显示语言；已识别的认证失败不会自动重试。
 - 会话内的「修改凭据并重试」仅更新当前标签页的内存配置，并解除该次会话对共享凭据的引用，不修改已保存的会话或凭据。
 - 证书校验和原生证书确认仍由 Windows 控件处理，`AuthenticationLevel` 保持为 `2`。本地凭据弹窗的禁用不等同于跳过服务器身份校验；远端登录、锁屏与密码修改画面也不在此开关的控制范围内。

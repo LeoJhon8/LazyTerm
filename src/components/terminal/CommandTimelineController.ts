@@ -294,7 +294,7 @@ export class CommandTimelineController {
 
     const root = document.createElement("button");
     root.type = "button";
-    root.className = "absolute left-0 z-10 w-full pr-4 text-right tabular-nums leading-none text-muted-foreground/75 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/60";
+    root.className = "absolute left-0 z-10 w-full pr-4 text-right tabular-nums leading-none text-muted-foreground/75 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-inset focus-visible:ring-ring";
     root.style.display = "none";
 
     const time = document.createElement("span");

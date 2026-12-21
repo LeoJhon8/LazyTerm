@@ -701,18 +701,18 @@ export function RemoteDesktopViewClass(props: BaseSessionViewProps) {
             { label: "Win+R", scancodes: [0xe05b, 0x13] },
             { label: "PrintScreen", scancodes: [0xe037] },
           ].map(({ label, scancodes }) => (
-            <button key={label} type="button" className="rounded px-3 py-2 text-left hover:bg-muted"
+            <button key={label} type="button" className="rounded px-3 py-2 text-left hover:bg-list-hover"
               onClick={() => { runAction({ kind: "keys", scancodes }); inputRef.current?.focus({ preventScroll: true }); }}>
               {label}
             </button>
           ))}
-          <button type="button" className="rounded px-3 py-2 text-left hover:bg-muted" onClick={() => runAction({ kind: "pause" })}>Pause</button>
-          <button type="button" className="rounded px-3 py-2 text-left hover:bg-muted" onClick={pasteClipboard}>{t("粘贴剪贴板")}</button>
+          <button type="button" className="rounded px-3 py-2 text-left hover:bg-list-hover" onClick={() => runAction({ kind: "pause" })}>Pause</button>
+          <button type="button" className="rounded px-3 py-2 text-left hover:bg-list-hover" onClick={pasteClipboard}>{t("粘贴剪贴板")}</button>
         </div>
       </details>
-      {inputError && <div role="alert" className="absolute bottom-3 left-3 right-3 z-20 rounded bg-destructive p-2 text-xs text-white">
+      {inputError && <div role="alert" className="absolute bottom-3 left-3 right-3 z-20 rounded border border-destructive/40 bg-popover p-2 text-xs text-error-foreground">
         {t("RDP 操作失败")}: {inputError}
-        <button type="button" className="ml-3 underline" onClick={() => setInputError(null)}>{t("关闭")}</button>
+        <button type="button" className="ml-3 text-popover-foreground underline" onClick={() => setInputError(null)}>{t("关闭")}</button>
       </div>}
 
       <ConnectionStatusOverlay

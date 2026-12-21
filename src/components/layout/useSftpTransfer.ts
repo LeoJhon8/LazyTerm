@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { type Feedback } from "@/components/ui/feedback";
 import { useI18n } from "@/i18n";
 import { getErrorMessage } from "@/lib/errorUtils";
 import { useNotificationsStore } from "@/store/notifications";
@@ -25,7 +26,7 @@ export function formatBytes(value: number) {
 export function useSftpTransfer() {
   const { t } = useI18n();
   const [transfer, setTransfer] = useState<TransferState | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<Feedback | null>(null);
 
   const startTransfer = async (sessionId: string, host: string, name: string, items: TransferItems) => {
     const panel = useSftpPanelStore.getState();
@@ -66,7 +67,7 @@ export function useSftpTransfer() {
         details: result.paths.slice(0, 20),
         read: false,
       });
-      setMessage(title);
+      setMessage({ type: skipped ? "info" : "success", text: title });
       return { title, skipped };
     } catch (error) {
       const cancelled = error === "SFTP_TRANSFER_CANCELLED";
@@ -83,7 +84,10 @@ export function useSftpTransfer() {
       } else if (detail.startsWith(permissions)) {
         detail = t("无法保留本地文件权限，原文件未被覆盖。{detail}", { detail: detail.slice(permissions.length) });
       }
-      setMessage(cancelled ? title : upload ? t("上传失败: {error}", { error: detail }) : t("下载失败: {error}", { error: detail }));
+      setMessage({
+        type: cancelled ? "warning" : "error",
+        text: cancelled ? title : upload ? t("上传失败: {error}", { error: detail }) : t("下载失败: {error}", { error: detail }),
+      });
       updateNotification(notificationId, {
         type: cancelled ? "warning" : "error",
         title,
@@ -105,7 +109,7 @@ export function useSftpTransfer() {
       await cancelTransfer(transfer.id);
     } catch (error) {
       setTransfer((current) => current?.id === transfer.id ? { ...current, stopping: false } : current);
-      setMessage(t("无法停止传输：{error}", { error: getErrorMessage(error) }));
+      setMessage({ type: "error", text: t("无法停止传输：{error}", { error: getErrorMessage(error) }) });
     }
   };
 

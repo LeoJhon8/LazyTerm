@@ -6,6 +6,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import type { LoadState } from "@/components/ui/feedback";
 import { useI18n } from "@/i18n";
 import { ConnectionTypeList } from "./ConnectionTypeList";
 import { ConnectionEntryDialogContent, ConnectionFormLayout } from "./connection-dialog-layout";
@@ -42,6 +43,7 @@ interface QuickConnectDialogProps {
 export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect }: QuickConnectDialogProps) {
   const { t } = useI18n();
   const { options, selectedType, onSelect } = useConnectionTypeSelection(open, initialType);
+  const [shellState, setShellState] = useState<LoadState>("loading");
   const [availableShells, setAvailableShells] = useState<ShellInfo[]>([]);
   const [selectedShellPath, setSelectedShellPath] = useState<string>();
   const [adminMode, setAdminMode] = useState(false);
@@ -52,9 +54,16 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
   // 加载可用 Shell 列表
   useEffect(() => {
     if (open && !IS_MOBILE) {
+      setShellState("loading");
       getAvailableShells()
-        .then(setAvailableShells)
-        .catch(err => logger.error("FE/quick-connect", "获取 Shell 列表失败", { err }));
+        .then((shells) => {
+          setAvailableShells(shells);
+          setShellState("ready");
+        })
+        .catch((err) => {
+          setShellState("error");
+          logger.error("FE/quick-connect", "获取 Shell 列表失败", { err });
+        });
     }
   }, [open]);
 
@@ -117,7 +126,7 @@ export function QuickConnectDialog({ open, onOpenChange, initialType, onConnect 
               </Button>
             }
           >
-            <ShellPicker shells={availableShells} value={selectedShellPath} onChange={setSelectedShellPath} />
+            <ShellPicker state={shellState} shells={availableShells} value={selectedShellPath} onChange={setSelectedShellPath} />
             <LocalAdminOption checked={adminMode} onCheckedChange={setAdminMode} />
           </ConnectionFormLayout>
         )}

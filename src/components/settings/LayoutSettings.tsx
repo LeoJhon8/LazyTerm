@@ -136,7 +136,7 @@ export function LayoutSettings() {
               return (
                 <div
                   key={mod.id}
-                  className="flex items-center px-4 py-2.5 hover:bg-background/40 transition-colors"
+                  className="flex items-center px-4 py-2.5 hover:bg-list-hover transition-colors"
                 >
                   <span className="flex-1 text-sm font-medium">
                     {moduleLabel}
@@ -159,7 +159,7 @@ export function LayoutSettings() {
                         <HoverTooltip key={side} content={label}>
                           <button
                             type="button"
-                            className="settings-choice size-7"
+                            className="settings-choice selectable-row size-7"
                             onClick={() => assignModule(mod.id, side)}
                             aria-label={label}
                             aria-pressed={currentSide === side}

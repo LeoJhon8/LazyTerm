@@ -51,7 +51,7 @@
 | **macOS Apple Silicon** | GitHub Actions 生成 DMG；也可本地构建 | 完整桌面功能；FreeRDP |
 | **Linux** | 安装 Tauri 与原生库依赖后从源码构建 | 完整桌面功能；FreeRDP |
 
-预构建产物、SHA-256 校验文件和构建来源证明统一发布到 [GitHub Releases](https://github.com/LeoJhon8/LazyTerm/releases)，发布成功后单向同步到 Gitee。应用内更新会优先探测 GitHub Releases；GitHub 超时、不可访问或没有有效安装包时自动回退到 Gitee。维护者发布步骤见[发布流程](./docs/developer/release-process.md)。
+预构建产物、SHA-256 校验文件和构建来源证明统一发布到 [GitHub Releases](https://github.com/LeoJhon8/LazyTerm/releases)。应用内更新比较 GitHub 与 Gitee 可用安装包的版本，同版本优先 GitHub。维护者发布步骤见[发布流程](./docs/developer/release-process.md)。
 
 ### Android 支持范围
 
@@ -78,7 +78,7 @@ LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把�
 
 - **统一多协议工作区**：本地终端、SSH、Telnet、串口、RDP 和 VNC 使用相同的标签页与分屏模型。
 - **递归分屏与工作区模板**：支持任意层级的横向/纵向分屏，并可保存会话组合、比例、焦点和字体覆盖。
-- **可定制应用布局**：会话树、历史、快捷命令和 AI 助手可放入可调整的侧边或底部插槽。
+- **可定制应用布局**：会话树、历史和 AI 助手可放在左右侧栏，快捷命令显示在底部。
 - **现代终端体验**：基于 xterm.js，提供搜索、自动补全、命令时间线、快捷命令、历史记录和字体缩放。
 
 ### 远程访问与传输
@@ -93,7 +93,7 @@ LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把�
 
 - **连接可靠性**：统一展示连接阶段和错误；SSH、Telnet、串口、RDP、VNC 对可重试故障执行退避重连。
 - **凭据保险库**：敏感字段使用 AES-GCM 加密，支持可选主密码；会话配置只保存凭据引用。
-- **AI 助手**：可配置 OpenAI 兼容接口进行流式对话。
+- **AI 助手**：通过 OpenAI 兼容接口流式对话，也可在确认目标和权限后接管 SSH 或本地终端会话。
 - **配置同步与更新**：主要配置可显式同步到 Git 仓库，并提供应用更新检查、下载与安装能力。
 
 ## 协议支持
@@ -106,7 +106,7 @@ LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把�
 | 串口 | xterm.js 终端 | serialport | 支持常用波特率、数据位、校验位和流控 |
 | RDP | Canvas / 原生子窗口 | FreeRDP / MsTscAx | MsTscAx 仅 Windows 可用 |
 | VNC | Canvas | LibVNCClient FFI | 支持输入、光标、剪贴板和质量策略 |
-| SFTP | 文件传输弹窗 | russh-sftp | 支持上传、下载、远端浏览、进度和取消 |
+| SFTP | 文件管理侧栏 | russh-sftp | 支持上传、下载、远端浏览、进度和取消 |
 
 ## 使用概览
 
@@ -135,6 +135,9 @@ LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把�
 | 文档 | 内容 |
 | --- | --- |
 | [文档索引](./docs/README.md) | 所有用户与开发者文档 |
+| [项目 SPEC](./SPEC.md) | 产品行为、模块边界与验收条件。修改项目时先更新对应条款 |
+| [全局联动修改清单](./docs/spec/change-impact.md) | 从变更的能力、状态或规则反查使用方，再按清单核对遗漏和差异 |
+| [前端设计规范](./docs/spec/frontend-design.md) | 主题、排版、组件、桌面与移动端布局、交互状态和验收场景 |
 | [快速开始](./docs/user/getting-started.md) | 环境、启动与首次使用 |
 | [功能说明](./docs/user/features.md) | 各协议与工作区能力 |
 | [故障排查](./docs/user/troubleshooting.md) | 连接、构建和原生依赖问题 |

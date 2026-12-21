@@ -32,6 +32,10 @@ npm run tauri:dev
 
 ## 修改约定
 
+请先阅读 [项目 SPEC](./SPEC.md)，通过索引找到对应条款。第一处修改写在中文 SPEC 中，明确操作条件、可观察结果和异常处理，同步英文镜像后再改实现。修复或重构先写清原有行为的边界。设计有歧义时先说明影响与可选方案。提交时将 SPEC、实现与相关文档放在同一个 Pull Request 中。
+
+按 [CORE-06](./SPEC.md#core-06) 从变更对象反查现有使用方、独立实现和局部覆盖，再用[联动清单](./docs/spec/change-impact.md)查漏。联动规则、适用边界或引用变化时请同步更新清单。
+
 - 前端状态统一放在 `src/store/`，协议调用通过 `src/connectors/` 或 `src/services/` 接入。
 - 新增 Tauri 命令后，同步检查 `src-tauri/src/lib.rs` 和 `src-tauri/capabilities/`。
 - 用户可见文本应接入现有中英文国际化资源。
@@ -43,6 +47,7 @@ npm run tauri:dev
 建议让每个 Pull Request 聚焦一个主题，并在描述中说明：
 
 - 修改了什么以及用户可见的行为变化。
+- 涉及的 SPEC 条款和 `LINK` 编号、已同步的入口、保留差异或不适用的原因及验收结果。
 - 相关 Issue（如有）。
 - 已执行的检查和未验证的范围。
 - 新增或更新的第三方依赖及其许可证。

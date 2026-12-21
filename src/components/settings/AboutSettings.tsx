@@ -13,6 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { FeedbackText, type Feedback } from "@/components/ui/feedback";
 import { Button } from "@/components/ui/button";
 import { IS_UPDATE_SUPPORTED } from "@/config/update-config";
 import { useI18n } from "@/i18n";
@@ -31,7 +32,7 @@ type UpdateDownloadStatus = {
 export function AboutSettings() {
   const { t } = useI18n();
   const [version, setVersion] = useState<string | null | undefined>(undefined);
-  const [updateStatus, setUpdateStatus] = useState<string>("");
+  const [updateStatus, setUpdateStatus] = useState<Feedback | null>(null);
   const [isChecking, setIsChecking] = useState(false);
   const [latestUpdateUrl, setLatestUpdateUrl] = useState<string | null>(null);
   const [latestUpdateSha256, setLatestUpdateSha256] = useState<string | null>(null);
@@ -58,7 +59,7 @@ export function AboutSettings() {
           if (!disposed) {
             receivedDownloadEvent = true;
             setDownloadProgress(null);
-            setUpdateStatus(t("下载更新包失败：{error}", { error: event.payload.error }));
+            setUpdateStatus({ type: "error", text: t("下载更新包失败：{error}", { error: event.payload.error }) });
           }
         }),
         listen<{ url: string }>("update-download-complete", (event) => {
@@ -66,7 +67,7 @@ export function AboutSettings() {
             receivedDownloadEvent = true;
             setDownloadedUpdateUrl(event.payload.url);
             setDownloadProgress(null);
-            setUpdateStatus(t("更新包已下载，可随时安装。"));
+            setUpdateStatus({ type: "success", text: t("更新包已下载，可随时安装。") });
           }
         }),
       ]);
@@ -89,7 +90,7 @@ export function AboutSettings() {
       if (status.downloading) {
         setDownloadProgress((current) => Math.max(current ?? 0, status.progress ?? 0));
       } else if (status.error) {
-        setUpdateStatus(t("下载更新包失败：{error}", { error: status.error }));
+        setUpdateStatus({ type: "error", text: t("下载更新包失败：{error}", { error: status.error }) });
       }
       setDownloadedUpdateUrl(status.downloadedUrl);
     })().catch((err) => {
@@ -107,7 +108,7 @@ export function AboutSettings() {
 
   const checkUpdate = async () => {
     setIsChecking(true);
-    setUpdateStatus(t("正在检查更新..."));
+    setUpdateStatus({ type: "info", text: t("正在检查更新...") });
     setLatestUpdateUrl(null);
     setLatestUpdateSha256(null);
     setDownloadProgress(null);
@@ -116,25 +117,26 @@ export function AboutSettings() {
       const result = await checkForUpdate();
 
       if (result.status === "unsupported") {
-        setUpdateStatus(t("暂不支持该平台更新"));
+        setUpdateStatus({ type: "warning", text: t("暂不支持该平台更新") });
         return;
       }
 
       if (result.status === "available") {
-        setUpdateStatus(
-          downloadedUpdateUrl === result.downloadUrl
+        setUpdateStatus({
+          type: downloadedUpdateUrl === result.downloadUrl ? "success" : "info",
+          text: downloadedUpdateUrl === result.downloadUrl
             ? t("更新包已下载，可随时安装。")
             : t("发现新版本：{version}！", { version: result.latestVersion }),
-        );
+        });
         setLatestUpdateUrl(result.downloadUrl);
         setLatestUpdateSha256(result.sha256 ?? null);
         notifyUpdateAvailable(result);
         return;
       }
 
-        setUpdateStatus(t("已是最新版本（{version}）", { version: displayedVersion }));
+        setUpdateStatus({ type: "success", text: t("已是最新版本（{version}）", { version: displayedVersion }) });
     } catch (err: unknown) {
-      setUpdateStatus(t("检查更新失败：{error}", { error: err instanceof Error ? err.message : String(err) }));
+      setUpdateStatus({ type: "error", text: t("检查更新失败：{error}", { error: err instanceof Error ? err.message : String(err) }) });
     } finally {
       setIsChecking(false);
     }
@@ -145,7 +147,7 @@ export function AboutSettings() {
     if (!url) return false;
 
     setDownloadProgress(0);
-    setUpdateStatus(t("正在下载更新包..."));
+    setUpdateStatus({ type: "info", text: t("正在下载更新包...") });
 
     try {
       await invoke("download_update", {
@@ -154,11 +156,11 @@ export function AboutSettings() {
       });
       setDownloadedUpdateUrl(url);
       setDownloadProgress(null);
-      setUpdateStatus(t("更新包已下载，可随时安装。"));
+      setUpdateStatus({ type: "success", text: t("更新包已下载，可随时安装。") });
       return true;
     } catch (err) {
       setDownloadProgress(null);
-      setUpdateStatus(t("下载更新包失败：{error}", { error: String(err) }));
+      setUpdateStatus({ type: "error", text: t("下载更新包失败：{error}", { error: String(err) }) });
       return false;
     }
   };
@@ -174,11 +176,11 @@ export function AboutSettings() {
     try {
       await invoke(IS_ANDROID ? "install_android_update" : "install_update");
       if (IS_ANDROID) {
-        setUpdateStatus(t("已打开 Android 系统安装界面。"));
+        setUpdateStatus({ type: "success", text: t("已打开 Android 系统安装界面。") });
         setIsInstalling(false);
       }
     } catch (err) {
-      setUpdateStatus(t("安装更新失败：{error}", { error: String(err) }));
+      setUpdateStatus({ type: "error", text: t("安装更新失败：{error}", { error: String(err) }) });
       setIsInstalling(false);
     }
   };
@@ -207,8 +209,8 @@ export function AboutSettings() {
 
               {(updateStatus || downloadProgress !== null) && (
                 <div className="px-4 py-3">
-                  <div className="space-y-3 border-l-2 border-primary pl-3 text-sm text-foreground">
-                    {updateStatus && <div className="leading-relaxed">{updateStatus}</div>}
+                  <div className="space-y-3 text-sm text-foreground">
+                    {updateStatus && <FeedbackText className="leading-relaxed" result={updateStatus} />}
                     {latestUpdateUrl && downloadProgress === null && (
                       <div className="flex flex-wrap gap-2">
                         {!isUpdateDownloaded && (
@@ -241,7 +243,7 @@ export function AboutSettings() {
                         </div>
                         <div className="w-full bg-background/50 h-1.5 rounded-full overflow-hidden">
                           <div
-                            className="bg-primary h-full transition-all duration-300 ease-out rounded-full"
+                            className="progress-fill bg-primary h-full transition-all duration-300 ease-out rounded-full"
                             style={{ width: `${downloadProgress}%` }}
                           />
                         </div>

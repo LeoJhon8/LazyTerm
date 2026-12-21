@@ -3,6 +3,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { useSettingsStore, type TerminalRightClickBehavior } from "@/store/settings";
+import { ListFeedback, type LoadState } from "@/components/ui/feedback";
 import { useI18n } from "@/i18n";
 import { getAvailableShells } from "@/services/shellService";
 import type { ShellInfo } from "@/types/shell";
@@ -24,13 +25,20 @@ export function TerminalSettings() {
     mobileTerminalKeysVisible,
     setSettings,
   } = useSettingsStore();
+  const [shellState, setShellState] = useState<LoadState>("loading");
   const [shells, setShells] = useState<ShellInfo[]>([]);
 
   useEffect(() => {
     if (IS_MOBILE) return;
     getAvailableShells()
-      .then(setShells)
-      .catch((err) => logger.error("FE/settings/terminal", "获取可用 Shell 列表失败", { err }));
+      .then((items) => {
+        setShells(items);
+        setShellState("ready");
+      })
+      .catch((err) => {
+        setShellState("error");
+        logger.error("FE/settings/terminal", "获取可用 Shell 列表失败", { err });
+      });
   }, []);
 
   return (
@@ -38,7 +46,10 @@ export function TerminalSettings() {
       <SettingsSection title={t("终端交互")}>
         {!IS_MOBILE && (
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
-            <Label className="text-sm">{t("默认 Shell")}</Label>
+            <div className="space-y-1">
+              <Label className="text-sm">{t("默认 Shell")}</Label>
+              <ListFeedback source="shell" state={shellState} empty={!shells.length} />
+            </div>
             <Select value={defaultShell} onValueChange={(value) => setSettings({ defaultShell: value })}>
               <SelectTrigger className="h-8 w-36">
                 <SelectValue placeholder={t("选择 Shell")} />
@@ -122,7 +133,7 @@ export function TerminalSettings() {
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
             <Label className="text-sm">{t("自动补全数据源")}</Label>
             <div className="flex items-center gap-2">
-              <label className="flex items-center gap-1.5 cursor-pointer">
+              <label className="selectable-row selection-inset selection-label [--selection-inset-x:-4px] [--selection-inset-y:-3px] flex items-center gap-1.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={autocompleteSource.includes('history')}
@@ -137,11 +148,11 @@ export function TerminalSettings() {
                       terminalAutocomplete: !shouldDisable
                     });
                   }}
-                  className="rounded border-border/70"
+                  className="rounded border-border/70 accent-primary"
                 />
                 <span className="text-sm">{t("历史命令")}</span>
               </label>
-              <label className="flex items-center gap-1.5 cursor-pointer">
+              <label className="selectable-row selection-inset selection-label [--selection-inset-x:-4px] [--selection-inset-y:-3px] flex items-center gap-1.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={autocompleteSource.includes('quick')}
@@ -156,7 +167,7 @@ export function TerminalSettings() {
                       terminalAutocomplete: !shouldDisable
                     });
                   }}
-                  className="rounded border-border/70"
+                  className="rounded border-border/70 accent-primary"
                 />
                 <span className="text-sm">{t("快捷命令")}</span>
               </label>

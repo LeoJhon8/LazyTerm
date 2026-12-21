@@ -23,31 +23,35 @@ SSH, Telnet, serial, RDP, and VNC use backoff reconnects for recoverable failure
 
 If an ordinary local shell keeps exiting shortly after startup, LazyTerm retries up to three times and then offers a manual restart. Interactive startup sessions keep their output and wait for a manual restart.
 
+On desktop, New Connection and Quick Connect share the same connection type order. Drag a type and release at the insertion line or outlined grid cell to reorder it. Your current form and its contents stay in place.
+
 ## Session Tree and Credentials
 
 The session tree stores and organizes reusable configuration:
 
 - Use folders to group connections by project, environment, or customer.
 - Create, edit, duplicate, delete, drag-sort, import, and export nodes.
+- On desktop, click a tmux child under an SSH profile to select it. Double-click to connect or switch to an open session. Click empty space to clear selection. Select one tmux child at a time. Bulk actions on saved nodes exclude tmux children.
 - Remote profiles prefer `credentialId` references instead of storing plaintext passwords or private-key contents in normal configuration.
 - The credential vault encrypts sensitive fields with AES-GCM and supports optional master-password protection.
 - While a master-password vault is locked, only credential metadata is visible and dependent connections cannot obtain the encrypted secrets.
+- When editing RDP and VNC profiles, choose a saved credential or change or clear a manual password. “Allow revealing saved connection passwords” defaults to off and inherits the previous SSH preference on upgrade. When enabled, unlock the vault to reveal original passwords while editing SSH, RDP and VNC profiles.
 
 ## Tabs, Split Panes, and Workspace Templates
 
 The central workspace supports:
 
-- Multiple tabs with drag-and-drop ordering.
+- Multiple tabs with drag-and-drop ordering. On mobile, reorder within the tab bar. Releasing outside it cancels the reorder.
 - Arbitrarily nested horizontal and vertical split panes.
 - A mix of local terminal, SSH, RDP, VNC, and other views in one workspace.
 - Pane focus, ratio adjustment, maximize operations, and per-pane font zoom.
 - Saving multi-pane session groups as workspace templates.
 
-Active tabs and the current pane tree live only in runtime memory and are not restored automatically after restart. Workspace templates are the explicit cross-restart layout mechanism. A template stores session definitions, the recursive layout, ratios, and focus, but not plaintext credentials.
+Ordinary tabs close when you exit. Right-click to pin a tab and save its connection settings and pane layout. LazyTerm attempts to reconnect pinned tabs after vault unlock on the next launch. To reopen a group on demand, save a split workspace as a template. Templates retain session definitions, layout, ratios, focus and pane font sizes without plaintext credentials.
 
 ## Custom Layout and View Modes
 
-The session tree, history, quick commands, and AI assistant can be placed in top, bottom, left, or right slots. Slot sizes and module ordering are configurable.
+Tabs appear at the top and quick commands can appear at the bottom. Arrange sessions, history and the AI assistant in the left or right sidebar and adjust size and order. Choose the SFTP side separately.
 
 LazyTerm provides three mutually exclusive view modes:
 
@@ -62,9 +66,9 @@ The terminal view is built on xterm.js:
 - Themes, fonts, font size, opacity, and background images.
 - Copy, paste, right-click behavior, and per-pane font zoom.
 - Terminal-buffer search with case-sensitive, whole-word, and regular-expression options.
-- Command history, quick commands, and optional autocomplete.
+- Command history, quick commands, and optional autocomplete. On mobile, tap a history entry to run it. Long press or tap the more button to broadcast or delete it. Broadcasts require confirmation. Android also lets you copy, edit and run, or save the entry as a quick command.
 - An optional command timeline for locating submitted commands.
-- The SSH terminal can show OSC 9 notifications sent by remote programs. When the remote shell emits OSC 633 start and finish events, commands that reach the configured duration can trigger an in-app or system notification.
+- The SSH terminal can show OSC 9 notifications sent by remote programs. When the remote shell emits OSC 633 start and finish events, commands that reach the configured duration can trigger an in-app or system notification. Neither notification is available during active tmux persistence.
 - Automatic selection of a compatible rendering path when opacity or a background image is enabled.
 
 ## SFTP File Transfers
@@ -101,13 +105,15 @@ RDP and VNC apply `interactive`, `balanced`, `background`, or `suspended` qualit
 
 The AI module connects to an OpenAI-compatible endpoint:
 
-- Configure an API base URL, model, and credential reference.
+- Manage multiple service profiles in AI settings with a base URL, model and API key.
 - Stream responses, stop generation, regenerate, and render Markdown.
 - Insert a full response code block or a selection within it into the focused character terminal; multiline insertions require confirmation.
 - Choose whether to include the current topic history as continued context.
 - Store the API key in the credential vault; AI configuration does not persist the key in plaintext.
 
-The assistant does not automatically gain access to local terminals, files, or the internet. Only content explicitly sent by the user becomes model input.
+Regular chat does not automatically read your terminal. For session control, choose a connected SSH session or ordinary local terminal, enter a goal and confirm the shell and permission. **Session control sends terminal output and command results to the selected model service.**
+
+The default permission runs only allowlisted read-only commands automatically and asks for the rest. You can require approval for each command or grant full control, including writes and destructive actions without individual approval. Collapsing the assistant keeps a run active and pending commands still wait for approval. Manual input or the stop control ends session control. Commands already sent may keep running.
 
 ## Configuration Sync and Updates
 
@@ -116,4 +122,4 @@ The assistant does not automatically gain access to local terminals, files, or t
 - After a pull, LazyTerm validates the configuration bundle and reloads only after a successful import. Reloading disconnects active sessions.
 - Restoring a JSON backup validates session profiles, quick commands and credentials first. If the backup uses a master password, enter it to verify the vault. If a Git folder is configured, confirming the restore also updates its configuration file.
 - SSH, RDP, VNC, and Telnet ports must be whole numbers from 1 to 65535. JSON backup and Git sync check these ports. When an older configuration contains an invalid port, correct the named session and retry.
-- The application can check, download, and install updates. It prefers GitHub Releases and automatically falls back to the Gitee mirror when GitHub times out, is unavailable, or has no installer for the current platform.
+- Windows, macOS and Android select the newer available GitHub or Gitee installer and prefer GitHub for equal versions.

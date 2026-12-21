@@ -51,7 +51,7 @@
 | **macOS Apple Silicon** | GitHub Actions produces a DMG; local builds are supported | Full desktop feature set; FreeRDP |
 | **Linux** | Build from source after installing Tauri and native-library dependencies | Full desktop feature set; FreeRDP |
 
-Prebuilt artifacts, SHA-256 checksums, and build provenance are published through [GitHub Releases](https://github.com/LeoJhon8/LazyTerm/releases), then mirrored one-way to Gitee. In-app updates try GitHub Releases first and automatically fall back to Gitee when GitHub times out, is unreachable, or has no valid installer. Maintainers should follow the [release process](./docs/en/developer/release-process.md).
+Prebuilt artifacts, SHA-256 checksums and build provenance are published through [GitHub Releases](https://github.com/LeoJhon8/LazyTerm/releases). In-app updates compare available GitHub and Gitee installers and prefer GitHub for equal versions. See the [release process](./docs/en/developer/release-process.md).
 
 ### Android Support Scope
 
@@ -78,7 +78,7 @@ It is designed for managing multiple hosts, mixing text terminals with remote de
 
 - **One workspace for multiple protocols**: local terminals, SSH, Telnet, serial, RDP, and VNC share the same tab and pane model.
 - **Recursive split panes and workspace templates**: create arbitrary horizontal or vertical layouts and save their sessions, ratios, focus, and font overrides.
-- **Customizable application layout**: place sessions, history, quick commands, and the AI assistant in resizable side or bottom slots.
+- **Customizable application layout** — Arrange sessions, history and the AI assistant in the sidebars, with quick commands at the bottom.
 - **Modern terminal UX**: xterm.js rendering with search, autocomplete, a command timeline, quick commands, command history, and font zoom.
 
 ### Remote Access and Transfers
@@ -93,7 +93,7 @@ It is designed for managing multiple hosts, mixing text terminals with remote de
 
 - **Connection resilience**: consistent stages and errors, plus backoff reconnects for recoverable SSH, Telnet, serial, RDP, and VNC failures.
 - **Credential vault**: sensitive fields are encrypted with AES-GCM, with optional master-password protection; profiles store credential references.
-- **AI assistant**: configure an OpenAI-compatible endpoint for streamed conversations.
+- **AI assistant** — Stream chat through an OpenAI-compatible endpoint or authorize session control for SSH or a local terminal after confirming the goal and permissions.
 - **Configuration sync and updates**: explicitly sync primary configuration to a Git repository and use built-in update checks, downloads, and installation.
 
 ## Protocol Support
@@ -106,7 +106,7 @@ It is designed for managing multiple hosts, mixing text terminals with remote de
 | Serial | xterm.js terminal | serialport | Common baud rate, data bits, parity, stop bits, and flow control |
 | RDP | Canvas / native child window | FreeRDP / MsTscAx | MsTscAx is available only on Windows |
 | VNC | Canvas | LibVNCClient FFI | Input, cursor, clipboard, and quality-policy support |
-| SFTP | File-transfer dialogs | russh-sftp | Upload, download, remote browsing, progress, and cancellation |
+| SFTP | File manager sidebar | russh-sftp | Upload, download, remote browsing, progress, and cancellation |
 
 ## Usage Overview
 
@@ -137,6 +137,9 @@ The detailed documentation is available in English and Simplified Chinese.
 | Document | Contents |
 | --- | --- |
 | [Documentation index](./docs/en/README.md) | All English user and developer documents |
+| [Project SPEC](./SPEC_EN.md) | Product behavior, module boundaries and acceptance criteria. Update the relevant clause first |
+| [Change impact checklist](./docs/en/spec/change-impact.md) | Trace the affected capability, state or rule to its consumers, then check for omissions and intentional differences |
+| [Frontend design guidelines](./docs/en/spec/frontend-design.md) | Themes, typography, components, desktop and mobile layouts, interaction states and acceptance scenarios |
 | [Getting started](./docs/en/user/getting-started.md) | Environment, startup, and first use |
 | [Features](./docs/en/user/features.md) | Protocol and workspace capabilities |
 | [Troubleshooting](./docs/en/user/troubleshooting.md) | Connection, build, and native dependency issues |

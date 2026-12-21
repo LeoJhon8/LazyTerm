@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useResizeDrag } from "@/hooks/useResizeDrag";
 import { usePanesStore, type PaneNode, type PaneSplit } from "@/store/panes";
 import { PaneView } from "./PaneView";
 import { WelcomePage } from "./WelcomePage";
@@ -116,16 +116,12 @@ interface SplitResizeHandleProps {
 
 function SplitResizeHandle({ splitId, direction }: SplitResizeHandleProps) {
   const setSplitRatio = usePanesStore((state) => state.setSplitRatio);
-  const [isDragging, setIsDragging] = useState(false);
-  const handleRef = useRef<HTMLDivElement>(null);
-
   const isHorizontal = direction === "horizontal";
-
-  const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    const handle = handleRef.current;
-    const container = handle?.parentElement;
-    if (!handle || !container) return;
+  const cursor = isHorizontal ? "col-resize" : "row-resize";
+  const { isDragging, bindings } = useResizeDrag(cursor, (event) => {
+    const handle = event.currentTarget;
+    const container = handle.parentElement;
+    if (!container) return;
 
     const containerRect = container.getBoundingClientRect();
     // 分屏比例以两个面板的可用空间为准，保留按下时指针在手柄上的偏移。
@@ -133,56 +129,34 @@ function SplitResizeHandle({ splitId, direction }: SplitResizeHandleProps) {
     const size = isHorizontal ? "width" : "height";
     const start = isHorizontal ? "left" : "top";
     const pointer = isHorizontal ? "clientX" : "clientY";
-    const offset = IS_DESKTOP ? e[pointer] - handleRect[start] : 0;
+    const offset = IS_DESKTOP ? event[pointer] - handleRect[start] : 0;
     const containerSize = containerRect[size] - (IS_DESKTOP ? handleRect[size] : 0);
     if (containerSize <= 0) return;
-    setIsDragging(true);
-
-    const handleMouseMove = (e: MouseEvent) => {
-      const relativePos = e[pointer] - containerRect[start] - offset;
-      const newRatio = relativePos / containerSize;
-      setSplitRatio(splitId, newRatio);
+    return (move) => {
+      const relativePos = move[pointer] - containerRect[start] - offset;
+      setSplitRatio(splitId, relativePos / containerSize);
     };
-
-    const handleMouseUp = () => {
-      setIsDragging(false);
-      document.removeEventListener("mousemove", handleMouseMove);
-      document.removeEventListener("mouseup", handleMouseUp);
-      document.body.style.cursor = "";
-      document.body.style.userSelect = "";
-    };
-
-    document.addEventListener("mousemove", handleMouseMove);
-    document.addEventListener("mouseup", handleMouseUp);
-    document.body.style.cursor = isHorizontal ? "col-resize" : "row-resize";
-    document.body.style.userSelect = "none";
-  }, [isHorizontal, splitId, setSplitRatio]);
+  });
 
   return (
     <div
-      ref={handleRef}
+      {...bindings}
       data-dragging={isDragging}
       data-direction={direction}
       className={cn(
-        "group relative z-10 flex shrink-0 items-center justify-center",
+        "resize-handle group relative touch-none z-10 flex shrink-0 items-center justify-center",
         "transition-colors duration-150 before:absolute before:content-['']",
         isHorizontal
           ? "cursor-col-resize before:inset-y-0 before:-left-1 before:-right-1"
           : "cursor-row-resize before:inset-x-0 before:-top-1 before:-bottom-1",
-        IS_DESKTOP ? "split-resize-handle" : [
-          isHorizontal ? "w-[3px]" : "h-[3px]",
-          isDragging ? "bg-primary/50" : "bg-transparent hover:bg-primary/30",
-        ],
+        IS_DESKTOP ? "split-resize-handle" : isHorizontal ? "w-[3px]" : "h-[3px]",
       )}
-      onMouseDown={handleMouseDown}
     >
       <div
         className={cn(
-          "transition-colors duration-150",
-          !IS_DESKTOP && [
-            isHorizontal ? "h-full w-px" : "w-full h-px",
-            isDragging ? "bg-primary/80" : "bg-border/70 group-hover:bg-primary/50",
-          ],
+          "resize-grip transition-colors duration-150",
+          !IS_DESKTOP && "bg-border/70",
+          !IS_DESKTOP && (isHorizontal ? "h-full w-px" : "w-full h-px"),
         )}
       />
     </div>

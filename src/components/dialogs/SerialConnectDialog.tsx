@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { ConnectionDialogContent, ConnectionFormLayout } from "./connection-dialog-layout";
-import { SerialFields } from "./connection-forms";
+import { canSubmitConnectionForm } from "./connection-form-validation";
+import { SerialFields, withDefaultSerialPort } from "./connection-forms";
 import type { SerialConfig } from "@/types/terminal";
 import { invokeTauri } from "@/services/tauri";
 import { logger } from "@/lib/logger";
+import type { LoadState } from "@/components/ui/feedback";
 import { useI18n } from "@/i18n";
 
 interface SerialConnectDialogProps {
@@ -35,7 +37,7 @@ export function SerialConnectDialog({
   const { t } = useI18n();
   const [config, setConfig] = useState<SerialConfig>(initialConfig || DEFAULT_CONFIG);
   const [availablePorts, setAvailablePorts] = useState<string[]>([]);
-  const [loadingPorts, setLoadingPorts] = useState(false);
+  const [portState, setPortState] = useState<LoadState>("loading");
 
   useEffect(() => {
     if (open) {
@@ -49,25 +51,21 @@ export function SerialConnectDialog({
   }, [open, initialConfig]);
 
   const loadPorts = async () => {
-    setLoadingPorts(true);
+    setPortState("loading");
     try {
       const ports = await invokeTauri<string[]>("list_serial_ports", {}, { scope: "FE/dialog/serial" });
       setAvailablePorts(ports || []);
-      if (!config.port && ports && ports.length > 0) {
-        setConfig(c => ({...c, port: ports[0]}));
-      }
+      setConfig(current => withDefaultSerialPort(current, ports?.[0]));
+      setPortState("ready");
     } catch (e) {
       logger.error("FE/dialog/serial", "Failed to list serial ports", e);
-    } finally {
-      setLoadingPorts(false);
+      setPortState("error");
     }
   };
 
+  const canSubmit = canSubmitConnectionForm({ type: "serial", port: config.port });
   const handleSave = () => {
-    if (!config.port) {
-      // Basic validation
-      return;
-    }
+    if (!canSubmit) return;
     onSave?.({
       ...config,
       nickname: config.nickname || config.port,
@@ -77,12 +75,12 @@ export function SerialConnectDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <ConnectionDialogContent title={isDirect ? t("串口连接") : initialConfig ? t("编辑串口配置") : t("新建串口连接")}>
-        <ConnectionFormLayout onAction={handleSave} submitLabel={isDirect ? "连接" : "保存"} disabled={!config.port}>
+        <ConnectionFormLayout onSubmit={handleSave} submitLabel={isDirect ? "连接" : "保存"} disabled={!canSubmit}>
           <SerialFields
             config={config}
             onChange={setConfig}
             availablePorts={availablePorts}
-            loadingPorts={loadingPorts}
+            portState={portState}
             onRefresh={loadPorts}
           />
         </ConnectionFormLayout>

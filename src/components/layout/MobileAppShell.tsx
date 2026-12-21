@@ -18,7 +18,7 @@ import { QuickCommandManagerDialog } from "@/components/modules/QuickCommandMana
 import { SessionModule } from "@/components/modules/SessionModule";
 import { TabBar } from "@/components/modules/TabBar";
 import { MobileTerminalKeyBar } from "@/components/terminal/MobileTerminalKeyBar";
-import { AndroidConnectionStatus } from "@/components/terminal/AndroidConnectionStatus";
+import { ConnectionPhase } from "@/components/terminal/ConnectionPhase";
 import { toast } from "@/components/ui/toast";
 import { requestTerminalTextInsertion } from "@/lib/terminal-text-insertion";
 import { MobileTerminalKeyBarEditorDialog } from "@/components/terminal/MobileTerminalKeyBarEditorDialog";
@@ -242,7 +242,7 @@ export function MobileAppShell() {
           </div>
           <div className="mobile-session-summary flex items-center gap-2 text-2xs text-muted-foreground">
             <span className="truncate">{focusSession?.title || "SSH"}</span>
-            {IS_ANDROID && focusSession && <AndroidConnectionStatus phase={focusSession.connectionStatus.phase} />}
+            {IS_ANDROID && focusSession && <ConnectionPhase phase={focusSession.connectionStatus.phase} />}
           </div>
         </div>
         <Button
@@ -371,7 +371,7 @@ export function MobileAppShell() {
             <button
               key={id}
               type="button"
-              className={cn("mobile-bottom-nav-item", active && "is-active")}
+              className="mobile-bottom-nav-item selection-inset selectable-row selection-label text-muted-foreground font-medium"
               aria-pressed={active}
               onClick={() => {
                 if (id === "terminal") setActivePanel(null);

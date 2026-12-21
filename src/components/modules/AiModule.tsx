@@ -559,9 +559,9 @@ function AiWorkspace() {
 
       <div className="shrink-0 px-3 pb-2 pt-1">
         {!takeoverRunning && <AiProfileSelect />}
-        <div className={cn("ai-mode-switch flex flex-wrap gap-1", !takeoverRunning && "mt-2")}>
-          <Button size="sm" variant="ghost" aria-pressed={!takeoverOpen} disabled={takeoverRunning} onClick={() => takeoverOpen && setTakeoverPanel("hidden")}>{t("对话")}</Button>
-          <Button size="sm" variant="ghost" aria-pressed={takeoverOpen} disabled={requestState === "generating"} onClick={() => setTakeoverPanel("visible")}>{t("接管会话")}</Button>
+        <div className={cn("flex flex-wrap gap-1", !takeoverRunning && "mt-2")}>
+          <Button size="sm" variant="choice" aria-pressed={!takeoverOpen} disabled={takeoverRunning} onClick={() => takeoverOpen && setTakeoverPanel("hidden")}>{t("对话")}</Button>
+          <Button size="sm" variant="choice" aria-pressed={takeoverOpen} disabled={requestState === "generating"} onClick={() => setTakeoverPanel("visible")}>{t("接管会话")}</Button>
         </div>
       </div>
       {takeoverPanel !== "unmounted" && <AiTakeoverPanel hidden={!takeoverOpen} />}
@@ -603,8 +603,8 @@ function AiWorkspace() {
                           allowTerminalInsertion={message.status !== "streaming"}
                         />
                       ) : (
-                        <div className="flex items-center gap-1.5 py-1 text-xs text-muted-foreground">
-                          <span className={cn("size-1.5 rounded-full", message.status === "failed" ? "bg-destructive" : "bg-primary motion-safe:animate-pulse")} />
+                        <div className={cn("flex items-center gap-1.5 py-1 text-xs", message.status === "failed" ? "text-error-foreground" : "text-muted-foreground")}>
+                          <span className={cn("size-1.5 rounded-full", message.status === "failed" ? "bg-current" : "bg-primary motion-safe:animate-pulse")} />
                           {message.status === "failed" ? t("请求失败") : t("正在生成...")}
                         </div>
                       )
@@ -614,7 +614,7 @@ function AiWorkspace() {
 
                     {message.role === "assistant" && message.content && (
                       <div className="mt-1 flex items-center justify-between gap-2">
-                        <span className="text-3xs text-muted-foreground">
+                        <span className={cn("text-3xs", message.status === "failed" ? "text-error-foreground" : "text-muted-foreground")}>
                           {message.status === "streaming" && t("正在生成...")}
                           {message.status === "interrupted" && t("已停止")}
                           {message.status === "failed" && t("请求失败")}
@@ -698,7 +698,7 @@ function AiWorkspace() {
         {(requestState === "failed" || requestState === "cancelled") && (
           <p className={cn(
             "mt-2 break-words px-1 text-xs leading-5",
-            requestState === "failed" ? "text-destructive" : "text-muted-foreground",
+            requestState === "failed" ? "text-error-foreground" : "text-muted-foreground",
           )}>
             {requestState === "failed" ? requestError : t("生成已停止，已生成的内容已保留。")}
           </p>

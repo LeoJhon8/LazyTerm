@@ -214,7 +214,7 @@ export function ConnectionStatusOverlay({
       <div className="my-auto flex w-full max-w-md flex-none flex-col items-center text-center">
         <ConnectionLogo phase="failed" />
         <div role="status" className="w-full">
-          <h2 className="text-sm font-semibold">{title}</h2>
+          <h2 className="text-sm font-semibold text-error-foreground">{title}</h2>
           <p className="mt-1 truncate text-xs text-muted-foreground">{protocol} · {target}</p>
           <p className="mt-3 text-sm leading-relaxed wrap-anywhere">
             {presentation?.summary || status.reason || description || fallbackDescription}

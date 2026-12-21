@@ -53,13 +53,21 @@ import type { WorkspaceTemplateDefinition } from "@/types/workspace-template";
 import { toast } from "@/components/ui/toast";
 import { ModuleSearchHeader } from "./ModuleSearchHeader";
 import { useSftpPanelStore } from "@/store/sftp-panel";
-import { DraggableDroppableRow, NodeRowContent, TmuxSessionLabel, isSshConfig, sessionDragOverlayClass, type DropPosition, type TmuxDragItem } from "./SessionTreeRow";
+import {
+  DraggableDroppableRow, NodeRowContent, TmuxSessionLabel, isSshConfig, sessionDragOverlayClass,
+  useTmuxChildren, type DropPosition, type TmuxTreeItem,
+} from "./SessionTreeRow";
 
-function getTmuxDragItem(data: DataRef): TmuxDragItem | undefined {
+// tmux 子项没有配置节点 ID，不能进入普通节点的多选或范围选择。
+type NodeSelection = { kind: "nodes"; ids: string[]; anchorId: string | null };
+type TreeSelection = NodeSelection | { kind: "tmux"; item: TmuxTreeItem };
+const emptySelection: NodeSelection = { kind: "nodes", ids: [], anchorId: null };
+
+function getTmuxDragItem(data: DataRef): TmuxTreeItem | undefined {
   return data.current?.tmuxSession;
 }
 
-function canDropSession(source?: TmuxDragItem, destination?: TmuxDragItem): boolean {
+function canDropSession(source?: TmuxTreeItem, destination?: TmuxTreeItem): boolean {
   if (!source || !destination) return !source && !destination;
   return source.profileId === destination.profileId && source.target === destination.target;
 }
@@ -215,8 +223,10 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
   const [tempName, setTempName] = useState("");
   const [targetNode, setTargetNode] = useState<SessionNode | null>(null);
   const [editNode, setEditNode] = useState<SessionNode | null>(null);
-  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
-  const [selectionAnchorId, setSelectionAnchorId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<TreeSelection>(emptySelection);
+  const { ids: selectedNodeIds, anchorId: selectionAnchorId } = selection.kind === "nodes" ? selection : emptySelection;
+  const selectedTmux = selection.kind === "tmux" ? selection.item : null;
+  const hasSelection = selectedTmux !== null || selectedNodeIds.length > 0;
   const [pendingDeleteNodeIds, setPendingDeleteNodeIds] = useState<string[]>([]);
 
   const saveRemoteProfile = async (
@@ -295,26 +305,37 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
 
   useEffect(() => {
     const existingIds = new Set(nodes.map((node) => node.id));
-    setSelectedNodeIds((prev) => prev.filter((id) => existingIds.has(id)));
-    setSelectionAnchorId((prev) => (prev && existingIds.has(prev) ? prev : null));
+    setSelection((prev) => {
+      if (prev.kind === "tmux") return prev;
+      const ids = prev.ids.filter((id) => existingIds.has(id));
+      const anchorId = prev.anchorId && existingIds.has(prev.anchorId) ? prev.anchorId : null;
+      return ids.length === prev.ids.length && anchorId === prev.anchorId ? prev : { kind: "nodes", ids, anchorId };
+    });
   }, [nodes]);
 
+  const tmuxProfile = selectedTmux ? nodes.find((node) => node.id === selectedTmux.profileId) : undefined;
+  const { target, sessions } = useTmuxChildren(tmuxProfile);
   useEffect(() => {
-    if (selectedNodeIds.length === 0) return;
+    if (selectedTmux && (target !== selectedTmux.target || !sessions?.includes(selectedTmux.name))) {
+      setSelection(emptySelection);
+    }
+  }, [selectedTmux, target, sessions]);
+
+  useEffect(() => {
+    if (!hasSelection) return;
 
     const clearSelection = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (target.closest("[data-session-node-row]")) return;
-      if (target.closest('[role="menu"], [role="dialog"], [data-radix-popper-content-wrapper]')) return;
+      if (target.closest('[role="menu"], [role="dialog"], [role="alertdialog"], [data-radix-popper-content-wrapper]')) return;
 
-      setSelectedNodeIds([]);
-      setSelectionAnchorId(null);
+      setSelection(emptySelection);
     };
 
     document.addEventListener("pointerdown", clearSelection);
     return () => document.removeEventListener("pointerdown", clearSelection);
-  }, [selectedNodeIds.length]);
+  }, [hasSelection]);
 
   useEffect(() => {
     if (!dragState.activeId) {
@@ -391,8 +412,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
 
   const handleSelectNode = (node: SessionNode, event: MouseEvent<HTMLDivElement>) => {
     if (node.isRoot) {
-      setSelectedNodeIds([]);
-      setSelectionAnchorId(null);
+      setSelection(emptySelection);
       return;
     }
 
@@ -406,19 +426,16 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
       if (anchorIndex !== -1 && nodeIndex !== -1) {
         const start = Math.min(anchorIndex, nodeIndex);
         const end = Math.max(anchorIndex, nodeIndex);
-        setSelectedNodeIds(visibleSelectableIds.slice(start, end + 1));
+        setSelection({ kind: "nodes", ids: visibleSelectableIds.slice(start, end + 1), anchorId: selectionAnchorId });
         return;
       }
     }
 
     if (event.ctrlKey || event.metaKey) {
-      setSelectedNodeIds((prev) => {
-        if (prev.includes(node.id)) {
-          return prev.filter((id) => id !== node.id);
-        }
-        return [...prev, node.id];
-      });
-      setSelectionAnchorId(node.id);
+      const ids = selectedNodeIdSet.has(node.id)
+        ? selectedNodeIds.filter((id) => id !== node.id)
+        : [...selectedNodeIds, node.id];
+      setSelection({ kind: "nodes", ids, anchorId: node.id });
       return;
     }
 
@@ -426,8 +443,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
       return;
     }
 
-    setSelectedNodeIds([node.id]);
-    setSelectionAnchorId(node.id);
+    setSelection({ kind: "nodes", ids: [node.id], anchorId: node.id });
   };
 
   const getSessionDataForNode = (node: SessionNode): NewTerminalSession | null => {
@@ -691,6 +707,8 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
                   node={fn}
                   depth={fn.depth}
                   onAction={handleAction}
+                  selectedTmux={selectedTmux}
+                  onSelectTmux={(item) => setSelection({ kind: "tmux", item })}
                   onConnectTmux={connectTmuxSession}
                   onDeleteTmux={(node, name) => openTmuxDialog(node, { type: "delete", name })}
                   tmuxBusy={tmuxBusyNodeId !== null}
@@ -766,7 +784,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
             onKeyDown={e => e.key === 'Enter' && (editNode ? updateNode(editNode.id, { name: tempName }) : targetNode && addFolder(tempName, targetNode.id), dialog.close(), setTempName(""))}
           />
           <DialogFooter>
-            <Button variant="ghost" onClick={() => dialog.close()}>{t("取消")}</Button>
+            <Button variant="outline" onClick={() => dialog.close()}>{t("取消")}</Button>
             <Button onClick={() => {
               if (editNode) updateNode(editNode.id, { name: tempName });
               else if (targetNode) addFolder(tempName, targetNode.id);
@@ -876,8 +894,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
             <AlertDialogAction variant="destructive" onClick={() => {
               if (deleteTargetNodes.length > 0) {
                 removeNodes(deleteTargetNodes.map((node) => node.id));
-                setSelectedNodeIds([]);
-                setSelectionAnchorId(null);
+                setSelection(emptySelection);
               }
               setPendingDeleteNodeIds([]);
               dialog.close(); 

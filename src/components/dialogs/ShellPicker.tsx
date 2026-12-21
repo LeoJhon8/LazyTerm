@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { Boxes, Check, MonitorCheck, Terminal } from "lucide-react";
+import { ListFeedback, type LoadState } from "@/components/ui/feedback";
 import { useI18n } from "@/i18n";
 import { cn } from "@/lib/utils";
 import type { ShellInfo } from "@/types/shell";
@@ -14,7 +15,8 @@ function ShellIcon({ type }: { type: string }) {
   }
 }
 
-export function ShellPicker({ shells, value, onChange, showLabel = false }: {
+export function ShellPicker({ state, shells, value, onChange, showLabel = false }: {
+  state: LoadState;
   shells: ShellInfo[];
   value?: string;
   onChange: (value: string) => void;
@@ -32,7 +34,7 @@ export function ShellPicker({ shells, value, onChange, showLabel = false }: {
       ) : (
         <legend className="sr-only">{t("选择终端类型")}</legend>
       )}
-      {shells.length > 0 ? (
+      {shells.length > 0 && (
         <div className="connection-pair gap-2">
           {shells.map((shell) => {
             const selected = shell.path === value;
@@ -46,24 +48,21 @@ export function ShellPicker({ shells, value, onChange, showLabel = false }: {
                   onChange={() => onChange(shell.path)}
                   className="peer sr-only"
                 />
-                <span className={cn(
-                  "flex min-h-10 min-w-0 items-center gap-2 rounded-md border px-3 py-2 text-ui font-medium transition-colors pointer-coarse:min-h-11",
-                  "peer-focus-visible:outline-1 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring",
-                  selected ? "border-primary bg-(--connection-tint)" : "border-(--connection-divider) bg-background hover:bg-accent",
+                <span data-selected={selected} className={cn(
+                  "selectable-row flex min-h-10 min-w-0 items-center gap-2 rounded-md border border-(--connection-divider) px-3 py-2 text-ui font-medium transition-colors pointer-coarse:min-h-11",
+                  "peer-focus-visible:outline-focus peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring",
+                  !selected && "bg-background hover:bg-accent",
                 )}>
-                  <span className="shrink-0" aria-hidden="true"><ShellIcon type={shell.icon_type} /></span>
-                  <span className="min-w-0 flex-1 truncate">{shell.name}</span>
+                  <span className="selection-icon shrink-0" aria-hidden="true"><ShellIcon type={shell.icon_type} /></span>
+                  <span className="selection-label min-w-0 flex-1 truncate" title={shell.name}>{shell.name}</span>
                   {selected && <Check className="size-3.5 shrink-0 text-primary" aria-hidden="true" />}
                 </span>
               </label>
             );
           })}
         </div>
-      ) : (
-        <p className={cn("text-sm text-muted-foreground", !showLabel && "py-8 text-center")}>
-          {t("未检测到可用的终端")}
-        </p>
       )}
+      <ListFeedback state={state} source="shell" empty={shells.length === 0} />
     </fieldset>
   );
 }

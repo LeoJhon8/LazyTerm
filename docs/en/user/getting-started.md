@@ -78,23 +78,23 @@ To launch a command-line tool such as Claude Code, choose New Connection → Loc
 2. Create or import an SSH profile, choose password, private-key, or interactive authentication, and connect.
 3. Open sessions, history, and quick commands from the bottom navigation. These mobile entries can be hidden or enabled again in Settings.
 4. Use the mobile terminal key bar for `Esc`, `Tab`, arrow, and `Ctrl` key sequences.
-5. Open Settings > About & Updates to check for updates. LazyTerm downloads and validates the APK before handing it to the Android system installer for confirmation.
+5. Open Settings > About & Updates to check for updates. LazyTerm downloads the APK, checks the SHA-256 digest when available, then opens the Android installer for confirmation.
 
 Android currently supports SSH, profiles, history, quick commands, themes, multiple terminal tabs, background continuity, and automatic reconnect. It does not include local shells, Telnet, serial, RDP, VNC, SFTP, desktop split panes/workspace templates, the AI assistant, or Git configuration sync.
 
 ## Configuring the AI Assistant
 
-1. Create an `API Key` credential in credential settings.
-2. In AI settings, enter an OpenAI-compatible service URL and model name.
-3. Select the credential and save the configuration.
-4. Place the AI module in a visible slot and start a conversation.
+1. With the vault unlocked, add a service profile in AI settings.
+2. Enter a profile name, OpenAI-compatible service URL, model and API key.
+3. Save the profile. LazyTerm stores the key in the vault. Leave the key field blank when editing to keep the existing key.
+4. In layout settings, add the AI assistant to a sidebar and open it to start a conversation.
 
 The endpoint must use HTTP or HTTPS. LazyTerm calls a compatible `/v1/chat/completions` endpoint and supports SSE streaming.
 
 ## Data and Recovery
 
 - Settings, the session tree, workspace templates, and quick commands are stored in WebView localStorage.
-- Tabs, active connections, and the current pane tree exist only in memory and are not restored automatically after the app closes.
+- Ordinary tabs close on exit. Pinned tabs save their configuration and layout and attempt to reconnect after vault unlock at the next launch.
 - Credentials are stored as an encrypted vault document. A master-password vault must be unlocked after startup before its complete credentials can be used.
 - Git configuration sync is explicitly triggered by the user and treats localStorage as the source of truth.
 

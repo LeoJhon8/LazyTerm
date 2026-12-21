@@ -182,11 +182,11 @@
   height: 2px;
 }
 
-.workspace-split .split-resize-handle:hover > div {
+.resize-handle:hover > .resize-grip {
   background: var(--primary);
 }
 
-.workspace-split .split-resize-handle[data-dragging="true"] > div {
+.resize-handle[data-dragging="true"] > .resize-grip {
   background: var(--primary);
   box-shadow: 0 0 0 1px var(--primary);
 }
@@ -343,7 +343,7 @@
 }
 
 [data-logo-phase="failed"] .connection-left {
-  fill: color-mix(in oklch, var(--destructive) 78%, var(--muted-foreground));
+  fill: var(--error-foreground);
 }
 
 [data-logo-phase]:not([data-logo-phase="linked"]) .connection-right {
@@ -472,7 +472,7 @@
 }
 
 .welcome-action-card:focus-visible {
-  outline: 2px solid var(--primary);
+  outline: var(--ring-width-focus) solid var(--ring);
   outline-offset: 3px;
 }
 

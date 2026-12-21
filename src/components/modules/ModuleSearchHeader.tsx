@@ -50,7 +50,7 @@ export function ModuleSearchHeader({
           <button
             type="button"
             ref={titleButton}
-            className="module-title min-h-7 max-w-full cursor-pointer rounded-sm text-left justify-self-start focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="module-title min-h-7 max-w-full cursor-pointer rounded-sm text-left justify-self-start focus-visible:outline-focus focus-visible:outline-offset-2 focus-visible:outline-ring"
             aria-label={searchLabel}
             aria-expanded={searchOpen}
             aria-controls={searchOpen ? searchId : undefined}
@@ -78,7 +78,7 @@ export function ModuleSearchHeader({
           className="mx-3 mt-0.5 mb-1 flex min-w-0 shrink-0 items-center gap-1"
           onKeyDown={handleSearchKeyDown}
         >
-          <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-input/70 bg-card/65 px-2.5 text-muted-foreground transition-colors focus-within:border-focus-edge focus-within:ring-1 focus-within:ring-ring pointer-coarse:h-11">
+          <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-input/70 bg-card/65 px-2.5 text-muted-foreground transition-colors focus-within:border-focus-edge focus-within:ring-focus focus-within:ring-ring pointer-coarse:h-11">
             <Search className="size-3.5 shrink-0" aria-hidden="true" />
             <input
               type="text"
@@ -97,7 +97,7 @@ export function ModuleSearchHeader({
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="size-8 text-muted-foreground hover:bg-accent/55 hover:text-foreground pointer-coarse:size-11"
+              className="size-8 text-muted-foreground hover:text-foreground pointer-coarse:size-11"
               aria-label={closeLabel}
               onClick={closeSearch}
             >

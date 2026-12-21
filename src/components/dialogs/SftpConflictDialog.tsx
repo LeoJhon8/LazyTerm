@@ -53,7 +53,7 @@ export function SftpConflictDialog({ request }: { request: SftpPrompt }) {
           <dt className="mt-2 text-xs text-muted-foreground">{t("本地文件")}</dt>
           <dd className="break-all font-mono text-xs">{request.localPath}</dd>
         </dl>
-        {error && <p role="alert" className="text-sm text-destructive">{t("无法提交选择，请重试。")}</p>}
+        {error && <p role="alert" className="text-sm text-error-foreground">{t("无法提交选择，请重试。")}</p>}
         <AlertDialogFooter>
           <Button variant="ghost" className="sm:mr-auto" disabled={busy} onClick={() => void choose("stop")}>
             {uploading ? t("停止上传") : t("停止下载")}

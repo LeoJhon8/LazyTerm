@@ -20,8 +20,8 @@ import type { ITerminalConnector, SessionConnector } from "@/types/terminal";
 import { useI18n } from "@/i18n";
 import { emitTerminalCommandSubmitted } from "@/lib/terminal-command-events";
 import { ModuleSearchHeader } from "./ModuleSearchHeader";
-import { IS_ANDROID } from "@/lib/platform";
-import { AndroidHistoryRow } from "./AndroidHistoryRow";
+import { IS_ANDROID, IS_MOBILE } from "@/lib/platform";
+import { MobileHistoryRow } from "./MobileHistoryRow";
 import { toast } from "@/components/ui/toast";
 
 function isTerminalConnector(connector: SessionConnector | undefined): connector is ITerminalConnector {
@@ -71,9 +71,9 @@ export function HistoryModule({ onSent }: { onSent?: () => void } = {}) {
         {commands.length > 0 && (
           <HoverTooltip content={t("清空所有历史")}>
             <Button
-              variant="ghost"
+              variant="dangerIcon"
               size="sm"
-              className="history-header-action-button hover:text-destructive"
+              className="history-header-action-button"
               onClick={() => setClearConfirmOpen(true)}
               aria-label={t("清空所有历史")}
             >
@@ -95,8 +95,8 @@ export function HistoryModule({ onSent }: { onSent?: () => void } = {}) {
                 <p>{searchQuery.trim() ? t("无匹配结果") : t("暂无历史记录")}</p>
               </div>
             )}
-            {filteredCommands.map((cmd) => IS_ANDROID ? (
-              <AndroidHistoryRow
+            {filteredCommands.map((cmd) => IS_MOBILE ? (
+              <MobileHistoryRow
                 key={cmd.id}
                 command={cmd.command}
                 onSend={sendCommand}
@@ -106,12 +106,12 @@ export function HistoryModule({ onSent }: { onSent?: () => void } = {}) {
             ) : (
               <div
                 key={cmd.id}
-                className="group relative flex h-8 w-full items-center overflow-hidden rounded-md transition-colors hover:bg-accent/50 focus-within:bg-accent/50"
+                className="group relative flex h-8 w-full items-center overflow-hidden rounded-md transition-colors hover:bg-list-hover focus-within:bg-list-hover"
               >
                 <HoverTooltip content={t("点击执行: {command}", { command: cmd.command })}>
                   <button
                     type="button"
-                    className="mobile-history-command flex h-full w-full min-w-0 cursor-pointer items-center rounded-md px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/60 group-hover:pr-14 group-focus-within:pr-14"
+                    className="mobile-history-command flex h-full w-full min-w-0 cursor-pointer items-center rounded-md px-2 text-left focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-inset focus-visible:ring-ring group-hover:pr-14 group-focus-within:pr-14"
                     onClick={() => sendCommand(cmd.command)}
                   >
                     <code className="block w-full truncate font-mono text-xs leading-5 text-foreground/85 group-hover:text-foreground">
@@ -126,7 +126,7 @@ export function HistoryModule({ onSent }: { onSent?: () => void } = {}) {
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      className="hover:bg-accent/80 hover:text-foreground"
+                      className="hover:bg-tool-hover hover:text-foreground"
                       onClick={() => setSendToAllState({ open: true, command: cmd.command })}
                       aria-label={t("发送到全部")}
                     >
@@ -135,9 +135,8 @@ export function HistoryModule({ onSent }: { onSent?: () => void } = {}) {
                   </HoverTooltip>
                   <HoverTooltip content={t("删除此条")}>
                     <Button
-                      variant="ghost"
+                      variant="dangerIcon"
                       size="icon-xs"
-                      className="hover:bg-destructive/20 hover:text-destructive"
                       onClick={() => removeCommand(cmd.id)}
                       aria-label={t("删除此条")}
                     >

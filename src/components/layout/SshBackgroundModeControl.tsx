@@ -166,7 +166,7 @@ export function SshBackgroundModeMenuItem({
             </ContextMenuItem>
           )}
           <ContextMenuItem
-            className="py-1 text-xs text-destructive focus:text-destructive"
+            variant="destructive" className="py-1 text-xs"
             disabled={!connected}
             onSelect={() => onRequestEndTmux(session.id)}
           >
@@ -362,7 +362,7 @@ export function SshBackgroundModeDialog({
                           ? t("发现 {count} 个可恢复会话，请选择要恢复的会话或创建新会话。", { count: tmuxCheck.sessions.length })
                           : t("未发现已有 tmux 会话，将创建一个新会话。")}
                       </span>
-                      <label className="flex cursor-pointer items-start gap-2 rounded-md border border-border/70 bg-background/60 p-2.5 hover:bg-accent/40">
+                      <label className="selectable-row flex cursor-pointer items-start gap-2 rounded-md border border-border/70 bg-background/60 p-2.5 hover:bg-list-hover">
                         <input
                           type="radio"
                           name={`tmux-session-${session.id}`}
@@ -375,7 +375,7 @@ export function SshBackgroundModeDialog({
                         />
                         <Plus className="mt-0.5 h-4 w-4 shrink-0 text-success" />
                         <span className="min-w-0 flex-1">
-                          <span className="block font-medium">{t("创建新的 tmux 会话")}</span>
+                          <span className="selection-label block font-medium">{t("创建新的 tmux 会话")}</span>
                           <span className="block text-xs text-muted-foreground">
                             {t("创建一个与其他标签页相互独立的后台会话。")}
                           </span>
@@ -431,8 +431,8 @@ export function SshBackgroundModeDialog({
                               >
                                 <HoverTooltip content={tagSummary}>
                                   <label className={cn(
-                                    "flex min-w-0 flex-1 items-start gap-2 rounded-md p-2.5",
-                                    unavailable ? "cursor-not-allowed opacity-55" : "cursor-pointer hover:bg-accent/40",
+                                    "selectable-row flex min-w-0 flex-1 items-start gap-2 rounded-md p-2.5",
+                                    unavailable ? "cursor-not-allowed opacity-disabled" : "cursor-pointer hover:bg-list-hover",
                                   )}>
                                     <input
                                       type="radio"
@@ -447,7 +447,7 @@ export function SshBackgroundModeDialog({
                                     />
                                     <History className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                                     <span className="min-w-0">
-                                      <span className="block truncate font-mono text-xs font-medium text-foreground">
+                                      <span className="selection-label block truncate font-mono text-xs font-medium text-foreground">
                                         {tmuxSession.name}
                                       </span>
                                       <span className="block text-xs text-muted-foreground">
@@ -499,7 +499,7 @@ export function SshBackgroundModeDialog({
                         </span>
                       )}
                       {selectionError && (
-                        <span className="block rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
+                        <span className="block rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-error-foreground">
                           {selectionError}
                         </span>
                       )}
@@ -511,9 +511,9 @@ export function SshBackgroundModeDialog({
                 <span>{t("当前服务器未检测到 tmux，只能保持当前 SSH 连接。")}</span>
               )}
               {tmuxCheck.status === "failed" && (
-                <span>
+                <span className="text-error-foreground">
                   {t("无法完成 tmux 检测，只能保持当前 SSH 连接。")}
-                  <span className="mt-2 block select-text whitespace-pre-wrap break-words font-mono text-xs">
+                  <span className="mt-2 block select-text whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">
                     {tmuxCheck.error}
                   </span>
                 </span>
@@ -659,7 +659,7 @@ export function SshEndTmuxSessionDialog({
           </AlertDialogDescription>
           {error && (
             <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-left text-sm">
-              <p role="alert" className="font-medium text-destructive">{error.summary}</p>
+              <p role="alert" className="font-medium text-error-foreground">{error.summary}</p>
               {error.technicalDetails && (
                 <details className="mt-2 text-xs text-muted-foreground">
                   <summary className="w-fit cursor-pointer">{t("技术详情")}</summary>

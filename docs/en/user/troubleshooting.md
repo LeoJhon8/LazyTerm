@@ -122,7 +122,7 @@ $env:LIBVNCSERVER_ROOT = "C:\dev\libvncserver\install"
 - Verify that the same profile can establish SSH.
 - Check permissions on both sides.
 - Retry with one file to isolate path and batch-content failures.
-- Inspect the transfer dialog or notification center for the specific file and technical details.
+- Inspect the SFTP sidebar or notification center for the affected file and technical details.
 
 ## Serial Connection Fails
 
@@ -150,7 +150,7 @@ Close other serial applications, refresh the port list, and match every paramete
 
 ### Fix
 
-- Review the Base URL, model, and credential reference in AI settings.
+- Check the active AI profile's service URL, model and API key, and make sure the vault is unlocked.
 - The URL may point to the service root or `/v1`; LazyTerm appends `/chat/completions`.
 - Verify key permissions, model access, balance, and limits with the provider.
 - Retry without linked context if the request is too large.

@@ -59,7 +59,6 @@ const CUSTOM_PALETTE_VARIABLES = [
   "--app-gradient-b",
   "--app-gradient-c",
   "--titlebar-surface",
-  "--titlebar-surface-hover",
   "--terminal-shell",
   "--terminal-border",
   "--app-shell-frame-opacity",
@@ -125,7 +124,6 @@ function applyCustomPalette(root: HTMLElement, palette: AppColorPalette) {
   root.style.setProperty("--app-gradient-b", `color-mix(in srgb, ${contrastColor} 10%, transparent)`);
   root.style.setProperty("--app-gradient-c", `color-mix(in srgb, ${softContrastColor} 8%, transparent)`);
   root.style.setProperty("--titlebar-surface", `color-mix(in oklch, ${panel} 92%, ${color} 8%)`);
-  root.style.setProperty("--titlebar-surface-hover", `color-mix(in oklch, ${accent} 52%, ${panel} 48%)`);
   root.style.setProperty("--terminal-shell", `color-mix(in srgb, ${color} 70%, transparent)`);
   root.style.setProperty("--terminal-border", `color-mix(in srgb, ${border} 52%, transparent)`);
   root.style.setProperty("--app-shell-frame-opacity", "0.28");

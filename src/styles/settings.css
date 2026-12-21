@@ -2,7 +2,6 @@
   .settings-dialog {
     --settings-divider: var(--mobile-divider, var(--desktop-divider));
     --settings-surface: var(--mobile-surface, var(--card));
-    --settings-choice-tint: var(--mobile-tint, var(--session-selected));
   }
 
   .settings-scroll {
@@ -34,18 +33,9 @@
     color: var(--muted-foreground);
   }
 
-  .settings-credential[aria-pressed="true"] {
-    background: var(--settings-choice-tint);
-    box-shadow: inset 2px 0 var(--primary);
-  }
-
-  .settings-credential[aria-pressed="true"] > svg {
-    color: var(--primary);
-  }
-
   .settings-credential:focus-visible {
-    outline: 1px solid var(--ring);
-    outline-offset: -2px;
+    outline: var(--ring-width-focus) solid var(--ring);
+    outline-offset: -4px;
   }
 
   /* 配色、终端底色和侧栏位置使用同一个选择状态。 */
@@ -64,7 +54,7 @@
 
   @media (hover: hover) {
     .settings-credential[aria-pressed="false"]:hover {
-      background: var(--accent);
+      background: var(--color-list-hover);
     }
 
     .settings-choice:hover {
@@ -73,14 +63,8 @@
     }
   }
 
-  .settings-choice[aria-pressed="true"] {
-    color: var(--primary);
-    background: var(--settings-choice-tint);
-    box-shadow: inset 0 0 0 1px currentColor;
-  }
-
   .settings-choice:focus-visible {
-    outline: 1px solid var(--ring);
+    outline: var(--ring-width-focus) solid var(--ring);
     outline-offset: 2px;
   }
 

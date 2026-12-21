@@ -9,7 +9,7 @@ LazyTerm maintains two RDP paths that share the application session model but ha
 | Embedded FreeRDP | Rust/FreeRDP decode → Tauri Channel → WebView canvas | Windows, macOS, Linux with native dependencies | Unified tabs, panes, and WebView interaction |
 | MsTscAx sidecar | Microsoft RDP stack → native child window | Windows | Compatibility and graphics behavior close to the system RDP client |
 
-`ConnectorFactory` selects the backend from settings. Non-Windows platforms always resolve to `freerdp`.
+`ConnectorFactory` selects the backend from settings. Non-Windows platforms always resolve to `freerdp`. See the [remote desktop SPEC](../spec/remote-desktop.md) for behavior.
 
 ## Shared Application Layer
 
@@ -117,7 +117,7 @@ The frontend never owns or manipulates HWND values directly.
 
 ### Credential interaction
 
-- MsTscAx disables local native credential prompts with `IMsRdpClientNonScriptable5.AllowPromptingForCredentials = false`. LazyTerm displays authentication failures in its connection error dialog.
+- MsTscAx disables local native credential prompts with `IMsRdpClientNonScriptable5.AllowPromptingForCredentials = false`. The affected session's `ConnectionStatusOverlay` displays authentication failures.
 - Native disconnect and logon codes identify authentication failures independently of the Windows display language. Recognized authentication failures are not retried automatically.
 - “Edit credentials and retry” updates only the current tab's in-memory configuration and detaches that session from its shared credential reference. Saved sessions and credentials remain unchanged.
 - Windows still handles certificate validation and native certificate confirmation, with `AuthenticationLevel` remaining `2`. Disabling credential prompts does not bypass server identity validation or suppress remote logon, lock-screen, or password-change screens.

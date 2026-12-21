@@ -67,25 +67,6 @@
     top: --spacing(3.5);
   }
 
-  .desktop-dialog .dialog-nav-item:is([data-state="active"], [aria-pressed="true"]) > svg {
-    color: var(--desktop-emphasis);
-  }
-
-  .dialog-nav-item {
-    position: relative;
-  }
-
-  .dialog-nav-item:is([data-state="active"], [aria-pressed="true"])::before {
-    content: "";
-    position: absolute;
-    left: 0;
-    top: 25%;
-    bottom: 25%;
-    width: 2px;
-    border-radius: var(--radius-xs);
-    background: var(--desktop-emphasis, var(--primary));
-  }
-
   .app-shell {
     position: relative;
     isolation: isolate;
@@ -172,7 +153,6 @@
 
   :is(.desktop-shell, .mobile-tabbar) .tabbar-surface {
     --tab-weight: var(--app-font-weight-normal);
-    --active-tab-weight: var(--app-font-weight-medium);
     align-items: center;
     background: transparent;
   }
@@ -188,35 +168,17 @@
   }
 
   /* 保持整块标签可点击，内缩的底色只负责呈现选中与悬停状态。 */
-  :is(.desktop-shell, .mobile-tabbar) .tab-item,
-  :is(.desktop-shell, .mobile-tabbar) .tab-item:hover {
-    isolation: isolate;
-    background: transparent;
-    border-color: transparent;
-    box-shadow: none;
+  .tab-item {
+    --selection-inset-x: 3px;
+    --selection-inset-y: 5px;
   }
 
-  :is(.desktop-shell, .mobile-tabbar) .tab-item::before {
-    content: "";
-    position: absolute;
-    inset: 5px 3px;
-    z-index: -1;
-    pointer-events: none;
-    border-radius: var(--radius-md);
-    transition: background-color 150ms ease, box-shadow 150ms ease;
+  .tab-item::after {
+    transition: background-color 150ms ease;
   }
 
-  .desktop-shell .tab-item:hover::before {
+  .desktop-shell .tab-item:hover::after {
     background: var(--desktop-hover);
-  }
-
-  :is(.desktop-shell, .mobile-tabbar) .tab-item.tab-item-active::before {
-    background: var(--active-tab-surface);
-    box-shadow: inset 0 0 0 1px var(--workspace-edge);
-  }
-
-  .desktop-shell .tab-item-active .tab-session-icon {
-    color: var(--desktop-ink);
   }
 
   .desktop-shell .tabbar-add-button {
@@ -235,7 +197,7 @@
   }
 
   .desktop-shell .tabbar-add-button:hover::before {
-    background: var(--desktop-hover);
+    background: var(--toolbar-hover);
   }
 
   :is(.desktop-shell, .mobile-app-shell) :is(.tab-session-icon, .session-row .connection-icon) {
@@ -249,15 +211,6 @@
   /* 背景图不叠加新的实色遮罩；侧栏和标签栏沿用用户的不透明度。 */
   .has-background-image .workspace-surface {
     background: transparent;
-  }
-
-  .has-background-image .desktop-shell .tab-item.tab-item-active::before {
-    background: color-mix(in srgb, var(--active-tab-surface) 58%, transparent);
-  }
-
-  .desktop-shell [data-split-target] .tab-item.tab-item-active::before {
-    background: transparent;
-    box-shadow: none;
   }
 
   .has-background-image .desktop-shell .activity-panel-overlay.panel-surface {
@@ -334,8 +287,7 @@
   }
 
   .window-titlebar__activity-button {
-    position: relative;
-    isolation: isolate;
+    --selection-inset-y: 4px;
     height: 34px !important;
     width: 38px !important;
     min-width: 38px !important;
@@ -345,13 +297,7 @@
   }
 
   .window-titlebar__activity-button::after {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: 4px 0;
-    border-radius: var(--radius-md);
-    pointer-events: none;
-    transition: background-color 150ms ease, box-shadow 150ms ease;
+    transition: background-color 150ms ease;
   }
 
   .window-titlebar__activity-button:hover {
@@ -360,17 +306,7 @@
   }
 
   .window-titlebar__activity-button:is(:hover, [data-state="open"])::after {
-    background: var(--desktop-hover);
-  }
-
-  .window-titlebar__activity-button--active::after,
-  .window-titlebar__activity-button--active:hover::after {
-    background: var(--desktop-key);
-    box-shadow: var(--desktop-key-shadow);
-  }
-
-  .window-titlebar__activity-button--active > svg {
-    color: var(--desktop-emphasis);
+    background: var(--toolbar-hover);
   }
 
   .window-titlebar__activity-button > svg,
@@ -387,7 +323,7 @@
   }
 
   .immersive-window-controls button:hover {
-    background: var(--desktop-hover);
+    background: var(--toolbar-hover);
     color: var(--foreground);
   }
 
@@ -459,7 +395,7 @@
   }
 
   .window-titlebar__utility-group .window-titlebar__control:is(:hover, [data-state="open"])::before {
-    background: var(--desktop-hover);
+    background: var(--toolbar-hover);
   }
 
   .window-titlebar__control:hover {
@@ -467,16 +403,17 @@
   }
 
   .window-titlebar__window-group .window-titlebar__control--neutral:hover {
-    background: color-mix(in srgb, var(--titlebar-surface-hover) 60%, var(--desktop-hover));
+    background: var(--toolbar-hover);
   }
 
-  .window-titlebar__control--danger:hover {
+  :is(.window-titlebar__window-group, .immersive-window-controls) .window-titlebar__control--danger:is(:hover, :focus-visible) {
     background: color-mix(in srgb, var(--destructive) 84%, transparent);
     color: var(--destructive-foreground);
   }
 
-  .window-titlebar__control:focus-visible {
-    outline: 2px solid var(--desktop-emphasis);
+  .window-titlebar__control:focus-visible,
+  .immersive-window-controls button:focus-visible {
+    outline: var(--ring-width-focus) solid var(--ring);
     outline-offset: -3px;
     background: color-mix(in srgb, var(--accent) 84%, transparent);
     color: var(--accent-foreground);
@@ -570,9 +507,6 @@
 
   .activity-panel-close:focus-visible {
     opacity: 1;
-    outline: none;
-    border-color: color-mix(in srgb, var(--primary) 38%, transparent);
-    background: color-mix(in srgb, var(--accent) 55%, transparent) !important;
   }
 
   .activity-panel-overlay > .module-shell > .module-header {
@@ -618,46 +552,13 @@
     color: var(--foreground);
   }
 
-  .activity-panel-overlay > .module-shell > .module-header > button:not(.module-title) {
-    height: 28px !important;
-    width: 28px !important;
-    min-width: 28px !important;
-    border-radius: var(--radius-md) !important;
-    border-color: transparent !important;
-    background: transparent !important;
-    color: var(--toolbar-icon) !important;
-    box-shadow: none !important;
-    opacity: 0.84;
-  }
-
-  .activity-panel-overlay > .module-shell > .module-header > button:not(.module-title):hover {
-    background: var(--toolbar-hover) !important;
-    color: var(--foreground) !important;
-    opacity: 1;
-  }
-
-  .activity-panel-overlay > .module-shell > .module-header > button:not(.module-title):hover .text-destructive,
-  .activity-panel-overlay > .module-shell > .module-header > button:not(.module-title):hover svg,
-  .activity-panel-overlay .history-header-action-button:hover svg {
-    color: inherit;
-  }
-
+  .activity-panel-overlay > .module-shell > .module-header > button:not(.module-title),
   .history-header-action-button {
-    height: 28px !important;
-    width: 28px !important;
-    min-width: 28px !important;
-    border-radius: var(--radius-md) !important;
-    border-color: transparent !important;
-    background: transparent !important;
-    color: var(--toolbar-icon) !important;
-    box-shadow: none !important;
-    opacity: 0.84;
-  }
-
-  .history-header-action-button:hover {
-    background: var(--toolbar-hover) !important;
-    color: var(--foreground) !important;
-    opacity: 1;
+    height: 28px;
+    width: 28px;
+    min-width: 28px;
+    border-radius: var(--radius-md);
+    color: var(--toolbar-icon);
   }
 
   .module-shell {
@@ -717,11 +618,6 @@
     background: linear-gradient(to top, var(--edge-tone), transparent);
   }
 
-  .ai-conversation-scroll .scroll-edge-hint {
-    --edge-tone: rgb(0 0 0 / 9%);
-    height: 7px;
-  }
-
   @media (prefers-reduced-motion: reduce) {
     .scroll-edge-hint {
       transition: none;
@@ -769,59 +665,20 @@
     color: var(--desktop-ink);
   }
 
-  /* 层级线绘制在内容内侧，行本身的伪元素留给拖放指示器。 */
-  .desktop-shell .session-branch {
-    position: relative;
-  }
-
-  .desktop-shell .session-branch::before {
-    content: "";
-    position: absolute;
-    left: -7px;
-    inset-block: calc(-1 * --spacing(1.5));
-    width: 1px;
-    background: var(--desktop-divider);
-    pointer-events: none;
-  }
-
   .desktop-shell .session-folder {
     color: var(--desktop-ink);
     stroke-width: 1.7;
     fill: color-mix(in srgb, currentColor 8%, transparent);
   }
 
-  .desktop-shell .session-row-selected .session-folder {
-    color: var(--desktop-emphasis);
-    fill: color-mix(in srgb, currentColor 15%, transparent);
-  }
-
   .desktop-shell :is([data-session-node-row] > div:focus-visible, .session-row:focus-visible) {
-    outline: 2px solid var(--desktop-emphasis);
+    outline: var(--ring-width-focus) solid var(--ring);
     outline-offset: 1px;
     border-radius: var(--radius-md);
   }
 
-  .session-row-selected {
-    background: var(--mobile-session-selected);
-    box-shadow: inset 2px 0 0 var(--primary);
-    color: var(--foreground);
-  }
-
-  .session-row-selected:hover {
-    background: var(--mobile-session-selected-hover);
-  }
-
-  .desktop-shell .session-row-selected {
-    background: var(--session-selected);
-    box-shadow: inset 2px 0 var(--desktop-emphasis), inset 0 0 0 1px var(--session-selected-border);
-  }
-
-  .desktop-shell .session-row-selected:hover {
-    background: var(--session-selected-hover);
-  }
-
-  .desktop-shell .session-row-selected .connection-icon {
-    color: var(--desktop-emphasis);
+  .session-row[data-selected="true"] .session-folder {
+    fill: color-mix(in srgb, currentColor 15%, transparent);
   }
 
   .module-title {
@@ -858,7 +715,6 @@
 
   .tabbar-surface {
     --tab-weight: var(--app-font-weight-medium);
-    --active-tab-weight: var(--app-font-weight-bold);
     display: flex;
     height: 100%;
     min-width: 0;
@@ -906,7 +762,7 @@
     right: 0;
   }
 
-  .tabbar-scroll [data-split-target] .tab-item-active {
+  .tabbar-scroll [data-split-target] .tab-item {
     color: var(--foreground);
     background: color-mix(in srgb, var(--primary) 14%, var(--panel-strong));
     box-shadow: inset 0 -3px var(--primary);
@@ -973,20 +829,10 @@
   }
 
   .tab-item:hover {
-    background: color-mix(in srgb, var(--accent) 55%, transparent);
     color: var(--foreground);
   }
 
-  .tab-item-active,
-  .tab-item-active:hover {
-    height: 40px;
-    padding: 0 --spacing(2);
-    border-color: color-mix(in srgb, var(--panel-border) 82%, transparent);
-    border-bottom-color: transparent;
-    background: color-mix(in srgb, var(--background) 90%, var(--panel));
-    color: var(--foreground);
-    font-weight: var(--active-tab-weight);
-    box-shadow: inset 0 -2px 0 var(--primary);
+  .tab-item[aria-current="page"] {
     z-index: 2;
   }
 
@@ -998,7 +844,7 @@
   }
 
   .tab-item:focus-visible {
-    outline: 2px solid var(--primary);
+    outline: var(--ring-width-focus) solid var(--ring);
     outline-offset: -3px;
   }
 
@@ -1056,12 +902,7 @@
     color: color-mix(in srgb, var(--muted-foreground) 72%, transparent);
     background: transparent;
     cursor: pointer;
-    transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
-  }
-
-  .quickcmd-leading-icon:hover {
-    background: color-mix(in srgb, var(--background) 32%, transparent);
-    color: var(--foreground);
+    transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
   }
 
   .quickcmd-surface[data-mode="panel"] .quickcmd-leading-icon {
@@ -1120,7 +961,7 @@
     padding: 0 --spacing(2);
     font-size: var(--quick-command-font-size);
     color: var(--muted-foreground);
-    transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+    transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
   }
 
   .quickcmd-surface[data-mode="panel"] .command-card {
@@ -1170,11 +1011,6 @@
     background: transparent;
   }
 
-  .quickcmd-add-button:hover {
-    background: color-mix(in srgb, var(--accent) 55%, transparent);
-    color: var(--foreground);
-  }
-
   .quickcmd-empty {
     display: flex;
     height: 100%;
@@ -1199,11 +1035,6 @@
   }
 }
 
-.ai-mode-switch > button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--primary) 12%, transparent);
-  color: color-mix(in srgb, var(--primary) 65%, var(--foreground));
-}
-
 /* 仅精简助手内的选择器，设置页共用的模型选择器保留表单样式。 */
 .desktop-shell .ai-module [role="combobox"] {
   padding-inline: --spacing(1.5);
@@ -1211,7 +1042,7 @@
   border-color: transparent;
 }
 
-.desktop-shell .ai-module [role="combobox"]:is(:hover, :focus-visible, [data-state="open"]) {
+.desktop-shell .ai-module [role="combobox"]:enabled:is(:hover, :focus-visible, [data-state="open"]) {
   background: var(--shell-divider);
   border-color: var(--workspace-edge);
 }

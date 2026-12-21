@@ -84,6 +84,14 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --ring-width-focus: 2px;
+  --outline-width-focus: var(--ring-width-focus);
+  --opacity-disabled: 0.5;
+  --opacity-drag-source: 0.2;
+  --opacity-drag-item: 0.55;
+  --color-tool-hover: var(--toolbar-hover);
+  --color-control-press: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --color-danger-hover: color-mix(in srgb, var(--destructive) 12%, transparent);
+  --color-list-hover: color-mix(in srgb, var(--foreground) 6%, transparent);
   --color-focus-edge: color-mix(in srgb, var(--primary) 70%, transparent);
 }
 
@@ -99,13 +107,9 @@
     /* 桌面与移动端的交互颜色都从当前主题推导，兼容用户自定义色板。 */
     --workspace-edge: color-mix(in srgb, var(--foreground) 6%, transparent);
     --shell-divider: color-mix(in srgb, var(--foreground) 5%, transparent);
-    --active-tab-surface: color-mix(in srgb, var(--foreground) 10%, var(--background));
-    --session-selected: color-mix(in srgb, var(--primary) 12%, transparent);
-    --session-selected-hover: color-mix(in srgb, var(--primary) 18%, transparent);
+    --list-selected: color-mix(in srgb, var(--primary) 12%, transparent);
     --session-selected-border: color-mix(in srgb, var(--primary) 10%, transparent);
-    --mobile-session-selected: color-mix(in srgb, var(--primary) 12%, var(--panel));
-    --mobile-session-selected-hover: color-mix(in srgb, var(--primary) 17%, var(--panel));
-    --toolbar-hover: color-mix(in srgb, var(--accent) 52%, transparent);
+    --toolbar-hover: color-mix(in srgb, var(--accent) 88%, transparent);
     --toolbar-icon: color-mix(in srgb, var(--muted-foreground) 84%, transparent);
     --floating-surface: color-mix(in srgb, var(--popover) 85%, var(--background));
     --connection-shell: oklch(0.62 0.09 245);
@@ -150,12 +154,11 @@
     --app-gradient-b: rgba(148, 163, 184, 0.055);
     --app-gradient-c: rgba(14, 165, 233, 0.045);
     --titlebar-surface: var(--card);
-    --titlebar-surface-hover: color-mix(in srgb, var(--accent) 42%, var(--card) 58%);
     --terminal-shell: color-mix(in srgb, white 70%, transparent);
     --terminal-border: var(--border);
   }
 
-  /* 浅色和桌面深色共用单线焦点，选中行只保留左侧标记。 */
+  /* 浅色和桌面深色共用单线焦点。 */
   :root:not(.dark),
   :root:has(.desktop-frame) {
     --ring-width-focus: 1px;
@@ -166,10 +169,7 @@
   :root:not(.dark) {
     --workspace-edge: color-mix(in srgb, var(--foreground) 10%, transparent);
     --shell-divider: color-mix(in srgb, var(--foreground) 8%, transparent);
-    --session-selected: color-mix(in srgb, var(--primary) 9%, transparent);
-    --session-selected-hover: color-mix(in srgb, var(--primary) 14%, transparent);
-    --mobile-session-selected: color-mix(in srgb, var(--primary) 9%, var(--panel));
-    --mobile-session-selected-hover: color-mix(in srgb, var(--primary) 14%, var(--panel));
+    --list-selected: color-mix(in srgb, var(--primary) 9%, transparent);
     --floating-shadow: 0 6px 20px rgb(15 23 42 / 10%), 0 1px 3px rgb(15 23 42 / 6%);
   }
 
@@ -213,7 +213,6 @@
     --app-gradient-b: rgba(251, 191, 36, 0.1);
     --app-gradient-c: rgba(59, 130, 246, 0.14);
     --titlebar-surface: var(--card);
-    --titlebar-surface-hover: color-mix(in srgb, var(--accent) 48%, var(--card) 52%);
     --terminal-shell: color-mix(in srgb, oklch(0.21 0.013 252) 88%, transparent);
     --terminal-border: color-mix(in srgb, oklch(0.72 0.03 198) 16%, transparent);
   }
@@ -245,11 +244,8 @@
   /* 桌面弹窗通过 Portal 挂在 body 下，与工作区共用根节点上的颜色。 */
   :root:has(.desktop-frame) {
     --desktop-ink: color-mix(in srgb, var(--foreground) 76%, var(--muted-foreground));
-    --desktop-emphasis: var(--primary);
     --desktop-hover: color-mix(in srgb, var(--foreground) 6%, transparent);
     --desktop-divider: color-mix(in srgb, var(--foreground) 11%, transparent);
-    --desktop-key: color-mix(in srgb, var(--card) 94%, var(--background));
-    --desktop-key-shadow: inset 0 0 0 1px var(--desktop-divider);
     --desktop-titlebar: color-mix(in srgb, var(--titlebar-surface) 46%, var(--background));
     --dialog-dim: rgb(25 34 45 / 23%);
     --dialog-edge: color-mix(in srgb, var(--foreground) 14%, transparent);
@@ -283,8 +279,6 @@
     --panel-glow: inset 0 1px rgb(255 240 227 / 8%);
     --terminal-shell: rgb(33 24 37 / 90%);
     --terminal-border: var(--border);
-    --desktop-key: color-mix(in srgb, var(--foreground) 11%, var(--background));
-    --desktop-key-shadow: inset 0 0 0 1px var(--workspace-edge), 0 1px 3px rgb(18 11 20 / 22%);
     --desktop-titlebar: color-mix(in srgb, var(--titlebar-surface) 24%, var(--background));
     --dialog-dim: rgb(12 8 15 / 48%);
     --dialog-edge: color-mix(in srgb, var(--foreground) 16%, transparent);

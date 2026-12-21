@@ -119,7 +119,7 @@ export function SettingsDialog() {
                   <button
                     key={value}
                     type="button"
-                    className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors focus-visible:outline-1 focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-(--mobile-pressed)"
+                    className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors focus-visible:outline-focus focus-visible:-outline-offset-2 focus-visible:outline-ring active:bg-(--mobile-pressed)"
                     onClick={() => {
                       setActiveTab(value);
                       setMobilePage(value);
@@ -143,7 +143,7 @@ export function SettingsDialog() {
                 <TabsTrigger
                   key={value}
                   value={value}
-                  className="dialog-nav-item w-auto shrink-0 md:w-full justify-start gap-3 px-3 py-2.5 text-ui hover:bg-(--desktop-hover) hover:text-foreground data-[state=active]:bg-(--session-selected) data-[state=active]:text-foreground data-[state=active]:font-semibold data-[state=active]:shadow-none transition-colors duration-150"
+                  className="w-auto shrink-0 md:w-full justify-start gap-3 px-3 py-2.5 text-ui data-[state=inactive]:hover:bg-list-hover hover:text-foreground duration-150"
                 >
                   <Icon className="size-4 shrink-0" strokeWidth={1.7} />
                   <span>{t(labelKey)}</span>

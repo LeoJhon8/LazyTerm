@@ -4,9 +4,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | Current implementation baseline |
-| Version | `26.81.2912` |
-| Last updated | 2026-08-12 |
+| Purpose | Implementation and layering. The [project SPEC](../../../SPEC_EN.md) defines behavior and acceptance criteria |
 | Scope | React frontend, session orchestration, Tauri IPC, Rust protocol backend, native boundaries, and persistence |
 
 LazyTerm is a desktop terminal workspace built with Tauri 2, React 19, TypeScript, and Rust. Its central architecture is not merely “frontend calls backend.” Workspace layout, session state, connection lifecycle, and protocol resources are deliberately separated:
@@ -97,7 +95,7 @@ flowchart TD
 - `panes.ts` keeps a recursive pane tree per tab. Leaves reference `sessionId`; splits contain direction and ratio.
 - `PaneContainer` renders the tree recursively. `PaneView` chooses terminal, RDP, or VNC presentation from the session type.
 - `panes.ts` derives the command target from the active tab and its focused pane. Dropping a tab onto another pane moves the entire source tree.
-- Active tabs and pane trees are not persisted. Reusable layouts are captured as workspace templates and stored in the session tree configuration.
+- Ordinary tabs live in memory. `pinned-tabs.ts` saves reconstruction snapshots. The session tree holds templates. Both use `workspace-template.ts` for layout reconstruction.
 - A workspace template contains session definitions, recursive layout, ratios, focused session, and font overrides, but not plaintext credentials.
 
 ## Session Connection Architecture
@@ -133,7 +131,7 @@ Connection state has three orthogonal dimensions:
 | Dimension | Values | Purpose |
 | --- | --- | --- |
 | `phase` | `idle`, `connecting`, `authenticating`, `connected`, `reconnecting`, `disconnected`, `failed`, `closing` | User-visible lifecycle |
-| `stage` | `idle`, `resolving`, `transport`, `security`, `authentication`, `session`, `first-data`, `steady`, `closing` | Where the current operation is happening |
+| `stage` | `idle`, `credentials`, `preparing`, `resolving`, `transport`, `security`, `authentication`, `session`, `first-data`, `steady`, `closing` | Where the current operation is happening |
 | `health` | `unknown`, `healthy`, `degraded`, `stalled` | Current quality and usability |
 
 `ConnectionStateEmitter` fills default `stage` and `health`. A Connector reports protocol observations; `ConnectionSupervisor` adds application fields such as `generation`, `attempt`, `retryAt`, and `terminal`. Finally, `tabs.ts` updates session state.
@@ -169,29 +167,15 @@ Each connection has an independent `cycle` / `generation`. Late callbacks from a
 
 ### Disconnect and Reconnect Policy
 
-`ConnectionSupervisor` centralizes reconnects:
+`ConnectionSupervisor` uses `hasConnected` to distinguish initial attempts from recovery. Automatic reconnects inherit the count. Manual reconnects reset it. Network-dependent retries queue offline and start at staggered intervals when online. Each replacement Connector gets a new generation so stale callbacks lose effect.
 
-- Recoverable SSH, Telnet, serial, RDP, and VNC failures reconnect automatically.
-- At most six retries use base delays of 0.5, 1, 2, 4, 8, and 15 seconds with jitter.
-- No more than two reconnects run concurrently, preventing a reconnect storm after network recovery.
-- Network-dependent protocols queue while the browser is offline and resume on `online`.
-- Thirty seconds of stable connection resets the retry counter.
-- A non-retryable failure or exhausted retry limit sets `terminal: true`; the presentation layer then shows user guidance.
-- `ConnectionSupervisor` immediately restarts an ordinary local shell that exits after at least five seconds of connection. If the shell exits sooner or before the creation request returns, it retries up to three times after delays of 0.5, 1, and 2 seconds. A manual restart resets the counter. Interactive startup sessions retain their output and wait for a manual restart.
-- Automatic and manual reconnects replace the Connector. The old Connector becomes stale before its backend resources and listeners are closed.
+See [CONN-03](../spec/connections.md#conn-03) for classification, delays and resets. Local terminal exits follow [CONN-04](../spec/connections.md#conn-04).
 
 `connectionErrors.ts` converts failures into stable codes, categories, stages, and retryability. `connectionErrorService.ts` maps them into a user-facing summary, guidance, and technical details.
 
 ### Graphical Session Quality Scheduling
 
-`ConnectionQualityScheduler` selects one of four policies from document visibility, pane visibility, and focused session:
-
-| Mode | Typical state | Target FPS | JPEG quality cap | Suspend visuals |
-| --- | --- | ---: | ---: | --- |
-| `interactive` | Focused session | 60 | 85 | No |
-| `balanced` | Visible but not focused | 30 | 72 | No |
-| `background` | Currently invisible | 5 | 45 | No |
-| `suspended` | Application document hidden | 1 | 25 | Yes |
+`ConnectionQualityScheduler` selects a policy using document visibility, pane visibility and focus. See [DESK-03](../spec/remote-desktop.md#desk-03) for priority and budgets.
 
 Connectors optionally forward a policy through `applyQualityPolicy` to RDP/VNC backends. `PaneView` reports visibility; the scheduler owns the final decision.
 
@@ -289,6 +273,8 @@ src-tauri/
 | --- | --- | --- | --- |
 | Tabs, active sessions, Connectors, connection status | `tabs.ts` | Current process only | No |
 | Pane trees, focused pane, temporary font overrides | `panes.ts` | Current process only | No |
+| Pinned tab snapshots | `lib/pinned-tabs.ts` | localStorage | No |
+| tmux session cache and tags | `ssh-tmux-sessions.ts`, `tmux-session-tags.ts` | localStorage | No |
 | Notifications and settings-dialog state | `notifications.ts`, `settings-dialog.ts` | Current process only | No |
 | Terminal and UI settings | `settings.ts` | localStorage | Yes |
 | Session tree and workspace templates | `ssh-profiles.ts` | localStorage | Yes |
@@ -302,7 +288,7 @@ src-tauri/
 
 `localStorage` is the primary store. `src/services/gitConfig.ts` bundles the allowed keys into `lazy-term-config.json` when the user syncs. Selecting a directory leaves the file untouched. A pull validates the bundle before updating local storage.
 
-Active tabs and pane layout are not restored automatically. Workspace templates are the explicit cross-restart layout mechanism.
+Pinned tabs recreate connections after vault unlock. See [WORK-04](../spec/workspace.md#work-04) for tabs and templates and [DATA-01](../spec/data.md#data-01) for backup and sync scope.
 
 ### Credential Boundary
 
@@ -345,7 +331,7 @@ src/
 
 ## Adding a Protocol
 
-Maintain the boundaries in this order:
+Update the affected SPEC clauses under [CORE-03](../../../SPEC_EN.md#shared-constraints) first, then implement in this order.
 
 1. Add protocol, configuration, state, and Connector types in `src/types/terminal.ts`.
 2. Implement the Connector and report state through `ConnectionStateEmitter`.

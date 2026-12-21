@@ -2,6 +2,16 @@
 
 > [简体中文](../../developer/development-workflow.md) | **English**
 
+## Edit the SPEC first
+
+Follow the [project SPEC change sequence](../../../SPEC_EN.md#change-sequence). Make the first edit in the owning Chinese clause. Update related clauses and the English mirror before implementation. The protocol, IPC, storage and documentation steps below follow that edit. Before submitting, identify changed and preserved behavior by clause ID and note any remaining manual checks.
+
+Under [CORE-06](../../../SPEC_EN.md#core-06), trace the change to current consumers, independent implementations and overrides. Use the [change impact checklist](../spec/change-impact.md) to catch omissions. For a connection field, trace reads, writes and consumers. Check New Connection, Quick Connect, Edit, saved launches, reconnect, snapshots and import under [LINK-01](../spec/change-impact.md#link-01). Use the [reporting example](../spec/change-impact.md#reporting-example) to distinguish updates, preserved differences and unverified paths.
+
+For new interactions, derive applicable states from the user action under [UI-09](../spec/frontend-design.md#ui-09). When changing feedback styles, trace equivalent actions through both behavior and styling under [LINK-10](../spec/change-impact.md#link-10). Review overlapping states, cancellation and recovery.
+
+For UI changes, consult the [frontend design guidelines](../spec/frontend-design.md). Start with [UI-07](../spec/frontend-design.md#ui-07) to adjust the width at which paired connection fields stack, or [WORK-01](../spec/workspace.md#work-01) to change the default Quick Connect type. In both cases review the relevant [design acceptance scenarios](../spec/frontend-design.md#acceptance-scenarios) for desktop and touch entry points.
+
 ## Common Commands
 
 ```powershell
@@ -114,10 +124,11 @@ See [Architecture design](./architecture.md#adding-a-protocol).
 - When user-visible wording changes meaning, update translation keys, call sites, and all language values, then remove the obsolete key.
 - Stores participating in Git sync must be explicitly added to the allowlist in `src/services/gitConfig.ts`.
 - Credentials, API keys, private-key contents, and passphrases belong only in the encrypted vault, never normal configuration or logs.
-- Active connections, tabs, and the current pane tree are not persisted by default. Changing this boundary requires architecture and recovery-design updates.
+- Ordinary tabs and live resources stay in memory. Pinned tabs save reconstruction snapshots. Users open templates explicitly. Check [WORK-04](../spec/workspace.md#work-04) and [DATA-01](../spec/data.md#data-01) before persistence changes.
 
 ## Documentation Maintenance
 
+- Product rules in [SPEC.md](../../../SPEC.md) and `docs/spec/` with English mirrors in [SPEC_EN.md](../../../SPEC_EN.md) and `docs/en/spec/`
 - Chinese user docs: `docs/user/`
 - Chinese developer docs: `docs/developer/`
 - English mirror: `docs/en/user/` and `docs/en/developer/`

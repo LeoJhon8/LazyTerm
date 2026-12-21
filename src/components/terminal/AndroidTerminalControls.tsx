@@ -74,7 +74,7 @@ function SelectionAction({ label, hint, icon: Icon, action, disabled }: {
       <TooltipTrigger asChild>
         <Button
           type="button" variant="ghost"
-          className="h-12 min-w-11 shrink-0 select-none flex-col gap-1 px-1.5 py-1 text-2xs leading-tight active:bg-(--mobile-pressed) aria-disabled:opacity-50"
+          className="h-12 min-w-11 shrink-0 select-none flex-col gap-1 px-1.5 py-1 text-2xs leading-tight active:bg-(--mobile-pressed) aria-disabled:opacity-disabled aria-disabled:hover:bg-transparent aria-disabled:hover:text-inherit aria-disabled:active:bg-transparent"
           aria-disabled={disabled}
           onPointerDown={(event) => {
             if (!event.isPrimary) return;

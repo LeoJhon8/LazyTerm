@@ -73,7 +73,7 @@ function SortableQuickCommand({
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: isDragging ? 0.5 : 1,
+    opacity: isDragging ? "var(--opacity-drag-item)" : 1,
   };
 
   return (
@@ -91,7 +91,7 @@ function SortableQuickCommand({
             <Button
               variant="ghost"
               size="sm"
-              className="command-card h-full min-h-0 rounded-md border-transparent bg-transparent px-2.5 text-muted-foreground shadow-none hover:bg-accent/60 hover:text-foreground focus-visible:ring-inset focus-visible:ring-primary/60 focus-visible:ring-offset-0"
+              className="command-card disabled:opacity-100 h-full min-h-0 rounded-md border-transparent bg-transparent px-2.5 text-muted-foreground shadow-none hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0"
               onClick={onClick}
               aria-label={t("命令：{command}", {
                 command: `${cmd.command.split("\n")[0].substring(0, 30)}${cmd.command.length > 30 ? "..." : ""}`,
@@ -111,7 +111,7 @@ function SortableQuickCommand({
             <Pencil className="mr-2 h-4 w-4" />
             {t("编辑")}
           </ContextMenuItem>
-          <ContextMenuItem className="py-1 text-xs" onClick={onDelete}>
+          <ContextMenuItem variant="destructive" className="py-1 text-xs" onClick={onDelete}>
             <Trash2 className="mr-2 h-4 w-4" />
             {t("删除")}
           </ContextMenuItem>
@@ -269,7 +269,7 @@ export function QuickCmdBar() {
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="quickcmd-leading-icon h-full max-h-8 rounded-md p-0 hover:bg-accent/60 focus-visible:ring-inset focus-visible:ring-primary/60 focus-visible:ring-offset-0"
+                className="quickcmd-leading-icon h-full max-h-8 rounded-md p-0 focus-visible:ring-inset focus-visible:ring-offset-0"
                 aria-label={t("管理快捷命令")}
                 onClick={() => setManagerOpen(true)}
                 onContextMenu={(event) => event.stopPropagation()}
@@ -322,7 +322,7 @@ export function QuickCmdBar() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="quickcmd-add-button h-full max-h-8 rounded-md p-0 hover:bg-accent/60 focus-visible:ring-inset focus-visible:ring-primary/60 focus-visible:ring-offset-0"
+                  className="quickcmd-add-button h-full max-h-8 rounded-md p-0 focus-visible:ring-inset focus-visible:ring-offset-0"
                   aria-label={t("添加快捷命令")}
                   onClick={() => setEditingCmd(null)}
                   onContextMenu={(event) => event.stopPropagation()}

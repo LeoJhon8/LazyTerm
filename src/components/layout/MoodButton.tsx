@@ -30,7 +30,7 @@ export function MoodButton() {
     <HoverTooltip content={label}>
       <button
         type="button"
-        className="mood-button inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-ring"
+        className="mood-button inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-tool-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-ring"
         aria-label={label}
         onPointerDown={(event) => event.stopPropagation()}
         onMouseDown={(event) => event.stopPropagation()}

@@ -6,6 +6,8 @@
 @import "./styles/settings.css";
 @import "./styles/connection-dialog.css";
 @import "./styles/terminal.css";
+@import "./styles/interaction.css";
+@import "./styles/selection.css";
 
 @plugin "tailwindcss-animate";
 

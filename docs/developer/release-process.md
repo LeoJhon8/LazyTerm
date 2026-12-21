@@ -1,8 +1,8 @@
 # 发布流程
 
-> **简体中文** | [English](../../en/developer/release-process.md)
+> **简体中文** | [English](../en/developer/release-process.md)
 
-本文定义 LazyTerm 的桌面与 Android 发行流程。GitHub 是代码、Tag 和 Release 的唯一上游；Gitee 是面向国内网络的单向镜像。GitHub Packages 不用于分发应用。
+本文说明 LazyTerm 的桌面与 Android 发行操作。修改发布或更新逻辑先改 [平台与发布 SPEC](../spec/platform.md)。GitHub 是代码、Tag 和 Release 的唯一上游，Gitee 仅自动镜像 `main` 分支。GitHub Packages 不用于分发应用。
 
 ## 发布内容
 
@@ -50,9 +50,9 @@ Gitee 镜像仓库保持为 `LeoJohn8/LazyTerm` 时，在 GitHub 仓库中配置
 | Repository secret | `GITEE_TOKEN` | Gitee 私人令牌，用于 Git HTTPS 推送和 API |
 | Repository variable（可选） | `GITEE_REPOSITORY` | 默认 `LeoJohn8/LazyTerm`，迁移镜像仓库时覆盖 |
 
-`GITEE_TOKEN` 至少需要仓库读写权限。首次同步会创建或更新 `main` 分支；如果 Gitee 仓库仍使用其他默认分支，首次同步成功后应在 Gitee 仓库设置中把默认分支改为 `main`。如果修改 `GITEE_REPOSITORY`，还必须同步修改 `src/config/update-config.ts` 中的 Gitee 回退地址。
+`GITEE_TOKEN` 至少需要仓库读写权限。首次同步会创建或更新 `main` 分支。如果 Gitee 仓库仍使用其他默认分支，首次同步成功后应在 Gitee 仓库设置中把默认分支改为 `main`。如果修改 `GITEE_REPOSITORY`，同步核对 `src/config/update-config.ts` 中的 Gitee 更新源地址。
 
-同步是单向且非破坏性的：每次 GitHub `main` 推送都会更新 Gitee `main`，发布完成后再同步当前 Tag 和 Release 资产。工作流不使用 `git push --mirror`，不会删除 Gitee 独有引用。Gitee 仓库不应直接开发或修改同名分支与 Tag。
+`.github/workflows/mirror-gitee.yml` 在推送 `main` 或手动触发时单向同步该分支，不自动同步 Tag 和 Release 资产，也不删除 Gitee 独有引用。代码镜像失败可独立重跑，不影响 GitHub Release。请勿直接在镜像分支开发。
 
 当前 Windows 和 macOS 产物没有商业代码签名。引入证书前，Release Notes 必须保留未知发布者提示。Android APK 必须使用固定发布密钥签名，所有签名凭据只能存放在 GitHub Actions secrets 中。
 
@@ -106,17 +106,16 @@ git push origin "v$releaseVersion"
 4. 汇总产物并生成 `SHA256SUMS.txt`。
 5. 为全部资产生成 GitHub artifact attestations。
 6. 所有步骤成功后公开 GitHub Release 并标记为 Latest。
-7. 使用独立的 `.github/workflows/mirror-gitee.yml` 将当前 Tag 和 Release 资产同步到 Gitee；日常 `main` 推送也由该工作流持续镜像。
 
-Gitee 同步失败不会撤回已经公开的 GitHub Release，可以在 Actions 页面单独重跑镜像工作流。构建失败时不要移动或复用 Tag；修复原因后重跑失败任务，草稿 Release 会被复用。正式 Release 一旦公开，不应覆盖资产，修复必须使用新版本。
+构建失败时不要移动或复用 Tag。修复原因后重跑失败任务，草稿 Release 会被复用。正式 Release 一旦公开，不应覆盖资产，修复必须使用新版本。
 
 `workflow_dispatch` 只用于针对已有 Tag 重试完整发布，不会从分支临时创建版本。
 
 ## 应用内双源更新
 
-应用使用 5 秒短超时请求 GitHub Releases API，选择当前平台安装包后再探测真实附件下载链路。API 或附件 CDN 请求失败、被限流，或 Release 没有有效安装包时，再解析 Gitee Release 页面。因此 GitHub 是首选源，Gitee 镜像负责国内网络回退。
+应用先查询 GitHub Releases API 并探测安装包下载链路，随后查询 Gitee Release 页面。两者都可用时选择较新版本，同版本优先 GitHub。选择与失败处理见 [REL-01](../spec/platform.md#rel-01)。
 
-镜像文件名必须保留 `LazyTerm` 前缀和三段数字版本，否则 Gitee 页面解析器不会识别。发布后应分别在可访问和不可访问 GitHub 的网络环境中手工执行一次“检查更新”。
+Gitee 页面上的安装包文件名必须保留 `LazyTerm` 前缀和三段数字版本，否则解析器不会识别。发布后应分别在可访问和不可访问 GitHub 的网络环境中手工执行一次“检查更新”。
 
 ## 发布后验证
 
@@ -133,4 +132,4 @@ Get-FileHash .\LazyTerm_*_windows_x64-setup.exe -Algorithm SHA256
 gh attestation verify .\LazyTerm_*_windows_x64-setup.exe --repo LeoJhon8/LazyTerm
 ```
 
-最后由维护者快速人工检查 Windows 安装/启动、macOS 挂载/启动、Android ARM64 真机安装/SSH/系统安装器升级、应用内 GitHub 优先更新和 Gitee 回退更新。x86_64 APK 只用于每次开发修改后的模拟器调试，不上传到 Release。
+最后由维护者快速人工检查 Windows 安装/启动、macOS 挂载/启动、Android ARM64 真机安装/SSH/系统安装器升级，以及应用内双源版本选择和单源不可用时的行为。x86_64 APK 仅用于模拟器调试，不上传到 Release。

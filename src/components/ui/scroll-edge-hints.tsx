@@ -1,4 +1,23 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ComponentPropsWithoutRef, type RefObject } from "react";
+import { cn } from "@/lib/utils";
+
+/** 保留原生滚动视口及其引用，提示层在视口之外，不参与滚动。 */
+export function HintedViewport({ viewportRef, containerClassName, className, ...props }: ComponentPropsWithoutRef<"div"> & {
+  viewportRef?: RefObject<HTMLDivElement | null>;
+  containerClassName?: string;
+}) {
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
+  const attach = useCallback((node: HTMLDivElement | null) => {
+    if (viewportRef) viewportRef.current = node;
+    setViewport(node);
+  }, [viewportRef]);
+  return (
+    <div className={cn("relative flex min-h-0 min-w-0 flex-col", containerClassName)}>
+      <div {...props} ref={attach} className={cn("min-h-0 overflow-auto", className)} />
+      <ScrollEdgeHints viewport={viewport} />
+    </div>
+  );
+}
 
 /** 位于滚动视口外，不拦截操作，也不改变可滚动区域的尺寸。 */
 export function ScrollEdgeHints({ viewport }: { viewport: HTMLElement | null }) {

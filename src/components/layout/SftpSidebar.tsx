@@ -30,6 +30,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { HoverTooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { FeedbackText } from "@/components/ui/feedback";
+import { HintedViewport } from "@/components/ui/scroll-edge-hints";
+import { SftpModeSwitch } from "@/components/layout/SftpModeSwitch";
 import { logger } from "@/lib/logger";
 import { getErrorMessage } from "@/lib/errorUtils";
 import { invokeTauri, invokeTauriBackground } from "@/services/tauri";
@@ -114,7 +117,7 @@ function ProgressBar({ value }: { value: number }) {
   return (
     <div className="h-1.5 overflow-hidden rounded-full bg-muted">
       <div
-        className="h-full rounded-full bg-primary transition-[width] duration-300"
+        className="progress-fill h-full rounded-full bg-primary transition-[width] duration-300"
         style={{ width: `${Math.min(100, Math.max(0, value))}%` }}
       />
     </div>
@@ -464,7 +467,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
       await addUploadPaths(Array.isArray(selected) ? selected : [selected], generation);
     } catch (selectError) {
       if (generation === connectionGenerationRef.current) {
-        setMessage(directory ? t("选择目录失败") : t("选择文件失败"));
+        setMessage({ type: "error", text: directory ? t("选择目录失败") : t("选择文件失败") });
       }
     }
   }, [addUploadPaths, localDir, t]);
@@ -487,7 +490,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
     setUploadItems([]);
     if (requestId === directoryRequestRef.current) {
       await loadDirectory(currentPath);
-      if (result.skipped) setMessage(result.title);
+      if (result.skipped) setMessage({ type: "info", text: result.title });
     }
   };
 
@@ -584,7 +587,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
       <p role="status" className="sr-only">
         {openingDirectoryName ? t("正在打开目录 {name}…", { name: openingDirectoryName }) : ""}
       </p>
-      <div className="relative min-h-0 flex-1 overflow-auto" aria-busy={loading}>
+      <HintedViewport containerClassName="flex-1" className="relative flex-1" aria-busy={loading}>
         <div className={cn(FILE_COLUMNS, "sticky top-0 z-10 border-b border-border/60 bg-card/95 py-2 text-2xs text-muted-foreground backdrop-blur-sm")}>
           <span />
           <span>{t("名称")}</span>
@@ -595,8 +598,8 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
         {loading && entries.length === 0 ? (
           <div className="flex h-40 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
         ) : error ? (
-          <div className="flex h-40 flex-col items-center justify-center gap-3 px-4 text-center text-xs text-destructive">
-            <span>{error}</span>
+          <div className="flex h-40 flex-col items-center justify-center gap-3 px-4 text-center text-xs">
+            <span className="text-error-foreground">{error}</span>
             <Button variant="outline" size="sm" onClick={() => void loadDirectory(currentPath)}>{t("重试")}</Button>
           </div>
         ) : entries.length === 0 ? (
@@ -608,16 +611,16 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
           return (
             <div
               key={entry.name}
+              data-selected={selected && !opening}
               className={cn(
                 FILE_COLUMNS,
-                "min-h-9 border-b border-border/40 text-xs",
-                opening ? "bg-primary/15" : "hover:bg-accent/45",
-                selected && !opening && "bg-primary/10",
+                "selectable-row min-h-9 border-b border-border/40 text-xs",
+                opening ? "bg-primary/15" : !selected && "hover:bg-list-hover",
               )}
             >
               <button
                 type="button"
-                className="text-muted-foreground"
+                className="text-muted-foreground disabled:opacity-disabled"
                 disabled={mode !== "download"}
                 onClick={() => setSelectedPaths((items) => selected ? items.filter((item) => item !== path) : [...items, path])}
                 aria-label={selected ? t("取消选择 {name}", { name: entry.name }) : t("选择 {name}", { name: entry.name })}
@@ -640,11 +643,11 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
                 {opening ? (
                   <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" aria-hidden="true" />
                 ) : entry.is_dir ? (
-                  <Folder className="h-4 w-4 shrink-0 text-folder" aria-hidden="true" />
+                  <Folder className="selection-icon h-4 w-4 shrink-0 text-folder" aria-hidden="true" />
                 ) : (
-                  <File className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <File className="selection-icon h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 )}
-                <span className="truncate">{entry.name}</span>
+                <span className="selection-label truncate" title={entry.name}>{entry.name}</span>
               </button>
               <span className="truncate text-right text-2xs text-muted-foreground">{entry.is_dir ? "—" : formatBytes(entry.size)}</span>
               <span className="truncate text-right text-2xs text-muted-foreground">
@@ -654,7 +657,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
           );
         })}
 
-      </div>
+      </HintedViewport>
 
       {isDragOver && (
         <div className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-md border-2 border-dashed border-primary bg-background/90 p-3 text-center text-sm font-medium text-primary backdrop-blur-sm">
@@ -663,20 +666,13 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
       )}
 
       <div className="shrink-0 border-t border-border/70 bg-muted/15">
-        <div className="grid grid-cols-2 gap-1 border-b border-border/60 p-1.5">
-          <Button variant={mode === "upload" ? "secondary" : "ghost"} size="sm" onClick={() => setMode("upload")}>
-            <Upload className="mr-1.5 h-4 w-4" />{t("上传")}
-          </Button>
-          <Button variant={mode === "download" ? "secondary" : "ghost"} size="sm" onClick={() => setMode("download")}>
-            <Download className="mr-1.5 h-4 w-4" />{t("下载")}
-          </Button>
-        </div>
+        <SftpModeSwitch mode={mode} setMode={setMode} />
 
         {transfer ? (
           <div className="space-y-2 p-3">
             <div className="flex min-w-0 items-center gap-2 text-xs">
               {transfer.kind === "upload" ? <Upload className="h-4 w-4 shrink-0" /> : <Download className="h-4 w-4 shrink-0" />}
-              <span className="min-w-0 flex-1 truncate">{transfer.fileName || (transfer.kind === "upload" ? t("正在准备上传...") : t("正在准备下载..."))}</span>
+              <span className="min-w-0 flex-1 truncate" title={transfer.fileName}>{transfer.fileName || (transfer.kind === "upload" ? t("正在准备上传...") : t("正在准备下载..."))}</span>
               <span className="shrink-0 text-muted-foreground">{formatBytes(transfer.transferred)} / {formatBytes(transfer.total)}</span>
               <Button variant="ghost" size="icon-xs" onClick={() => void stopTransfer()} disabled={transfer.stopping} aria-label={t("停止")}>
                 {transfer.stopping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />}
@@ -703,23 +699,23 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
               <p className="text-xs text-muted-foreground">{t("拖拽文件或目录到此栏以加入上传列表")}</p>
             )}
             {uploadPreparationError && (
-              <p role="alert" className="max-h-20 overflow-auto whitespace-pre-line break-words text-xs text-destructive">
+              <p role="alert" className="max-h-20 overflow-auto whitespace-pre-line break-words text-xs text-error-foreground">
                 {uploadPreparationError}
               </p>
             )}
             {selectionRoots.length > 0 && (
-              <div className="max-h-24 space-y-1 overflow-auto rounded-md border border-border/60 bg-background/35 p-1.5">
+              <HintedViewport className="max-h-24 space-y-1 overflow-auto rounded-md border border-border/60 bg-background/35 p-1.5">
                 {selectionRoots.map((root) => (
                   <div key={root.path} className="flex min-w-0 items-center gap-2 px-1 py-0.5 text-xs">
                     {root.type === "directory" ? <Folder className="h-3.5 w-3.5 shrink-0" /> : <File className="h-3.5 w-3.5 shrink-0" />}
-                    <span className="min-w-0 flex-1 truncate">{root.name}</span>
+                    <span className="min-w-0 flex-1 truncate" title={root.name}>{root.name}</span>
                     <span className="shrink-0 text-2xs text-muted-foreground">{formatBytes(root.size)}</span>
                     <Button variant="ghost" size="icon-xs" onClick={() => setUploadItems((items) => items.filter((item) => item.sourcePath !== root.path))} aria-label={t("移除 {name}", { name: root.name })}>
                       <X className="h-3.5 w-3.5" />
                     </Button>
                   </div>
                 ))}
-              </div>
+              </HintedViewport>
             )}
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate text-2xs text-muted-foreground">
@@ -758,7 +754,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
         )}
 
         {message && (
-          <div className="border-t border-border/50 px-3 py-2 text-xs text-muted-foreground">{message}</div>
+          <FeedbackText result={message} className="border-t border-border/50 px-3 py-2 text-xs" />
         )}
       </div>
     </section>

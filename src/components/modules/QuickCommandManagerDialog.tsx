@@ -141,7 +141,7 @@ function SortableManagerRow({
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
-    opacity: isDragging ? 0.55 : 1,
+    opacity: isDragging ? "var(--opacity-drag-item)" : 1,
     zIndex: isDragging ? 1 : undefined,
   };
 
@@ -149,11 +149,11 @@ function SortableManagerRow({
     <div
       ref={setNodeRef}
       style={style}
+      data-selected={selected}
       className={cn(
         LIST_COLUMNS,
-        "relative min-h-12 border-b border-border/45 py-1 transition-colors",
-        editing ? "bg-primary/10 shadow-[inset_2px_0_0_var(--primary)]"
-          : selected ? "bg-primary/6" : "hover:bg-accent/35",
+        "selectable-row relative min-h-12 border-b border-border/45 py-1 transition-colors",
+        editing ? "bg-(--list-selected)" : !selected && "hover:bg-list-hover",
       )}
     >
       <Checkbox
@@ -165,7 +165,7 @@ function SortableManagerRow({
       <HoverTooltip content={t("拖动排序")}>
         <button
           type="button"
-          className="flex h-7 w-5 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground/65 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring active:cursor-grabbing"
+          className="flex h-7 w-5 cursor-grab touch-none items-center justify-center rounded-sm text-muted-foreground/65 outline-none transition-colors hover:bg-tool-hover hover:text-foreground focus-visible:ring-focus focus-visible:ring-ring active:cursor-grabbing"
           aria-label={t("拖动排序")}
           {...attributes}
           {...listeners}
@@ -178,7 +178,7 @@ function SortableManagerRow({
         className="min-w-0 rounded-sm px-0.5 py-0.5 text-left outline-none focus-visible:ring-focus focus-visible:ring-ring"
         onClick={onEdit}
       >
-        <span className="block truncate text-ui leading-4 font-medium text-foreground">
+        <span className={cn("selection-label block truncate text-ui leading-4 text-foreground", editing ? "font-semibold" : "font-medium")}>
           {command.label}
         </span>
         <code className="mt-0.5 block truncate font-mono text-xs leading-4 text-muted-foreground">
@@ -201,16 +201,16 @@ function SortableManagerRow({
             size="icon-sm"
             onClick={onEdit}
             aria-label={t("编辑")}
+            className={editing ? "bg-primary/15 text-primary" : undefined}
           >
-            <Pencil className="h-3.5 w-3.5" />
+            <Pencil className="h-3.5 w-3.5" strokeWidth={editing ? 2.5 : 2} />
           </Button>
         </HoverTooltip>
         <HoverTooltip content={t("删除")}>
           <Button
             type="button"
-            variant="ghost"
+            variant="dangerIcon"
             size="icon-sm"
-            className="hover:bg-destructive/12 hover:text-destructive"
             onClick={onDelete}
             aria-label={t("删除")}
           >
@@ -275,7 +275,7 @@ export function CommandEditor({
       </div>
 
       <div className="mt-auto flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+        <Button type="button" variant="outline" size="sm" onClick={onCancel}>
           {t("取消")}
         </Button>
         <Button type="submit" size="sm" disabled={!canSave}>
@@ -554,9 +554,8 @@ export function QuickCommandManagerDialog({
                 {selectedIds.size > 0 && (
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="dangerAction"
                     size="sm"
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                     onClick={() => setPendingDeleteIds([...selectedIds])}
                   >
                     <Trash2 className="size-4" aria-hidden="true" />

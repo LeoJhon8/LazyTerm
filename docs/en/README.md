@@ -3,6 +3,7 @@
 <p align="center">
   <a href="../../README_EN.md">Project home</a> &nbsp;·&nbsp;
   <a href="#user-documentation">User guides</a> &nbsp;·&nbsp;
+  <a href="../../SPEC_EN.md">Project SPEC</a> &nbsp;·&nbsp;
   <a href="#developer-documentation">Developers</a> &nbsp;·&nbsp;
   <a href="../README.md">简体中文</a>
 </p>
@@ -17,6 +18,19 @@ Follow the [setup guide](./user/getting-started.md) to install LazyTerm and make
 | [Features](./user/features.md) | Protocols, workspaces, terminals, transfers, AI, and configuration sync |
 | [Shortcuts](./user/shortcuts.md) | Global and terminal keyboard operations |
 | [Troubleshooting](./user/troubleshooting.md) | Connections, credentials, SFTP, native dependencies, and development setup |
+
+## Project SPEC
+
+The [SPEC index](../../SPEC_EN.md) defines product rules and the change sequence. Edit the owning Chinese clause and its English mirror before implementation.
+
+| Topic | Chapters |
+| --- | --- |
+| Change impact | [CORE-06 rules](../../SPEC_EN.md#core-06) · [Project change impact checklist](./spec/change-impact.md) · [Connection forms](./spec/change-impact.md#link-01) |
+| UI | [Frontend design guidelines](./spec/frontend-design.md) · [Design acceptance scenarios](./spec/frontend-design.md#acceptance-scenarios) |
+| Sessions | [Workspaces and layout](./spec/workspace.md) · [Connections and recovery](./spec/connections.md) |
+| Interaction | [Character terminals](./spec/terminal.md) · [Remote desktops](./spec/remote-desktop.md) |
+| Data | [File transfers](./spec/sftp.md) · [Credentials and sync](./spec/data.md) |
+| Other | [AI chat and session control](./spec/ai.md) · [Platforms and releases](./spec/platform.md) |
 
 ## Developer Documentation
 

@@ -216,7 +216,7 @@ export function CredentialSettings() {
       <div className="flex flex-col gap-2">
         <div className="settings-row flex flex-wrap items-center justify-between gap-3">
           <h3 className="settings-heading">凭据列表</h3>
-          <Button variant="outline" size="sm" className="h-8 px-2" onClick={startCreate}>
+          <Button variant="outline" size="sm" className="h-8 px-2" aria-label={t("新增凭据")} onClick={startCreate}>
             <Plus className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -230,11 +230,11 @@ export function CredentialSettings() {
               type="button"
               onClick={() => selectCredential(credential)}
               aria-pressed={selectedId === credential.id}
-              className="settings-credential flex w-full items-center gap-3 border-b border-(--settings-divider) px-3 py-2.5 text-left last:border-b-0"
+              className="settings-credential selectable-row flex w-full items-center gap-3 border-b border-(--settings-divider) px-3 py-2.5 text-left last:border-b-0"
             >
               <KeyRound className="size-4 shrink-0" strokeWidth={1.7} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium">{credential.name}</span>
+                <span title={credential.name} className="selection-label block truncate text-sm font-medium">{credential.name}</span>
                 <span className="block truncate text-xs text-muted-foreground">{getCredentialSubtitle(credential)}</span>
               </span>
             </button>
@@ -298,7 +298,7 @@ export function CredentialSettings() {
 
         <div className="flex flex-wrap justify-end gap-2">
           {selectedId && (
-            <Button variant="ghost" className="text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => void handleDelete()} disabled={busy}>
+            <Button variant="dangerAction" onClick={() => void handleDelete()} disabled={busy}>
               <Trash2 className="h-4 w-4 mr-2" />
               删除
             </Button>
@@ -360,7 +360,7 @@ export function CredentialSettings() {
           <div className={cn(
             "rounded-lg border px-4 py-3 text-sm",
             message.type === "error"
-              ? "border-destructive/20 bg-destructive/8 text-destructive"
+              ? "border-destructive/20 bg-destructive/8 text-error-foreground"
               : "border-border/40 bg-muted/20 text-foreground",
           )}>
             {message.text}

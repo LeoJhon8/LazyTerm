@@ -58,7 +58,7 @@ export function CredentialVaultUnlockDialog() {
         </AlertDialogHeader>
         {confirmReset ? (
           <>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {error && <p role="alert" className="text-sm text-error-foreground">{error}</p>}
             <AlertDialogFooter>
               <Button type="button" variant="outline" autoFocus disabled={busy} onClick={() => showReset(false)}>
                 {t("取消")}
@@ -84,7 +84,7 @@ export function CredentialVaultUnlockDialog() {
                 autoComplete="current-password"
               />
             )}
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {error && <p role="alert" className="text-sm text-error-foreground">{error}</p>}
             <AlertDialogFooter className="sm:justify-between">
               <Button type="button" variant="ghost" onClick={() => showReset(true)} disabled={busy}>
                 {t("忘记密码并清空凭据")}

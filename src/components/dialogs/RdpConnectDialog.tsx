@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { ConnectionDialogContent, ConnectionFormLayout } from "./connection-dialog-layout";
 import { RdpFields, remotePasswordConfig, type RemotePassword } from "./connection-forms";
-import { isNetworkPort } from "@/lib/network-port";
+import { canSubmitConnectionForm } from "./connection-form-validation";
 import type { RDPConfig } from "@/types/terminal";
 import { useI18n } from "@/i18n";
 import { resolveRdpBackend } from "@/lib/rdp-backend";
@@ -57,11 +57,9 @@ export function RdpConnectDialog({ open, onOpenChange, onSave, initialConfig, is
   }, [open, initialConfig]);
 
   const parsedPort = Number(port);
-  const validPort = isNetworkPort(parsedPort);
+  const canSubmit = canSubmitConnectionForm({ type: "rdp", host, port: parsedPort, username });
   const handleSave = () => {
-    if (!host || !username || !validPort) {
-      return;
-    }
+    if (!canSubmit) return;
 
     onSave({
       host,
@@ -78,7 +76,7 @@ export function RdpConnectDialog({ open, onOpenChange, onSave, initialConfig, is
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <ConnectionDialogContent title={isDirect ? t("发起临时 Windows 连接") : initialConfig ? t("编辑 Windows 配置") : t("新建 Windows 配置")}>
-        <ConnectionFormLayout onSubmit={handleSave} submitLabel={initialConfig ? "保存修改" : "立即创建"} disabled={!validPort}>
+        <ConnectionFormLayout onSubmit={handleSave} submitLabel={initialConfig ? "保存修改" : "立即创建"} disabled={!canSubmit}>
           <RdpFields
             id="rdp"
             host={host}

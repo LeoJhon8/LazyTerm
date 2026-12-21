@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { ConnectionDialogContent, ConnectionFormLayout } from "./connection-dialog-layout";
 import { VncFields, remotePasswordConfig, type RemotePassword } from "./connection-forms";
-import { isNetworkPort } from "@/lib/network-port";
+import { canSubmitConnectionForm } from "./connection-form-validation";
 import type { VNCConfig } from "@/types/terminal";
 import { useI18n } from "@/i18n";
 
@@ -53,11 +53,9 @@ export function VncConnectDialog({ open, onOpenChange, onSave, initialConfig, is
   }, [open, initialConfig]);
 
   const parsedPort = Number(port);
-  const validPort = isNetworkPort(parsedPort);
+  const canSubmit = canSubmitConnectionForm({ type: "vnc", host, port: parsedPort });
   const handleSave = () => {
-    if (!host || !validPort) {
-      return;
-    }
+    if (!canSubmit) return;
 
     onSave({
       host,
@@ -75,7 +73,7 @@ export function VncConnectDialog({ open, onOpenChange, onSave, initialConfig, is
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <ConnectionDialogContent title={isDirect ? t("发起临时 VNC 连接") : initialConfig ? t("编辑 VNC 配置") : t("新建 VNC 配置")}>
-        <ConnectionFormLayout onSubmit={handleSave} submitLabel={initialConfig ? "保存修改" : "立即创建"} disabled={!validPort}>
+        <ConnectionFormLayout onSubmit={handleSave} submitLabel={initialConfig ? "保存修改" : "立即创建"} disabled={!canSubmit}>
           <VncFields
             id="vnc"
             host={host}

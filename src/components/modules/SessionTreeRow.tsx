@@ -38,7 +38,7 @@ import type { SSHConfig } from "@/types/terminal";
 
 export type DropPosition = 'before' | 'after' | 'inside';
 
-export interface TmuxDragItem {
+export interface TmuxTreeItem {
   profileId: string;
   target: string;
   name: string;
@@ -46,6 +46,22 @@ export interface TmuxDragItem {
 
 export function isSshConfig(config: SessionNode["config"]): config is SSHConfig {
   return !!config && "authType" in config;
+}
+
+export function useTmuxChildren(node?: SessionNode) {
+  const config = import.meta.env.MODE !== "demo" && node?.type === "ssh" && isSshConfig(node.config)
+    ? node.config
+    : undefined;
+  const credentialUsername = useCredentialsStore((state) => state.getCredential(config?.credentialId)?.username);
+  const target = config && typeof config.host === "string"
+    ? getSshTmuxTargetKey({
+      host: config.host,
+      port: config.port,
+      username: config.username || credentialUsername || "",
+    })
+    : null;
+  const sessions = useSshTmuxSessionsStore((state) => target ? state.sessionsByTarget[target] : undefined);
+  return { target, sessions };
 }
 
 export const sessionDragOverlayClass = "bg-background border shadow-xl opacity-90 w-60 z-50 pointer-events-none";
@@ -69,14 +85,14 @@ export function NodeRowContent({
   const isFolder = node.type === "folder";
   return (
     <div
+      data-selected={isSelected && !isOverlay && !isUploading && !isOver}
       style={{ paddingLeft: `${isOverlay ? 8 : depth * 14 + 6}px` }}
       className={cn(
-        "session-row flex items-center gap-2 py-1 px-2 rounded-md text-sm leading-5 relative border-y border-transparent",
+        "session-row selectable-row flex items-center gap-2 py-1 px-2 rounded-md text-sm leading-5 relative border-y border-transparent",
         !IS_MOBILE && "text-ui",
         !isOverlay && "group",
         IS_ANDROID && !isOverlay && "min-h-11 pr-11",
-        !isOverlay && !isSelected && (IS_MOBILE ? "hover:bg-accent/50" : "hover:bg-(--desktop-hover)"),
-        isSelected && !isOverlay && "session-row-selected",
+        !isOverlay && !isSelected && !isUploading && !isOver && "hover:bg-list-hover",
         isOverlay && sessionDragOverlayClass,
         isUploading && !isOverlay && "border-transfer-border bg-transfer text-transfer-foreground ring-1 ring-transfer-ring",
 
@@ -84,22 +100,19 @@ export function NodeRowContent({
         isOver && !isDragging && getDropIndicatorClass(dropPos),
       )}
     >
-      <div className={cn(
-        "flex items-center gap-2 flex-1 min-w-0",
-        !IS_MOBILE && !isOverlay && depth > 0 && "session-branch",
-      )}>
+      <div className="flex items-center gap-2 flex-1 min-w-0">
         {isFolder ? (
           <div className="flex shrink-0 items-center gap-1 text-muted-foreground">
             {node.isExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
             <Folder className={cn(
-              "h-4 w-4",
-              IS_MOBILE
+              "selection-icon h-4 w-4",
+              IS_MOBILE && !isSelected
                 ? node.isRoot ? "text-primary fill-primary/10" : "text-muted-foreground fill-muted-foreground/10"
                 : "session-folder",
             )} />
           </div>
         ) : (
-          <div className="shrink-0 pl-[18px]">
+          <div className="selection-icon shrink-0 pl-[18px]">
             {node.type === "workspace-template"
               ? <LayoutTemplate className="h-4 w-4 connection-icon connection-icon-remote" />
               : node.type === "local"
@@ -119,10 +132,9 @@ export function NodeRowContent({
         <HoverTooltip content={node.name}>
           <span
             className={cn(
-              "truncate flex-1 select-none",
+              "selection-label truncate flex-1 select-none",
+              (isFolder || IS_MOBILE) && "font-medium",
               node.isRoot ? "font-semibold text-foreground" : "session-node-label group-hover:text-foreground",
-              !node.isRoot && (isFolder || IS_MOBILE || isSelected) && "font-medium",
-              isSelected && !node.isRoot && "text-foreground",
               isUploading && "text-transfer-foreground"
             )}
           >
@@ -138,39 +150,52 @@ export function TmuxSessionLabel({ name }: { name: string }) {
   return (
     <>
       <Radio className="h-4 w-4 shrink-0 connection-icon connection-icon-remote" />
-      <span className="truncate select-none font-mono">{name}</span>
+      <span className="selection-label truncate select-none font-mono">{name}</span>
     </>
   );
 }
 
-function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy, onConnect, onDelete }: TmuxDragItem & {
+function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy, isSelected, onSelect, onConnect, onDelete }: TmuxTreeItem & {
   depth: number;
   overId: string | null;
   dropPos: DropPosition | null;
   busy: boolean;
+  isSelected: boolean;
+  onSelect: (item: TmuxTreeItem) => void;
   onConnect: () => void;
   onDelete: () => void;
 }) {
   const { t } = useI18n();
   const id = `tmux:${JSON.stringify([profileId, target, name])}`;
-  const data = { tmuxSession: { profileId, target, name } };
+  const item = { profileId, target, name };
+  const data = { tmuxSession: item };
   const { attributes, listeners, setNodeRef: setDraggableRef, isDragging } = useDraggable({ id, data });
   const { setNodeRef: setDroppableRef, isOver } = useDroppable({ id, data });
   const label = t("tmux 会话：{name}", { name });
+  const isDropTarget = isOver && !isDragging && overId === id;
 
   return (
-    <div ref={setDroppableRef} className="relative">
-      <div ref={setDraggableRef} className={cn("relative rounded-md", isDragging && "opacity-20", isOver && !isDragging && overId === id && getDropIndicatorClass(dropPos))}>
-        <ContextMenu>
+    <div ref={setDroppableRef} className="relative" data-session-node-row>
+      <div ref={setDraggableRef} className={cn("relative rounded-md", isDragging && "opacity-drag-source", isDropTarget && getDropIndicatorClass(dropPos))}>
+        <ContextMenu onOpenChange={(open) => { if (open) onSelect(item); }}>
           <ContextMenuTrigger asChild>
             <HoverTooltip content={label}>
               <button
                 {...(!IS_MOBILE ? { ...attributes, ...listeners } : {})}
                 type="button"
-                className={cn("session-row flex w-full items-center gap-2 rounded-md border-y border-transparent px-2 py-1 text-left leading-5 text-muted-foreground hover:bg-accent/50 hover:text-foreground", IS_MOBILE ? "pr-9 text-sm" : "text-ui", IS_ANDROID && "min-h-11 pr-11")}
+                data-selected={isSelected}
+                className={cn(
+                  "session-row flex w-full items-center gap-2 rounded-md border-y border-transparent px-2 py-1 text-left leading-5 text-muted-foreground hover:text-foreground",
+                  // 拖动时 dnd-kit 会设置 aria-pressed，不能把它当成选中。
+                  !isDragging && !isDropTarget && "selectable-row",
+                  !isSelected && !isDropTarget && "hover:bg-list-hover",
+                  IS_MOBILE ? "pr-9 text-sm" : "text-ui",
+                  IS_ANDROID && "min-h-11 pr-11",
+                )}
                 style={{ paddingLeft: depth * 14 + 24 }}
                 aria-label={label}
                 onClick={(event) => {
+                  onSelect(item);
                   if (IS_ANDROID || event.detail === 0) onConnect();
                 }}
                 onDoubleClick={IS_ANDROID ? undefined : onConnect}
@@ -183,7 +208,7 @@ function TmuxSessionRow({ profileId, target, name, depth, overId, dropPos, busy,
             <ContextMenuItem className="py-1 text-xs" onSelect={onConnect}>
               <Terminal className="mr-2 h-4 w-4" /> {t("连接会话")}
             </ContextMenuItem>
-            <ContextMenuItem className="py-1 text-xs text-destructive focus:text-destructive" disabled={busy} onSelect={onDelete}>
+            <ContextMenuItem variant="destructive" className="py-1 text-xs" disabled={busy} onSelect={onDelete}>
               <Trash2 className="mr-2 h-4 w-4" /> {t("删除 tmux 会话…")}
             </ContextMenuItem>
           </ContextMenuContent>
@@ -209,6 +234,8 @@ export function DraggableDroppableRow({
   node,
   depth,
   onAction,
+  selectedTmux,
+  onSelectTmux,
   onConnectTmux,
   onDeleteTmux,
   tmuxBusy,
@@ -223,6 +250,8 @@ export function DraggableDroppableRow({
   node: SessionNode;
   depth: number;
   onAction: (type: string, node: SessionNode) => void;
+  selectedTmux: TmuxTreeItem | null;
+  onSelectTmux: (item: TmuxTreeItem) => void;
   onConnectTmux: (node: SessionNode, target: string, name: string) => void;
   onDeleteTmux: (node: SessionNode, name: string) => void;
   tmuxBusy: boolean;
@@ -235,18 +264,7 @@ export function DraggableDroppableRow({
   isBulkSelected: boolean;
 }) {
   const { t } = useI18n();
-  const sshConfig = import.meta.env.MODE !== "demo" && node.type === "ssh" && isSshConfig(node.config)
-    ? node.config
-    : undefined;
-  const credentialUsername = useCredentialsStore((state) => state.getCredential(sshConfig?.credentialId)?.username);
-  const tmuxTarget = sshConfig && typeof sshConfig.host === "string"
-    ? getSshTmuxTargetKey({
-      host: sshConfig.host,
-      port: sshConfig.port,
-      username: sshConfig.username || credentialUsername || "",
-    })
-    : null;
-  const tmuxSessions = useSshTmuxSessionsStore((state) => tmuxTarget ? state.sessionsByTarget[tmuxTarget] : undefined);
+  const { target: tmuxTarget, sessions: tmuxSessions } = useTmuxChildren(node);
   const [tmuxExpanded, setTmuxExpanded] = useState(true);
   const tmuxGroupId = useId();
 
@@ -278,7 +296,13 @@ export function DraggableDroppableRow({
           onContextMenu={(event) => onSelect(node, event)}
           onDoubleClick={IS_ANDROID ? undefined : () => node.type !== 'folder' && onAction('connect', node)}
         >
-          <div ref={setDraggableRef} {...(IS_ANDROID ? {} : { ...attributes, ...listeners })} className={cn(isDragging && "opacity-20", tmuxLoading && "pr-6")}>
+          <div
+            ref={setDraggableRef}
+            role={node.type === "folder" ? "button" : undefined}
+            {...(IS_ANDROID ? {} : { ...attributes, ...listeners })}
+            aria-expanded={node.type === "folder" ? node.isExpanded : undefined}
+            className={cn(isDragging && "opacity-drag-source", tmuxLoading && "pr-6")}
+          >
             <NodeRowContent
               node={node}
               depth={depth}
@@ -394,7 +418,7 @@ export function DraggableDroppableRow({
           </ContextMenuItem>
         )}
         {!isBulkSelected && <ContextMenuItem className="py-1 text-xs" onClick={() => onAction('edit', node)}><Pencil className="mr-2 h-4 w-4" /> {t("编辑")}</ContextMenuItem>}
-        {!node.isRoot && <ContextMenuItem onClick={() => onAction('delete', node)} className="py-1 text-xs text-destructive"><Trash2 className="mr-2 h-4 w-4" /> {t("删除")}</ContextMenuItem>}
+        {!node.isRoot && <ContextMenuItem onClick={() => onAction('delete', node)} variant="destructive" className="py-1 text-xs"><Trash2 className="mr-2 h-4 w-4" /> {t("删除")}</ContextMenuItem>}
       </ContextMenuContent>
       {tmuxTarget && tmuxSessions && (
         <div id={tmuxGroupId} hidden={!tmuxExpanded}>
@@ -408,6 +432,8 @@ export function DraggableDroppableRow({
               overId={overId}
               dropPos={dropPos}
               busy={tmuxBusy}
+              isSelected={selectedTmux?.profileId === node.id && selectedTmux.target === tmuxTarget && selectedTmux.name === name}
+              onSelect={onSelectTmux}
               onConnect={() => onConnectTmux(node, tmuxTarget, name)}
               onDelete={() => onDeleteTmux(node, name)}
             />

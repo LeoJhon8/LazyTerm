@@ -11,6 +11,10 @@
 
 View-mode shortcuts are registered through Tauri global shortcuts. If registration fails, LazyTerm falls back to key listeners inside the application window. A shortcut may not fire if the operating system or another application has already claimed it.
 
+## Desktop connection forms
+
+When creating, quickly launching or editing an RDP, VNC, Telnet or serial connection, press `Enter` in a single-line field to activate the enabled primary button. Finish any IME or dropdown selection first. Refreshing serial ports does not submit the form.
+
 ## Terminal
 
 | Shortcut | Action |

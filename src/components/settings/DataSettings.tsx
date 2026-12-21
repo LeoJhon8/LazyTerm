@@ -297,7 +297,7 @@ export function DataSettings() {
         <SettingsSection title={t("清空数据")}>
           <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
             <Label className="text-sm text-destructive">{t("清空配置和凭据")}</Label>
-            <Button variant="ghost" size="sm" className="h-8 px-3 text-destructive hover:text-destructive hover:bg-destructive/10" onClick={() => setClearConfirmOpen(true)} disabled={isSyncing || isRestoring}>
+            <Button variant="dangerAction" size="sm" className="h-8 px-3" onClick={() => setClearConfirmOpen(true)} disabled={isSyncing || isRestoring}>
               <Trash2 className="h-3.5 w-3.5 mr-1.5" />{t("清空")}
             </Button>
           </div>
@@ -322,7 +322,7 @@ export function DataSettings() {
                 onChange={(event) => setRestorePassword(event.target.value)} />
             </div>
           )}
-          {restoreError && <div role="alert" className="text-destructive text-sm">{restoreError}</div>}
+          {restoreError && <div role="alert" className="text-error-foreground text-sm">{restoreError}</div>}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isRestoring}>{t("取消")}</AlertDialogCancel>
             <AlertDialogAction disabled={isRestoring} onClick={(event) => {

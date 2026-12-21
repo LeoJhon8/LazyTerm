@@ -7,10 +7,11 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { useI18n } from "@/i18n";
+import { IS_ANDROID } from "@/lib/platform";
 import { useQuickCommandsStore } from "@/store/quick-commands";
 import { CommandEditor } from "./QuickCommandManagerDialog";
 
-export function AndroidHistoryRow({ command, onSend, onSendAll, onRemove }: {
+export function MobileHistoryRow({ command, onSend, onSendAll, onRemove }: {
   command: string;
   onSend: (value: string) => void;
   onSendAll: () => void;
@@ -61,14 +62,18 @@ export function AndroidHistoryRow({ command, onSend, onSendAll, onRemove }: {
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent className="max-h-[80dvh] w-52 overflow-y-auto [&_[role=menuitem]]:min-h-11 [&_[role=menuitem]]:gap-2 [&_svg]:size-4">
-          <ContextMenuItem onSelect={() => void copy()}><Copy />{t("复制到剪贴板")}</ContextMenuItem>
-          <ContextMenuItem onSelect={() => { setDraft(command); setEditor("run"); }}>
-            <Pencil />{t("编辑后执行")}
-          </ContextMenuItem>
-          <ContextMenuItem onSelect={() => setEditor("save")}><Plus />{t("添加快捷命令")}</ContextMenuItem>
-          <ContextMenuSeparator />
+          {IS_ANDROID && (
+            <>
+              <ContextMenuItem onSelect={() => void copy()}><Copy />{t("复制到剪贴板")}</ContextMenuItem>
+              <ContextMenuItem onSelect={() => { setDraft(command); setEditor("run"); }}>
+                <Pencil />{t("编辑后执行")}
+              </ContextMenuItem>
+              <ContextMenuItem onSelect={() => setEditor("save")}><Plus />{t("添加快捷命令")}</ContextMenuItem>
+              <ContextMenuSeparator />
+            </>
+          )}
           <ContextMenuItem onSelect={onSendAll}><Send />{t("发送到全部")}</ContextMenuItem>
-          <ContextMenuItem className="text-destructive" onSelect={onRemove}><Trash2 />{t("删除此条")}</ContextMenuItem>
+          <ContextMenuItem variant="destructive" onSelect={onRemove}><Trash2 />{t("删除此条")}</ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
       {editor && (
@@ -94,7 +99,7 @@ export function AndroidHistoryRow({ command, onSend, onSendAll, onRemove }: {
                   autoCapitalize="none" autoCorrect="off" spellCheck={false}
                 />
                 <div className="flex justify-end gap-2">
-                  <Button variant="ghost" onClick={() => setEditor(null)}>{t("取消")}</Button>
+                  <Button variant="outline" onClick={() => setEditor(null)}>{t("取消")}</Button>
                   <Button disabled={!draft.trim()} onClick={() => onSend(draft)}>{t("执行命令")}</Button>
                 </div>
               </>

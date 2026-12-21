@@ -242,7 +242,7 @@ export function TerminalDisplaySettings() {
             <button
               key={opt.value}
               type="button"
-              className="settings-choice"
+              className="settings-choice selectable-row selection-label"
               aria-pressed={terminalBackgroundMode === opt.value}
               onClick={() => setSettings({ terminalBackgroundMode: opt.value })}
             >
@@ -308,6 +308,7 @@ export function TerminalDisplaySettings() {
             variant="ghost"
             size="sm"
             className="h-8 px-2 shrink-0 text-muted-foreground hover:text-foreground"
+            aria-label={t("新增终端配色方案")}
             onClick={handleAddCustomTheme}
           >
             <Plus className="h-4 w-4" />
@@ -323,6 +324,7 @@ export function TerminalDisplaySettings() {
               <Label className="text-xs font-medium text-muted-foreground shrink-0">{t("方案名称")}</Label>
               <input
                 type="text"
+                aria-label={t("方案名称")}
                 value={editingName !== "" ? editingName : activeCustomTheme.label}
                 onChange={(e) => setEditingName(e.target.value)}
                 onBlur={() => {
@@ -340,9 +342,10 @@ export function TerminalDisplaySettings() {
               />
             </div>
             <Button
-              variant="ghost"
+              variant="dangerAction"
               size="sm"
-              className="h-7 px-2 text-destructive hover:text-destructive hover:bg-destructive/10 shrink-0 ml-2"
+              aria-label={t("删除终端配色方案")}
+              className="h-7 px-2 shrink-0 ml-2"
               onClick={() => handleDeleteCustomTheme(activeCustomTheme.name)}
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -353,6 +356,7 @@ export function TerminalDisplaySettings() {
               <div key={item.key} className="flex items-center gap-1.5">
                 <input
                   type="color"
+                  aria-label={t(item.labelKey)}
                   value={activeCustomTheme[item.key] || "#000000"}
                   onChange={(e) => handleUpdateCustomColor(activeCustomTheme.name, item.key, e.target.value)}
                   className="w-5 h-5 p-0 border-0 rounded cursor-pointer shrink-0"

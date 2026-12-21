@@ -34,6 +34,7 @@ import {
 } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { ConnectionPhase, connectionPhases } from "@/components/terminal/ConnectionPhase";
 import type { SessionConnectionPhase } from "@/types/terminal";
 import { flushSync } from "react-dom";
 import { cn } from "@/lib/utils";
@@ -46,10 +47,10 @@ import { getRdpFitWindowEventName } from "@/lib/rdp-resolution";
 
 function getTabIcon(type: TerminalSession["type"] | undefined, isSplit?: boolean) {
   if (isSplit) {
-    return <Columns className="tab-session-icon opacity-70" />;
+    return <Columns className="tab-session-icon selection-icon opacity-70" />;
   }
 
-  return type ? <SessionIcon type={type} className="tab-session-icon" /> : null;
+  return type ? <SessionIcon type={type} className="tab-session-icon selection-icon" /> : null;
 }
 
 export function SortableTab({
@@ -131,6 +132,7 @@ export function SortableTab({
     isOver,
   } = useSortable({ id });
   const pointerSorting = pointerDrag !== null;
+  const isSplitTarget = pointerSorting && active && !isDragging;
   const insertionSide = pointerSorting && isOver && !isDragging && activeIndex >= 0 && overIndex >= 0
     ? (activeIndex < overIndex ? "after" : "before")
     : undefined;
@@ -185,18 +187,18 @@ export function SortableTab({
         ? t("后台模式已开启")
         : null;
   const tmuxSessionStatus = tmuxSessionName ? `tmux: ${tmuxSessionName}` : null;
-  const tabTooltip = [title, pinned && t("已固定"), backgroundStatus, tmuxSessionStatus, ...tmuxTagLines].filter(Boolean).join("\n");
+  const tabTooltip = [title, connectionPhase && t(connectionPhases[connectionPhase].label), pinned && t("已固定"), backgroundStatus, tmuxSessionStatus, ...tmuxTagLines].filter(Boolean).join("\n");
 
   return (
     <div
       ref={setNodeRef}
       data-tab-id={id}
       data-insert={insertionSide}
-      data-split-target={pointerSorting && active && !isDragging ? "true" : undefined}
+      data-split-target={isSplitTarget || undefined}
       style={{
         transform: pointerSorting ? undefined : CSS.Transform.toString(transform),
         transition: pointerSorting ? undefined : transition,
-        opacity: isDragging ? (pointerSorting ? 0.35 : 0.7) : 1,
+        opacity: isDragging ? "var(--opacity-drag-source)" : 1,
         zIndex: isDragging && !pointerSorting ? 20 : undefined,
       }}
       className={cn("relative shrink-0", pointerSorting && "pointer-events-none")}
@@ -209,17 +211,18 @@ export function SortableTab({
           <HoverTooltip content={tabTooltip}>
             <div
               ref={contextMenuTriggerRef}
-              className={`tab-item group relative cursor-pointer select-none ${
-                active
-                  ? "tab-item-active"
-                  : ""
-              } ${isDragging && !pointerSorting ? "bg-background/90 shadow-lg ring-1 ring-border/70" : ""}`}
+              className={cn(
+                "tab-item selection-inset group cursor-pointer select-none",
+                // 拖动源的 aria-pressed 和分屏目标分别有自己的反馈。
+                !isDragging && !isSplitTarget && "selectable-row selection-label",
+                isDragging && !pointerSorting && "bg-background/90 shadow-lg ring-1 ring-border/70",
+              )}
               aria-label={tabTooltip}
               aria-current={active ? "page" : undefined}
               style={pointerDrag ? {
                 // 悬停切换工作区时保持原字重，避免文字宽度变化推挤相邻标签。
                 fontWeight: id === pointerDrag.initialTabId
-                  ? "var(--active-tab-weight)"
+                  ? "var(--app-font-weight-bold)"
                   : "var(--tab-weight)",
               } : undefined}
               onClick={() => onSwitch(id)}
@@ -233,13 +236,7 @@ export function SortableTab({
               <span className="pointer-events-none min-w-0 flex-1 text-ui flex items-center gap-1.5 leading-5">
                 {tabIcon}
                 {connectionPhase && (
-                  <span className={cn(
-                    "h-1.5 w-1.5 shrink-0 rounded-full", IS_ANDROID && "size-2.5",
-                    connectionPhase === "connected" ? "bg-success/80" :
-                      connectionPhase === "failed" ? "bg-destructive" :
-                        connectionPhase === "disconnected" ? "bg-warning" :
-                          connectionPhase === "closing" || connectionPhase === "idle" ? "bg-muted-foreground/50" : "bg-primary animate-pulse",
-                  )} />
+                  <ConnectionPhase phase={connectionPhase} compact className={IS_ANDROID ? "size-2.5" : undefined} />
                 )}
                 <span className="min-w-0 flex-1 truncate">{displayTitle}</span>
                 {pinned && <Pin className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />}
@@ -254,7 +251,7 @@ export function SortableTab({
               {(!IS_ANDROID || active) && <Button
                 variant="ghost"
                 size="icon-xs"
-                className={`tab-close text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0 ${
+                className={`tab-close text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-inset focus-visible:ring-offset-0 ${
                   active ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
                 }`}
                 onPointerDown={handleClosePointerDown}

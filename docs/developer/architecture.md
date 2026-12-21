@@ -4,9 +4,7 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 当前实现基线 |
-| 对应版本 | `26.81.2912` |
-| 最后更新 | 2026-08-12 |
+| 文档定位 | 解释实现与分层。行为与验收条件由 [项目 SPEC](../../SPEC.md) 统一管理 |
 | 适用范围 | React 前端、会话编排、Tauri IPC、Rust 协议后端、原生依赖与持久化 |
 
 LazyTerm 是基于 Tauri 2、React 19、TypeScript 和 Rust 的桌面终端工作区。架构的核心不是简单的“前端调用后端”，而是把工作区布局、会话状态、连接生命周期和协议资源分开管理：
@@ -97,7 +95,7 @@ flowchart TD
 - `panes.ts` 为每个标签页维护一棵递归分屏树。叶子引用 `sessionId`，分裂节点保存方向和比例。
 - `PaneContainer` 递归渲染分屏树，`PaneView` 根据会话类型选择终端、RDP 或 VNC 视图。
 - `panes.ts` 从活动标签和焦点分屏确定命令目标。把标签拖入另一分屏时，整个源工作区的分屏树一同移动。
-- 活跃标签页和分屏树不持久化。需要复用的布局通过“工作区模板”捕获，并作为会话树中的配置保存。
+- 普通标签只在内存中。固定标签通过 `pinned-tabs.ts` 保存重建快照，工作区模板保存在会话树中。两者共用 `workspace-template.ts` 的布局重建逻辑。
 - 工作区模板保存会话定义、递归布局、分屏比例、焦点会话和面板字体覆盖，不保存明文凭据。
 
 ## 会话连接架构
@@ -133,7 +131,7 @@ SFTP、应用更新、Git 同步和 AI 对话不是持续渲染的 `SessionConne
 | 维度 | 值 | 用途 |
 | --- | --- | --- |
 | `phase` | `idle`、`connecting`、`authenticating`、`connected`、`reconnecting`、`disconnected`、`failed`、`closing` | 用户可见生命周期 |
-| `stage` | `idle`、`resolving`、`transport`、`security`、`authentication`、`session`、`first-data`、`steady`、`closing` | 定位连接进行到哪一步 |
+| `stage` | `idle`、`credentials`、`preparing`、`resolving`、`transport`、`security`、`authentication`、`session`、`first-data`、`steady`、`closing` | 定位连接进行到哪一步 |
 | `health` | `unknown`、`healthy`、`degraded`、`stalled` | 表示当前质量与可用程度 |
 
 `ConnectionStateEmitter` 统一补全缺省 `stage` 和 `health`。Connector 只报告协议观察到的事件，`ConnectionSupervisor` 再写入 `generation`、`attempt`、`retryAt` 和 `terminal` 等应用级信息，最终由 `tabs.ts` 更新会话状态。
@@ -169,29 +167,15 @@ SFTP、应用更新、Git 同步和 AI 对话不是持续渲染的 `SessionConne
 
 ### 断线与重连策略
 
-`ConnectionSupervisor` 统一处理重连：
+`ConnectionSupervisor` 通过 `hasConnected` 区分首次建连与断线恢复。自动重连继承计数，手动重连重置计数。网络离线时保留待重连项，恢复后按队列错开启动。每次替换 Connector 都会更新 generation，使旧回调失效。
 
-- SSH、Telnet、串口、RDP 和 VNC 的可重试错误会自动重连。
-- 最多重试 6 次，基础延迟依次为 0.5、1、2、4、8、15 秒，并加入随机抖动。
-- 全局最多同时执行 2 个重连，避免网络恢复时所有会话同时抢占资源。
-- 需要网络的协议在浏览器离线时排队，收到 `online` 事件后继续。
-- 连续稳定 30 秒后清零重试计数。
-- 不可重试错误或耗尽次数后设置 `terminal: true`，再由错误展示层给出用户提示。
-- 普通本地终端连接满 5 秒后退出，`ConnectionSupervisor` 会立即重启它。连接不足 5 秒或创建请求返回前就退出时，最多重试 3 次，依次等待 0.5、1、2 秒。手动重启会重置计数。启用交互式启动命令的终端退出后保留输出，等待用户手动重启。
-- 自动或手动重连会替换 Connector。旧 Connector 先失效，再关闭其后端资源和监听器。
+可重试类别、等待时间和计数重置见 [CONN-03](../spec/connections.md#conn-03)，本地终端退出单独遵循 [CONN-04](../spec/connections.md#conn-04)。
 
 错误由 `connectionErrors.ts` 归一为稳定的错误码、分类、阶段和 `retryable` 标记；`connectionErrorService.ts` 再把它转换为用户可见的摘要、建议和技术细节。
 
 ### 图形会话质量调度
 
-`ConnectionQualityScheduler` 根据文档可见性、面板可见性和焦点会话下发四级策略：
-
-| 模式 | 典型场景 | 目标帧率 | JPEG 质量上限 | 暂停画面 |
-| --- | --- | ---: | ---: | --- |
-| `interactive` | 当前焦点会话 | 60 | 85 | 否 |
-| `balanced` | 可见但未聚焦 | 30 | 72 | 否 |
-| `background` | 当前不可见 | 5 | 45 | 否 |
-| `suspended` | 应用文档隐藏 | 1 | 25 | 是 |
+`ConnectionQualityScheduler` 根据文档可见性、面板可见性和焦点会话下发四级策略。优先级和预算见 [DESK-03](../spec/remote-desktop.md#desk-03)。
 
 Connector 通过可选的 `applyQualityPolicy` 把策略转发给 RDP/VNC 后端。`PaneView` 只报告可见性，调度器负责最终决策。
 
@@ -289,6 +273,8 @@ src-tauri/
 | --- | --- | --- | --- |
 | 标签页、活跃会话、Connector、连接状态 | `tabs.ts` | 仅本次运行 | 否 |
 | 分屏树、焦点面板、临时字体覆盖 | `panes.ts` | 仅本次运行 | 否 |
+| 固定标签重建快照 | `lib/pinned-tabs.ts` | localStorage | 否 |
+| tmux 远端会话缓存与标签 | `ssh-tmux-sessions.ts`、`tmux-session-tags.ts` | localStorage | 否 |
 | 通知、设置弹窗状态 | `notifications.ts`、`settings-dialog.ts` | 仅本次运行 | 否 |
 | 终端与界面设置 | `settings.ts` | localStorage | 是 |
 | 会话树与工作区模板 | `ssh-profiles.ts` | localStorage | 是 |
@@ -302,7 +288,7 @@ src-tauri/
 
 配置保存在 `localStorage`。选择目录时不写文件。执行同步时，`src/services/gitConfig.ts` 将白名单内的配置打包为 `lazy-term-config.json`。拉取后先校验配置包，再写入本地存储。
 
-活动标签页和分屏布局不会在应用重启后自动恢复。工作区模板是当前设计中跨启动保存布局的显式机制。
+固定标签等保险库解锁后重建连接。普通标签、固定标签和工作区模板的恢复差异见 [WORK-04](../spec/workspace.md#work-04)，备份与同步范围见 [DATA-01](../spec/data.md#data-01)。
 
 ### 凭据边界
 
@@ -345,7 +331,7 @@ src/
 
 ## 扩展新协议
 
-新增会话协议时按以下顺序维护边界：
+先按 [CORE-03](../../SPEC.md#全局约束) 补齐相关 SPEC，再按以下顺序接入实现。
 
 1. 在 `src/types/terminal.ts` 增加协议、配置、状态和 Connector 接口。
 2. 实现 Connector，并通过 `ConnectionStateEmitter` 报告状态。

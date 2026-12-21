@@ -86,7 +86,7 @@ export function InterfaceSettings() {
               <button
                 key={opt.value}
                 type="button"
-                className="settings-choice"
+                className="settings-choice selectable-row selection-label"
                 aria-pressed={appBackgroundColor === opt.value}
                 onClick={() => setSettings({ appBackgroundColor: opt.value as AppBackgroundColor })}
               >
@@ -141,7 +141,7 @@ export function InterfaceSettings() {
               onValueChange={([v]) => setSettings({ normalFontWeight: Math.min(v, boldFontWeight - 10) })}
               className="w-24"
             />
-            <span className="text-xs font-mono text-muted-foreground w-10 text-right">{normalFontWeight}</span>
+            <span className="settings-value text-xs font-mono text-muted-foreground w-10 text-right">{normalFontWeight}</span>
           </div>
         </div>
         <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
@@ -153,7 +153,7 @@ export function InterfaceSettings() {
               onValueChange={([v]) => setSettings({ boldFontWeight: Math.max(v, normalFontWeight + 10) })}
               className="w-24"
             />
-            <span className="text-xs font-mono text-muted-foreground w-10 text-right">{boldFontWeight}</span>
+            <span className="settings-value text-xs font-mono text-muted-foreground w-10 text-right">{boldFontWeight}</span>
           </div>
         </div>
       </SettingsSection>
@@ -226,7 +226,7 @@ export function InterfaceSettings() {
               className="w-24"
               disabled={!backgroundImageEnabled}
             />
-            <span className="text-xs font-mono text-muted-foreground w-10 text-right">{backgroundBlur}px</span>
+            <span className="settings-value text-xs font-mono text-muted-foreground w-10 text-right">{backgroundBlur}px</span>
           </div>
         </div>
         <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
@@ -239,7 +239,7 @@ export function InterfaceSettings() {
               className="w-24"
               disabled={!backgroundImageEnabled}
             />
-            <span className="text-xs font-mono text-muted-foreground w-10 text-right">{backgroundOpacity}%</span>
+            <span className="settings-value text-xs font-mono text-muted-foreground w-10 text-right">{backgroundOpacity}%</span>
           </div>
         </div>
         <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
@@ -251,7 +251,7 @@ export function InterfaceSettings() {
               onValueChange={([v]) => setSettings({ uiOpacity: v })}
               className="w-24"
             />
-            <span className="text-xs font-mono text-muted-foreground w-10 text-right">{uiOpacity}%</span>
+            <span className="settings-value text-xs font-mono text-muted-foreground w-10 text-right">{uiOpacity}%</span>
           </div>
         </div>
       </SettingsSection>

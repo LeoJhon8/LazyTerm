@@ -37,6 +37,7 @@ import { logger } from "@/lib/logger";
 import { isNetworkPort, NETWORK_PORT_RANGE } from "@/lib/network-port";
 import { isReusableCredential, isSessionCredential } from "@/lib/credential-vault";
 import { cn } from "@/lib/utils";
+import { ListFeedback, type LoadState } from "@/components/ui/feedback";
 import { useI18n } from "@/i18n";
 import { useCredentialsStore } from "@/store/credentials";
 import { useSettingsStore } from "@/store/settings";
@@ -63,6 +64,7 @@ import type { ShellInfo } from "@/types/shell";
 import { IS_MOBILE } from "@/lib/platform";
 import { selectPrivateKeyFile } from "@/services/connection/privateKeyFile";
 import { ConnectionFormLayout, type SubmitLabel } from "./connection-dialog-layout";
+import { canSubmitConnectionForm } from "./connection-form-validation";
 import { LocalAdminOption } from "./LocalAdminOption";
 import { ShellPicker } from "./ShellPicker";
 
@@ -122,7 +124,7 @@ function NetworkPortInput({ id, value, onChange }: {
         aria-invalid={invalid}
         aria-describedby={invalid ? `${id}-error` : undefined}
       />
-      {invalid && <p id={`${id}-error`} className="text-xs text-destructive">{t("端口必须是 1 到 65535 之间的整数")}</p>}
+      {invalid && <p id={`${id}-error`} className="text-xs text-error-foreground">{t("端口必须是 1 到 65535 之间的整数")}</p>}
     </>
   );
 }
@@ -372,7 +374,11 @@ function RemoteCredentialInput({
           className="max-h-(--radix-dropdown-menu-content-available-height) w-56 min-w-0 max-w-(--radix-dropdown-menu-content-available-width) overflow-y-auto"
           style={menuWidth ? { width: menuWidth } : undefined}
         >
-          <DropdownMenuItem className="gap-2 py-1.5" onSelect={() => onAuthChange({ password: auth.password })}>
+          <DropdownMenuItem
+            className="selectable-row selection-label gap-2 py-1.5"
+            data-selected={!showChangeCredential}
+            onSelect={() => onAuthChange({ password: auth.password })}
+          >
             <PencilLine className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             {t("手动输入")}
           </DropdownMenuItem>
@@ -385,7 +391,7 @@ function RemoteCredentialInput({
                     key={credential.id}
                     value={credential.id}
                     textValue={credential.name}
-                    className="gap-2 rounded-md px-2.5 data-[state=checked]:bg-primary/10 [&>span:first-child]:hidden"
+                    className="gap-2 rounded-md px-2.5 [&>span:first-child]:hidden"
                     onSelect={() => {
                       onAuthChange({ credentialId: credential.id });
                       if (credential.username) onUsernameChange?.(credential.username);
@@ -393,7 +399,7 @@ function RemoteCredentialInput({
                   >
                     <KeyRound className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate">{credential.name}</span>
+                      <span className="selection-label block truncate">{credential.name}</span>
                       {onUsernameChange && credential.username && (
                         <span className="block truncate text-xs text-muted-foreground">{credential.username}</span>
                       )}
@@ -431,6 +437,7 @@ export function LocalForm({
 }) {
   const { t } = useI18n();
   const defaultShell = useSettingsStore((state) => state.defaultShell);
+  const [shellState, setShellState] = useState<LoadState>("loading");
   const [availableShells, setAvailableShells] = useState<ShellInfo[]>([]);
   const [shell, setShell] = useState(initialConfig?.shell ?? defaultShell);
   const [nickname, setNickname] = useState(initialConfig?.nickname ?? "");
@@ -459,9 +466,11 @@ export function LocalForm({
       .then((shells) => {
         if (cancelled) return;
         setAvailableShells(shells);
+        setShellState("ready");
         setShell((current) => current || shells[0]?.path || "");
       })
       .catch((error) => {
+        if (!cancelled) setShellState("error");
         logger.error("FE/dialog/connection-forms/local", "获取 Shell 列表失败", { error });
       });
 
@@ -549,7 +558,7 @@ export function LocalForm({
   return (
     <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!shell || directoryMismatch}>
       {beforeFields}
-      <ShellPicker shells={shellOptions} value={shell} onChange={handleShellChange} showLabel />
+      <ShellPicker state={shellState} shells={shellOptions} value={shell} onChange={handleShellChange} showLabel />
       <LocalAdminOption checked={admin} onCheckedChange={setAdmin} />
       <ConnectionField label={t("名称")} description={t("留空时使用 Shell 名称")}>
         <Input value={nickname} onChange={(event) => setNickname(event.target.value)} />
@@ -562,7 +571,7 @@ export function LocalForm({
           onBrowse={handleSelectCwd}
         />
         {directoryMismatch && (
-          <p role="alert" className="text-xs text-destructive">{t("请选择当前 WSL 发行版中的目录。")}</p>
+          <p role="alert" className="text-xs text-error-foreground">{t("请选择当前 WSL 发行版中的目录。")}</p>
         )}
       </ConnectionField>
       <ConnectionField label={t("启动命令")} description={t("连接成功后自动执行，支持多行命令。")}>
@@ -773,7 +782,7 @@ export function useSshAuthentication({ formId, initialConfig, onUsername, loginO
           <TabsTrigger
             key={value}
             value={value}
-            className="min-h-9 max-w-full rounded-none border-b-2 border-transparent px-0 py-1.5 text-ui hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none pointer-coarse:min-h-11"
+            className="selection-inset [--selection-inset-x:-6px] min-h-9 max-w-full border-b-2 border-transparent px-0 py-1.5 text-ui hover:bg-list-hover hover:text-foreground pointer-coarse:min-h-11"
           >
             {t(label)}
           </TabsTrigger>
@@ -792,7 +801,7 @@ export function useSshAuthentication({ formId, initialConfig, onUsername, loginO
             <DropdownMenuRadioGroup value={selectedCredential?.id} onValueChange={selectCredential}>
               {sshCredentials.map((credential) => (
                 <DropdownMenuRadioItem key={credential.id} value={credential.id} textValue={credential.name} className="gap-2 pr-2.5">
-                  <span className="min-w-0 flex-1 truncate">{credential.name}</span>
+                  <span className="selection-label min-w-0 flex-1 truncate">{credential.name}</span>
                   <span className="text-xs text-muted-foreground">{t(credential.type === "ssh-key" ? "私钥" : "密码")}</span>
                 </DropdownMenuRadioItem>
               ))}
@@ -805,7 +814,7 @@ export function useSshAuthentication({ formId, initialConfig, onUsername, loginO
           </DropdownMenuContent>
         </DropdownMenu>
         {credentialUnavailable && (
-          <p id={`${formId}-credential-error`} className="text-xs text-destructive" role="alert">
+          <p id={`${formId}-credential-error`} className="text-xs text-error-foreground" role="alert">
             {t("所选凭据不可用，请重新选择。")}
           </p>
         )}
@@ -831,7 +840,7 @@ export function useSshAuthentication({ formId, initialConfig, onUsername, loginO
           onBrowse={handleSelectKey}
         />
         <details className="text-sm">
-          <summary className="w-fit cursor-pointer rounded-sm py-1 text-ui text-muted-foreground hover:text-foreground focus-visible:outline-1 focus-visible:outline-ring">
+          <summary className="w-fit cursor-pointer rounded-sm py-1 text-ui text-muted-foreground hover:text-foreground focus-visible:outline-focus focus-visible:outline-ring">
             {t("私钥内容和口令")}
           </summary>
           <div className="mt-2 grid gap-2">
@@ -855,7 +864,7 @@ export function useSshAuthentication({ formId, initialConfig, onUsername, loginO
             />
           </div>
         </details>
-        {missingKey && <p className="text-xs text-destructive" role="alert">{t("请填写私钥路径或私钥内容。")}</p>}
+        {missingKey && <p className="text-xs text-error-foreground" role="alert">{t("请填写私钥路径或私钥内容。")}</p>}
       </TabsContent>
       {!loginOnly && (
         <TabsContent value="prompt" className="mt-3">
@@ -984,7 +993,7 @@ export function RdpForm({ onSubmit, submitLabel }: { onSubmit: (config: RDPConfi
   const [nickname, setNickname] = useState("");
 
   const parsedPort = Number(port);
-  const canSubmit = Boolean(host && username) && isNetworkPort(parsedPort);
+  const canSubmit = canSubmitConnectionForm({ type: "rdp", host, port: parsedPort, username });
   const handleSubmit = () => {
     if (!canSubmit) return;
     onSubmit({
@@ -1076,7 +1085,7 @@ export function VncForm({ onSubmit, submitLabel }: { onSubmit: (config: VNCConfi
   const [viewOnly, setViewOnly] = useState(false);
 
   const parsedPort = Number(port);
-  const canSubmit = Boolean(host) && isNetworkPort(parsedPort);
+  const canSubmit = canSubmitConnectionForm({ type: "vnc", host, port: parsedPort });
   const handleSubmit = () => {
     if (!canSubmit) return;
     onSubmit({
@@ -1123,13 +1132,17 @@ const DEFAULT_SERIAL_CONFIG: SerialConfig = {
   nickname: "",
 };
 
+export function withDefaultSerialPort(config: SerialConfig, firstPort?: string): SerialConfig {
+  return config.port || !firstPort ? config : { ...config, port: firstPort };
+}
+
 export function SerialFields({
-  config, onChange, availablePorts, loadingPorts, onRefresh,
+  config, onChange, availablePorts, portState, onRefresh,
 }: {
   config: SerialConfig;
   onChange: (config: SerialConfig) => void;
   availablePorts: string[];
-  loadingPorts: boolean;
+  portState: LoadState;
   onRefresh: () => void;
 }) {
   const { t } = useI18n();
@@ -1143,18 +1156,27 @@ export function SerialFields({
             list={`${id}-ports-list`}
             value={config.port}
             onChange={(e) => onChange({ ...config, port: e.target.value })}
-            placeholder={loadingPorts ? t("加载中...") : t("选择或输入串口")}
+            placeholder={portState === "loading" ? t("加载中...") : t("选择或输入串口")}
           />
           <datalist id={`${id}-ports-list`}>
             {availablePorts.map((p) => <option key={p} value={p} />)}
             {config.port && !availablePorts.includes(config.port) && <option value={config.port} />}
           </datalist>
           <HoverTooltip content={t("刷新端口列表")}>
-            <Button type="button" variant="outline" size="icon" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onRefresh(); }} aria-label={t("刷新端口列表")} className="shrink-0">
-              <RotateCw strokeWidth={1.7} />
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="shrink-0"
+              onClick={(e) => { e.preventDefault(); e.stopPropagation(); onRefresh(); }}
+              aria-busy={portState === "loading"}
+              aria-label={portState === "loading" ? t("加载中...") : t("刷新端口列表")}
+            >
+              <RotateCw strokeWidth={1.7} className={portState === "loading" ? "animate-spin" : undefined} />
             </Button>
           </HoverTooltip>
         </div>
+        {portState !== "loading" && <ListFeedback source="serial" state={portState} empty={!availablePorts.length} />}
       </ConnectionField>
       <ConnectionField label={t("名称")} htmlFor={`${id}-nickname`} description={t("留空时使用串口名称")}>
         <Input id={`${id}-nickname`} value={config.nickname || ""} onChange={(e) => onChange({ ...config, nickname: e.target.value })} />
@@ -1214,39 +1236,38 @@ export function SerialFields({
 export function SerialForm({ onSubmit, submitLabel }: { onSubmit: (config: SerialConfig) => void; submitLabel: SubmitLabel }) {
   const [config, setConfig] = useState<SerialConfig>(DEFAULT_SERIAL_CONFIG);
   const [availablePorts, setAvailablePorts] = useState<string[]>([]);
-  const [loadingPorts, setLoadingPorts] = useState(false);
+  const [portState, setPortState] = useState<LoadState>("loading");
 
   useEffect(() => {
     loadPorts();
   }, []);
 
   const loadPorts = async () => {
-    setLoadingPorts(true);
+    setPortState("loading");
     try {
       const ports = await invokeTauri<string[]>("list_serial_ports", {}, { scope: "FE/dialog/connection-forms/serial" });
       setAvailablePorts(ports || []);
-      if (!config.port && ports && ports.length > 0) {
-        setConfig(c => ({ ...c, port: ports[0] }));
-      }
+      setConfig(current => withDefaultSerialPort(current, ports?.[0]));
+      setPortState("ready");
     } catch (e) {
       logger.error("FE/dialog/connection-forms/serial", "获取串口列表失败", e);
-    } finally {
-      setLoadingPorts(false);
+      setPortState("error");
     }
   };
 
+  const canSubmit = canSubmitConnectionForm({ type: "serial", port: config.port });
   const handleSubmit = () => {
-    if (!config.port) return;
+    if (!canSubmit) return;
     onSubmit({ ...config, nickname: config.nickname || config.port });
   };
 
   return (
-    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!config.port}>
+    <ConnectionFormLayout onSubmit={handleSubmit} submitLabel={submitLabel} disabled={!canSubmit}>
       <SerialFields
         config={config}
         onChange={setConfig}
         availablePorts={availablePorts}
-        loadingPorts={loadingPorts}
+        portState={portState}
         onRefresh={loadPorts}
       />
     </ConnectionFormLayout>
@@ -1261,7 +1282,7 @@ export function TelnetForm({ onSubmit, submitLabel }: { onSubmit: (config: Telne
   const [nickname, setNickname] = useState("");
 
   const parsedPort = Number(port);
-  const canSubmit = Boolean(host) && isNetworkPort(parsedPort);
+  const canSubmit = canSubmitConnectionForm({ type: "telnet", host, port: parsedPort });
   const handleSubmit = () => {
     if (!canSubmit) return;
     onSubmit({

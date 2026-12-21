@@ -85,16 +85,12 @@
 }
 
 /* 只内缩可见底色，保留标签、关闭按钮与横向滚动区的触控尺寸。 */
-.mobile-tabbar .tab-item::before {
-  inset: --spacing(1) --spacing(0.75);
+.mobile-tabbar .tab-item {
+  --selection-inset-y: --spacing(1);
 }
 
-.mobile-tabbar .tab-item:active::before {
+.mobile-tabbar .tab-item:not([aria-current]):active::after {
   background: var(--mobile-pressed);
-}
-
-.mobile-tabbar .tab-item-active .tab-session-icon {
-  color: var(--mobile-label);
 }
 
 .mobile-tabbar .tabbar-scroll:has(+ .tabbar-scroll [data-tab-id]) {
@@ -179,17 +175,12 @@
   border-bottom-color: var(--mobile-divider);
 }
 
-.mobile-workspace-panel .module-title > svg:first-child,
-.mobile-workspace-panel .session-row-selected .connection-icon {
+.mobile-workspace-panel .module-title > svg:first-child {
   color: var(--mobile-emphasis);
 }
 
-.mobile-workspace-panel .session-row:not(.session-row-selected) .session-node-label {
+.mobile-workspace-panel .session-row:not([data-selected="true"]) .session-node-label {
   color: var(--mobile-label);
-}
-
-.mobile-workspace-panel .session-row-selected {
-  box-shadow: inset 2px 0 var(--mobile-emphasis), inset 0 0 0 1px var(--session-selected-border);
 }
 
 .mobile-workspace-panel .session-row:active,
@@ -288,7 +279,7 @@
 }
 
 .mobile-terminal-key-button:disabled {
-  opacity: 0.4;
+  opacity: var(--opacity-disabled);
 }
 
 .mobile-terminal-keys-edit {
@@ -322,8 +313,8 @@
 }
 
 .mobile-bottom-nav-item {
-  position: relative;
-  isolation: isolate;
+  --selection-inset-x: --spacing(1);
+  --selection-inset-y: --spacing(1);
   display: flex;
   min-width: 0;
   min-height: 56px;
@@ -333,20 +324,13 @@
   gap: --spacing(0.75);
   border: 0;
   background: transparent;
-  color: var(--muted-foreground);
   font-size: var(--text-2xs);
-  font-weight: var(--app-font-weight-medium);
   line-height: 1.25;
   touch-action: manipulation;
 }
 
-.mobile-bottom-nav-item::before {
-  content: "";
-  position: absolute;
-  inset: --spacing(1);
-  z-index: -1;
+.mobile-bottom-nav-item::after {
   border-radius: var(--radius-lg);
-  pointer-events: none;
 }
 
 .mobile-bottom-nav-item span {
@@ -356,32 +340,19 @@
   white-space: nowrap;
 }
 
-.mobile-bottom-nav-item.is-active {
-  color: var(--mobile-emphasis);
-  font-weight: var(--app-font-weight-bold);
-}
-
-.mobile-bottom-nav-item.is-active > svg {
-  stroke-width: 2;
-}
-
-.mobile-bottom-nav-item.is-active::before {
-  background: var(--mobile-tint);
-}
-
-.mobile-bottom-nav-item:active::before {
+.mobile-bottom-nav-item[aria-pressed="false"]:active::after {
   background: var(--mobile-pressed);
 }
 
 .mobile-bottom-nav-item:focus-visible,
 .mobile-terminal-key-button:focus-visible,
 .mobile-terminal-keys-edit:focus-visible {
-  outline: 2px solid var(--mobile-emphasis);
+  outline: var(--ring-width-focus) solid var(--ring);
   outline-offset: -3px;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .mobile-bottom-nav-item::before,
+  .mobile-bottom-nav-item::after,
   .mobile-command-row button {
     transition: background-color 150ms ease;
   }

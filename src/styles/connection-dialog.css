@@ -5,7 +5,6 @@
     --connection-sidebar-width: --spacing(41);
     --connection-width: calc(var(--connection-entry-width) - var(--connection-sidebar-width));
     --connection-divider: var(--mobile-divider, var(--desktop-divider));
-    --connection-tint: var(--mobile-tint, var(--session-selected));
   }
 
   .connection-entry-dialog {

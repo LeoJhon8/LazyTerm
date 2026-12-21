@@ -1,0 +1,74 @@
+@layer components {
+  /* 标签和导航的可见底色与命中区域分离。悬停、按下也使用同一层。 */
+  .selection-inset {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .selection-inset::after {
+    content: "";
+    position: absolute;
+    inset: var(--selection-inset-y, 0px) var(--selection-inset-x, 0px);
+    z-index: -1;
+    pointer-events: none;
+    border-radius: var(--radius-md);
+  }
+}
+
+@layer utilities {
+  .selectable-row {
+    position: relative;
+  }
+
+  /* UI-09：当前对象、视图、模式和取值共用选中反馈。 */
+  .selectable-row:is(
+    [aria-current="page"],
+    [aria-selected="true"],
+    [aria-pressed="true"],
+    [data-state="active"],
+    [data-state="checked"],
+    :has(> input:is([type="radio"], [type="checkbox"]):checked),
+    [data-selected="true"]
+  ) {
+    background-color: var(--list-selected);
+    color: var(--foreground);
+
+    &.selection-inset {
+      background-color: transparent;
+
+      &::after {
+        background-color: var(--list-selected);
+      }
+    }
+
+    &[role="option"],
+    &.selection-label,
+    & .selection-label {
+      color: var(--foreground);
+      font-weight: var(--app-font-weight-bold);
+    }
+
+    & > svg,
+    & .selection-icon > svg,
+    & .selection-icon {
+      color: var(--primary);
+    }
+
+    &::before {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      left: var(--selection-inset-x, 0px);
+      inset-block: calc(25% + var(--selection-inset-y, 0px) / 2);
+      width: 2px;
+      border-radius: var(--radius-xs);
+      background: var(--primary);
+    }
+
+    /* 菜单焦点可以与当前选项重合。 */
+    &[data-highlighted] {
+      outline: var(--ring-width-focus) solid var(--ring);
+      outline-offset: -4px;
+    }
+  }
+}

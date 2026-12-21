@@ -24,21 +24,22 @@ import { useSettingsDialogStore } from "@/store/settings-dialog";
 import { getAllLeaves } from "@/lib/pane-utils";
 import { usePanesStore } from "@/store/panes";
 import { useTabsStore } from "@/store/tabs";
+import { feedbackTone } from "@/components/ui/feedback";
 import { cn } from "@/lib/utils";
 import { useI18n, type AppLocale, type TranslationKey } from "@/i18n";
 
 const typeConfig: Record<NotificationType, { icon: typeof Info; className: string }> = {
   success: {
     icon: CheckCircle,
-    className: "text-success bg-success/10",
+    className: cn(feedbackTone.success, "bg-success/10"),
   },
   error: {
     icon: XCircle,
-    className: "text-destructive bg-destructive/10",
+    className: cn(feedbackTone.error, "bg-destructive/10"),
   },
   warning: {
     icon: AlertTriangle,
-    className: "text-warning bg-warning/10",
+    className: cn(feedbackTone.warning, "bg-warning/10"),
   },
   info: {
     icon: Info,
@@ -133,7 +134,7 @@ function NotificationRow({ item, onClose }: { item: NotificationItem; onClose: (
     <button
       type="button"
       className={cn(
-        "flex w-full gap-3 rounded-md px-2.5 py-3 text-left transition-colors hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/60",
+        "flex w-full gap-3 rounded-md px-2.5 py-3 text-left transition-colors hover:bg-list-hover focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-inset focus-visible:ring-ring",
         !item.read && "bg-primary/8",
       )}
       onClick={handleClick}
@@ -141,16 +142,16 @@ function NotificationRow({ item, onClose }: { item: NotificationItem; onClose: (
       <NotificationIcon item={item} />
       <span className="min-w-0 flex-1 space-y-1.5">
         <span className="flex items-center gap-2">
-          <span className="truncate text-sm font-medium text-foreground">{item.title}</span>
+          <span title={item.title} className={cn("truncate text-sm font-medium", item.type === "error" ? feedbackTone.error : "text-foreground")}>{item.title}</span>
           {!item.read && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />}
         </span>
         {item.message && (
-          <span className="block truncate text-xs text-muted-foreground">{item.message}</span>
+          <span className="block truncate text-xs text-muted-foreground" title={item.message}>{item.message}</span>
         )}
         {item.details && item.details.length > 0 && (
           <span className="block max-h-12 space-y-0.5 overflow-hidden text-xs text-muted-foreground">
             {item.details.slice(0, 3).map((detail) => (
-              <span key={detail} className="block truncate">
+              <span key={detail} title={detail} className="block truncate">
                 {detail}
               </span>
             ))}
@@ -202,7 +203,7 @@ export function NotificationCenter() {
           <div className="flex shrink-0 items-center gap-1">
             <button
               type="button"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-ring disabled:opacity-40"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:enabled:bg-tool-hover hover:enabled:text-foreground focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-ring disabled:opacity-disabled"
               onClick={markAllAsRead}
               disabled={unreadCount === 0}
               aria-label={t("全部标记已读")}
@@ -211,7 +212,7 @@ export function NotificationCenter() {
             </button>
             <button
               type="button"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-ring disabled:opacity-40"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:enabled:bg-tool-hover hover:enabled:text-foreground focus-visible:outline-none focus-visible:ring-focus focus-visible:ring-ring disabled:opacity-disabled"
               onClick={clearNotifications}
               disabled={notifications.length === 0}
               aria-label={t("清空通知")}

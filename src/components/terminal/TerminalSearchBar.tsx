@@ -106,7 +106,7 @@ export function TerminalSearchBar({
 
   return (
     <div
-      className="absolute right-2 top-2 z-110 flex h-9 w-[420px] max-w-[calc(100%_-_1rem)] items-center gap-1 overflow-hidden rounded-lg border border-border/70 floating-surface px-1.5 focus-within:border-primary/60"
+      className="absolute right-2 top-2 z-110 flex h-9 w-[420px] max-w-[calc(100%_-_1rem)] items-center gap-1 overflow-hidden rounded-lg border border-border/70 floating-surface px-1.5 focus-within:border-focus-edge focus-within:ring-focus focus-within:ring-ring"
       role="search"
       aria-label={t("查找终端内容")}
       onPointerDown={(event) => event.stopPropagation()}
@@ -130,7 +130,7 @@ export function TerminalSearchBar({
       <span
         className={cn(
           "min-w-11 shrink-0 text-center text-3xs tabular-nums text-muted-foreground",
-          query && (invalidRegex || resultCount === 0) && "text-destructive"
+          query && (invalidRegex || resultCount === 0) && "text-error-foreground"
         )}
         aria-live="polite"
       >

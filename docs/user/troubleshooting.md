@@ -128,7 +128,7 @@ $env:LIBVNCSERVER_ROOT = "C:\dev\libvncserver\install"
 - 先验证同一配置能否建立 SSH 连接。
 - 确认本地目标目录和远端目录权限。
 - 缩小到单个文件重试，以确定是路径还是批量内容导致失败。
-- 从通知中心或传输弹窗查看具体失败文件与技术细节。
+- 从通知中心或 SFTP 侧栏查看具体失败文件与技术细节。
 
 ## 串口连接失败
 
@@ -162,7 +162,7 @@ $env:LIBVNCSERVER_ROOT = "C:\dev\libvncserver\install"
 
 ### 修复方式
 
-- 检查 AI 设置中的 Base URL、模型和凭据引用。
+- 检查当前 AI 接口配置的服务地址、模型和 API Key，并确认保险库已解锁。
 - 服务地址可填写到服务根路径或 `/v1`；LazyTerm 会补全 `/chat/completions`。
 - 在服务提供方控制台确认 Key、模型权限、余额和限流状态。
 - 清除失败消息后重试，必要时关闭上下文关联以减少请求内容。

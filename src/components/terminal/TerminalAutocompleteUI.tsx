@@ -184,7 +184,7 @@ export function TerminalAutocompleteUI({
               onPointerMove={() => setSelectedIndex(index)}
               className={cn(
                 "flex items-center gap-3 px-3 py-2 text-ui cursor-pointer border-l-2 border-transparent transition-colors duration-150",
-                isSelected ? "border-l-primary bg-primary/10 text-foreground" : "text-muted-foreground hover:bg-accent/40 hover:text-foreground"
+                isSelected ? "border-l-primary bg-primary/10 text-foreground" : "text-muted-foreground hover:bg-list-hover hover:text-foreground"
               )}
             >
               <div className={cn(

@@ -2,6 +2,16 @@
 
 > **简体中文** | [English](../en/developer/development-workflow.md)
 
+## 先改 SPEC
+
+按 [项目 SPEC 的修改顺序](../../SPEC.md#修改顺序) 工作。第一处修改写在主责条款中，补齐关联规则与英文镜像后再动实现。下文列出的协议、IPC、持久化和文档步骤都在此之后。提交前对照编号说明哪些行为改变、哪些保持不变，以及仍需人工确认的范围。
+
+按 [CORE-06](../../SPEC.md#core-06) 从变更对象反查当前使用方、独立实现和局部覆盖，再用[全局联动修改清单](../spec/change-impact.md)查漏。修改连接字段时追踪读写和消费方，按 [LINK-01](../spec/change-impact.md#link-01) 核对新建、快速连接、编辑、保存后启动、重连、快照与导入。交付时按[示例](../spec/change-impact.md#交付示例)区分已同步、保持差异和未验证的路径。
+
+新增交互时按 [UI-09](../spec/frontend-design.md#ui-09) 从用户操作推导适用状态。修改反馈样式时按 [LINK-10](../spec/change-impact.md#link-10) 从行为和样式两端反查同类操作，检查状态叠加、取消和恢复。
+
+界面改动先查[前端设计规范](../spec/frontend-design.md)。例如，调整连接字段的换行条件先改 [UI-07](../spec/frontend-design.md#ui-07)，调整快速连接默认类型先改 [WORK-01](../spec/workspace.md#work-01)。两者都要对照涉及的[设计验收场景](../spec/frontend-design.md#验收场景)核对桌面与触屏入口。
+
 ## 常用命令
 
 ```powershell
@@ -114,10 +124,11 @@ UI 不应直接调用协议 command；先扩展 Connector 或 Service。持久�
 - 用户可见文案发生更名或语义变化时，同步修改翻译键、调用点和所有语言值，并删除旧键。
 - 参与 Git 同步的 Store 需要显式加入 `src/services/gitConfig.ts` 的白名单。
 - 凭据、API Key、私钥正文和口令只能进入加密保险库，不能写入普通配置或日志。
-- 活跃连接、标签页和当前分屏树默认不持久化；如果要改变该边界，必须更新架构与恢复策略。
+- 普通标签及活跃资源只在内存中。固定标签保存重建快照，模板由用户显式打开。持久化变更先核对 [WORK-04](../spec/workspace.md#work-04) 与 [DATA-01](../spec/data.md#data-01)。
 
 ## 文档维护
 
+- 产品规则：[SPEC.md](../../SPEC.md) 与 `docs/spec/`，英文镜像为 [SPEC_EN.md](../../SPEC_EN.md) 与 `docs/en/spec/`
 - 中文用户文档：`docs/user/`
 - 中文开发者文档：`docs/developer/`
 - 英文镜像：`docs/en/user/`、`docs/en/developer/`

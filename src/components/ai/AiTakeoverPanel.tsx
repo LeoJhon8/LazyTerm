@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Play, Square } from "lucide-react";
+import { feedbackTone } from "@/components/ui/feedback";
+import { HintedViewport } from "@/components/ui/scroll-edge-hints";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -84,6 +86,7 @@ export function AiTakeoverPanel({ hidden }: { hidden: boolean }) {
     "read-only-auto": t("常见只读命令自动执行，其余命令需要你确认。"),
     "full-access": t("AI 可直接执行目标所需的命令，包括修改、删除文件和变更服务，无需逐条确认。"),
   };
+  const resultTone = run.status === "failed" ? feedbackTone.error : run.status === "complete" ? feedbackTone.success : "";
   const statuses = {
     idle: t("等待接管"), thinking: t("正在规划下一步"), approval: t("等待执行确认"),
     executing: t("正在执行命令"), complete: t("目标已完成"), stopped: t("接管已停止"), failed: t("接管失败"),
@@ -91,12 +94,12 @@ export function AiTakeoverPanel({ hidden }: { hidden: boolean }) {
 
   return (
     <div hidden={hidden} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div ref={contentRef} className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
+      <HintedViewport viewportRef={contentRef} containerClassName="flex-1" className="flex-1 overflow-x-hidden overflow-y-auto overscroll-contain">
         <div className="space-y-3 px-3 py-2 text-xs leading-5">
           {run.status !== "idle" && (
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-baseline justify-between gap-x-2" role="status">
-                <p className="font-medium">{statuses[run.status]}</p>
+                <p className={`font-medium ${resultTone}`}>{statuses[run.status]}</p>
                 <p className="text-muted-foreground">{t("累计执行 {count} 步", { count: run.stepCount })}</p>
               </div>
               <p className="break-words text-muted-foreground">{run.sessionTitle} · {permissionLabels[run.permission]}</p>
@@ -105,7 +108,7 @@ export function AiTakeoverPanel({ hidden }: { hidden: boolean }) {
                   ? t("命令已启动，超过 5 分钟未检测到输出变化。命令可能仍在运行。")
                   : t("超过 5 分钟未确认命令已启动，请检查终端。")}</p>
               )}
-              {run.message && <p className="whitespace-pre-wrap break-words">{run.message}</p>}
+              {run.message && <p className={`whitespace-pre-wrap break-words ${resultTone}`}>{run.message}</p>}
               <details>
                 <summary className="cursor-pointer text-muted-foreground">{t("接管目标")}</summary>
                 <p className="mt-1 whitespace-pre-wrap break-words">{run.goal}</p>
@@ -190,7 +193,7 @@ export function AiTakeoverPanel({ hidden }: { hidden: boolean }) {
             </div>
           )}
         </div>
-      </div>
+      </HintedViewport>
       <div className="shrink-0 border-t border-border/50 p-3">
         {run.permission === "full-access" && run.status === "executing" && run.commandTiming && (
           <CommandTimers timing={run.commandTiming} />
