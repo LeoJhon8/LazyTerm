@@ -244,6 +244,7 @@ src-tauri/
       ssh.rs               # SSH shell
       ssh/tmux.rs          # tmux
       ssh_auth.rs          # SSH connection and authentication
+ssh_proxy.rs         # SOCKS5, HTTP CONNECT and single-hop SSH direct-tcpip tunnels
       sftp.rs              # SFTP browsing and session management
       sftp/                # Transfers, cancellation and file conflicts
       telnet.rs            # Telnet
@@ -277,7 +278,7 @@ src-tauri/
 | tmux session cache and tags | `ssh-tmux-sessions.ts`, `tmux-session-tags.ts` | localStorage | No |
 | Notifications and settings-dialog state | `notifications.ts`, `settings-dialog.ts` | Current process only | No |
 | Terminal and UI settings | `settings.ts` | localStorage | Yes |
-| Session tree and workspace templates | `ssh-profiles.ts` | localStorage | Yes |
+| Session tree, SSH proxies and workspace templates | `ssh-profiles.ts` | localStorage | Yes |
 | Quick commands | `quick-commands.ts` | localStorage | Yes |
 | Slot layout | `slot-config.ts` | localStorage | Yes |
 | Encrypted credential vault | `credentials.ts` | localStorage | Yes |

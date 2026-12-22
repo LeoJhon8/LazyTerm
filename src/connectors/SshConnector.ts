@@ -13,7 +13,7 @@ import { logger } from "@/lib/logger";
 import { invokeTauri, invokeTauriSerialized } from "@/services/tauri";
 import { classifyConnectionFailure, createConnectionFailure } from "@/services/connection/connectionErrors";
 import { ConnectionReadinessBarrier } from "@/services/connection/ConnectionReadinessBarrier";
-import { needsSshLogin, prepareSshConnectConfig } from "@/services/connection/sshLogin";
+import { getSshRouteKey, needsSshLogin, prepareSshConnectConfig, prepareSshProxy, type JumpLogin } from "@/services/connection/sshLogin";
 import { useSettingsStore } from "@/store/settings";
 import { requestSshPassword, type SshLoginChoice } from "@/store/ssh-password-prompt";
 import { cacheSshTmuxSessions, getSshTmuxTargetKey, removeCachedSshTmuxSession } from "@/store/ssh-tmux-sessions";
@@ -84,6 +84,8 @@ function estimateInitialPtySize(fontConfig?: PtyFontConfig): { cols: number; row
 export interface SshConnectorOptions {
   config: SSHConfig;
   temporaryLogin?: SshLoginChoice;
+  jumpLogin?: JumpLogin;
+  tmuxRoute?: string;
   fontConfig?: PtyFontConfig;
   backgroundModeEnabled?: boolean;
   tmuxPersistenceEnabled?: boolean;
@@ -96,6 +98,7 @@ export class SshConnector implements ITerminalConnector {
   readonly protocol = "ssh" as const;
   private config: SSHConfig;
   private temporaryLogin?: SshLoginChoice;
+  private jumpLogin: JumpLogin;
   private readonly passwordPromptAbort = new AbortController();
   private fontConfig?: PtyFontConfig;
   private unlistenFn: UnlistenFn | null = null;
@@ -122,6 +125,8 @@ export class SshConnector implements ITerminalConnector {
   private readonly logicalSessionKey: string;
   private tmuxSessionName: string;
   private tmuxTargetKey: string;
+  private routeKey: string | null;
+  private readonly expectedTmuxRoute?: string;
   private readonly tmuxAttachOnly: boolean;
   private appliedBackgroundModeEnabled: boolean | null = null;
   private backgroundModeUpdatePending: Promise<void> | null = null;
@@ -129,12 +134,15 @@ export class SshConnector implements ITerminalConnector {
   constructor(options: SshConnectorOptions) {
     this.config = options.config;
     this.temporaryLogin = options.temporaryLogin;
+    this.jumpLogin = { ...options.jumpLogin };
     this.fontConfig = options.fontConfig;
     this.backgroundModeEnabled = IS_SSH_BACKGROUND_MODE_SUPPORTED && !!options.backgroundModeEnabled;
     this.tmuxPersistenceEnabled = !!options.tmuxPersistenceEnabled;
     this.logicalSessionKey = options.logicalSessionKey ?? this.requestedSessionId;
     this.tmuxSessionName = options.tmuxSessionName ?? this.requestedSessionId;
-    this.tmuxTargetKey = getSshTmuxTargetKey(this.config);
+    this.expectedTmuxRoute = options.tmuxPersistenceEnabled ? options.tmuxRoute : undefined;
+    this.routeKey = this.expectedTmuxRoute ?? getSshRouteKey(this.config.proxyId, this.jumpLogin);
+    this.tmuxTargetKey = getSshTmuxTargetKey(this.config, this.routeKey);
     this.tmuxAttachOnly = options.tmuxAttachOnly === true;
     this.readinessCycle = this.readiness.begin(["identity"]);
   }
@@ -174,18 +182,28 @@ export class SshConnector implements ITerminalConnector {
         throw new Error("SSH connection was closed before initialization completed");
       }
 
+      if (this.config.proxyId) this.stateEmitter.emit({ phase: "connecting", stage: "credentials" });
+      const configuredRoute = getSshRouteKey(this.config.proxyId);
+      const route = await prepareSshProxy(this.config, this.passwordPromptAbort.signal, this.jumpLogin);
+      if (this.closedBeforeConnect || this.disconnected) return;
+      if (!route) {
+        this.cancelLogin();
+        return;
+      }
+      if (this.config.proxyId) this.stateEmitter.emit({ phase: "connecting", stage: "preparing" });
+      const actualRoute = route.proxy_route ?? "";
+      if (this.expectedTmuxRoute !== undefined && this.expectedTmuxRoute !== actualRoute) {
+        throw new Error("SSH_PROXY_ROUTE_CHANGED");
+      }
+      if (this.routeKey !== actualRoute) this.temporaryLogin = undefined;
+      this.routeKey = actualRoute;
       const needsLogin = needsSshLogin(this.config);
       if (needsLogin && !this.temporaryLogin) {
         this.stateEmitter.emit({ phase: "connecting", stage: "credentials" });
         const answer = await requestSshPassword(this.config, this.passwordPromptAbort.signal);
         if (this.closedBeforeConnect || this.disconnected) return;
         if (answer === null) {
-          this.cleanupListeners();
-          this.stateEmitter.emit({
-            phase: "disconnected",
-            stage: "authentication",
-            disconnectCause: "authentication-cancelled",
-          });
+          this.cancelLogin();
           return;
         }
         this.temporaryLogin = answer;
@@ -194,6 +212,9 @@ export class SshConnector implements ITerminalConnector {
       const loginConfig = await prepareSshConnectConfig(this.config, needsLogin ? this.temporaryLogin : undefined);
       if (this.closedBeforeConnect || this.disconnected) return;
 
+      if (configuredRoute !== getSshRouteKey(this.config.proxyId)) {
+        throw new Error("SSH_PROXY_ROUTE_CHANGED");
+      }
       const initialSize = estimateInitialPtySize(this.fontConfig);
       const shouldSendKeepAlive = this.config.port !== 2222;
       const keepAlive = this.config.keepAlive ?? true;
@@ -205,12 +226,13 @@ export class SshConnector implements ITerminalConnector {
       if (tmuxAttachOnly && loginConfig.username !== this.config.username) {
         throw createConnectionFailure("AUTH_REJECTED", tCurrent("请使用与 tmux 会话相同的 SSH 用户连接。"), "authentication");
       }
-      this.tmuxTargetKey = getSshTmuxTargetKey(loginConfig);
+      this.tmuxTargetKey = getSshTmuxTargetKey(loginConfig, actualRoute);
 
       const openResult = await invokeTauriSerialized<SshSessionOpenResult>(`ssh-tab:${this.logicalSessionKey}:lifecycle`, "create_ssh_session", {
         sessionId: this.requestedSessionId,
         config: {
           ...loginConfig,
+          ...route,
           client_session_key: this.logicalSessionKey,
           keep_alive: shouldSendKeepAlive ? keepAlive : undefined,
           keep_alive_interval: shouldSendKeepAlive ? keepAliveInterval : undefined,
@@ -286,6 +308,7 @@ export class SshConnector implements ITerminalConnector {
     this.closedBeforeConnect = true;
     this.passwordPromptAbort.abort();
     this.temporaryLogin = undefined;
+    this.jumpLogin = {};
     this.readiness.fail(this.readinessCycle, new Error("SSH connection closed"));
 
     const sessionId = this.sessionId ?? this.requestedSessionId;
@@ -525,9 +548,23 @@ export class SshConnector implements ITerminalConnector {
     return this.config;
   }
 
-  getTemporaryLoginFor({ host, port, username, authType, password }: SSHConfig): SshLoginChoice | undefined {
+  private cancelLogin() {
+    this.cleanupListeners();
+    this.stateEmitter.emit({
+      phase: "disconnected",
+      stage: "authentication",
+      disconnectCause: "authentication-cancelled",
+    });
+  }
+
+  getJumpLoginForReconnect(): JumpLogin {
+    return { ...this.jumpLogin };
+  }
+
+  getTemporaryLoginFor({ host, port, username, authType, password, proxyId }: SSHConfig): SshLoginChoice | undefined {
     if (authType === "password" && !password
-      && this.config.host === host && this.config.port === port && this.config.username === username) {
+      && this.routeKey !== null && this.routeKey === getSshRouteKey(proxyId, this.jumpLogin)
+      && this.config.proxyId === proxyId && this.config.host === host && this.config.port === port && this.config.username === username) {
       return this.temporaryLogin;
     }
     return undefined;
@@ -548,6 +585,10 @@ export class SshConnector implements ITerminalConnector {
       return;
     }
     this.tmuxSessionName = name;
+  }
+
+  getSshRouteKey(): string | null {
+    return this.routeKey;
   }
 
   getTmuxTargetKey(): string {

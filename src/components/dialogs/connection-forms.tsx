@@ -41,6 +41,10 @@ import { ListFeedback, type LoadState } from "@/components/ui/feedback";
 import { useI18n } from "@/i18n";
 import { useCredentialsStore } from "@/store/credentials";
 import { useSettingsStore } from "@/store/settings";
+import { ProxyEditor } from "@/components/settings/ProxySettings";
+import { sshProxyFailure } from "@/services/connection/connectionErrors";
+import { directJump, isProxyCredential, isSshProxy, proxyCredentialError } from "@/lib/ssh-proxy";
+import { useSshProfilesStore } from "@/store/ssh-profiles";
 import { useSettingsDialogStore } from "@/store/settings-dialog";
 import { resolveRdpBackend } from "@/lib/rdp-backend";
 import type { Credential } from "@/types/credential";
@@ -876,7 +880,8 @@ export function useSshAuthentication({ formId, initialConfig, onUsername, loginO
   return { fields, canSubmit, getAuthentication, credentialUsername: authMethod === "credential" ? selectedCredential?.username : undefined };
 }
 
-export function SshForm({ initialConfig, onSubmit, submitLabel }: {
+export function SshForm({ initialConfig, profileId, onSubmit, submitLabel }: {
+  profileId?: string;
   initialConfig?: SSHConfig;
   onSubmit: (config: SSHConfig) => void;
   submitLabel: SubmitLabel;
@@ -888,16 +893,30 @@ export function SshForm({ initialConfig, onSubmit, submitLabel }: {
   const [username, setUsername] = useState(initialConfig?.username ?? "");
   const [nickname, setNickname] = useState(initialConfig?.nickname ?? "");
   const [startupCommand, setStartupCommand] = useState(initialConfig?.startupCommand ?? "");
+  const [proxyId, setProxyId] = useState(initialConfig?.proxyId);
+  const [creatingProxy, setCreatingProxy] = useState(false);
+  const proxies = useSshProfilesStore((state) => state.proxies);
+  const nodes = useSshProfilesStore((state) => state.nodes);
+  const proxy = proxies.find((p) => p.id === proxyId);
+  const credentialReady = useCredentialsStore((state) => proxy?.kind === "jump" || !proxy?.credentialId
+    || isProxyCredential(state.getCredential(proxy.credentialId), state.status === "unlocked"));
+  const proxyError = useCredentialsStore((state) => proxy && proxy.kind !== "jump" && proxy.credentialId
+    ? proxyCredentialError(proxy.kind, state.getCredential(proxy.credentialId)) : undefined);
+  const jump = proxy?.kind === "jump" ? directJump(nodes.find((node) => node.id === proxy.profileId)) : undefined;
   const { fields, canSubmit: authReady, getAuthentication } = useSshAuthentication({
     formId, initialConfig, onUsername: setUsername,
   });
   const parsedPort = Number(port);
-  const canSubmit = Boolean(host && username) && isNetworkPort(parsedPort) && authReady;
+  const jumpReady = proxy?.kind !== "jump" || (jump && proxy.profileId !== profileId
+    && (jump.host.toLowerCase() !== host.trim().toLowerCase() || jump.port !== parsedPort));
+  const proxyReady = proxyId === undefined || (isSshProxy(proxy) && jumpReady && credentialReady && !proxyError);
+  const canSubmit = Boolean(host && username && proxyReady) && isNetworkPort(parsedPort) && authReady;
 
   const handleSubmit = () => {
     if (!canSubmit) return;
     onSubmit({
       ...getAuthentication(),
+      proxyId,
       host,
       port: parsedPort,
       username,
@@ -926,6 +945,30 @@ export function SshForm({ initialConfig, onSubmit, submitLabel }: {
         </ConnectionField>
         {fields}
       </AuthenticationSection>
+      <ConnectionField label={t("SSH 代理")} htmlFor={formId + "-proxy"}>
+        <div className="flex min-w-0 gap-2">
+          <Select value={proxyId === undefined ? "direct" : "id:" + proxyId}
+            onValueChange={(value) => setProxyId(value === "direct" ? undefined : value.slice(3))}>
+            <SelectTrigger id={formId + "-proxy"} className="min-w-0 flex-1">
+              <SelectValue>{proxyId === undefined ? t("直连") : proxy?.name ?? t("代理不可用")}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="direct">{t("直连")}</SelectItem>
+              {proxies.map((p) => <SelectItem key={p.id} value={"id:" + p.id}>
+                {p.name} · {p.kind === "jump" ? t("SSH 跳板机") : p.kind === "http" ? "HTTP CONNECT" : "SOCKS5"}
+              </SelectItem>)}
+            </SelectContent>
+          </Select>
+          <Button type="button" variant="outline" onClick={() => setCreatingProxy(true)}>{t("新建代理")}</Button>
+        </div>
+        {!proxyReady && <p role="alert" className="text-xs text-error-foreground">
+          {proxyError ? sshProxyFailure(proxyError)?.summary : t(credentialReady ? "SSH 代理配置无效，请检查代理或跳板机。" : "代理凭据不可用，请检查凭据并解锁保险库。")}
+        </p>}
+        {creatingProxy && <ProxyEditor onClose={() => setCreatingProxy(false)} onSave={(id) => {
+          setProxyId(id);
+          setCreatingProxy(false);
+        }} />}
+      </ConnectionField>
       <ConnectionField label={t("启动命令")} htmlFor={`${formId}-startup-command`} description={t("连接成功后自动执行，支持多行命令。")}>
         <Textarea
           id={`${formId}-startup-command`}

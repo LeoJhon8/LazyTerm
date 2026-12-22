@@ -5,9 +5,10 @@
 
 import { IS_ANDROID, IS_DESKTOP } from "@/lib/platform";
 
-/** GitHub Releases API：优先使用公开 Release。 */
+const GITHUB_REPOSITORY = "LeoJhon8/LazyTerm";
 export const GITHUB_RELEASES_API_URL =
-  "https://api.github.com/repos/LeoJhon8/LazyTerm/releases/latest";
+  `https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/latest`;
+export const GITHUB_RELEASES_URL = `https://github.com/${GITHUB_REPOSITORY}/releases`;
 
 /** Gitee 更新页：与 GitHub 比较版本，选择较新的可用安装包。 */
 export const GITEE_UPDATE_SERVER_URL =
@@ -16,7 +17,7 @@ export const GITEE_UPDATE_SERVER_URL =
 /** Gitee 相对下载链接的基础 URL。 */
 export const GITEE_DOWNLOAD_BASE_URL = "https://gitee.com";
 
-/** 避免 GitHub 网络异常长时间阻塞 Gitee 回退。 */
+/** 每次更新元数据请求的时限，包含读取正文。 */
 export const UPDATE_SOURCE_TIMEOUT_MS = 5_000;
 
 /** 同步文件名 */
@@ -36,6 +37,13 @@ export const GITEE_INSTALLER_REGEX = IS_MAC
 
 /** GitHub Release 资产扩展名。 */
 export const INSTALLER_EXTENSION = IS_MAC ? ".dmg" : IS_ANDROID ? ".apk" : ".exe";
+
+/** 备用清单只接受 release.yml 生成的安装包名称。 */
+export const GITHUB_MANIFEST_INSTALLER_REGEX = IS_MAC
+  ? /^LazyTerm_(\d+\.\d+\.\d+)_macos_arm64\.dmg$/
+  : IS_ANDROID
+    ? /^LazyTerm_(\d+\.\d+\.\d+)_android_arm64\.apk$/
+    : /^LazyTerm_(\d+\.\d+\.\d+)_windows_x64-setup\.exe$/;
 
 /** 版本号比较 */
 export function compareVersions(v1: string, v2: string): number {

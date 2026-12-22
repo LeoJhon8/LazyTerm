@@ -34,6 +34,8 @@ npm run lint
 cargo check --manifest-path .\src-tauri\Cargo.toml
 ```
 
+桌面端通过 `npm run tauri:dev` 或直接运行 `tauri dev` 时，应用标识为 `com.lazy.term.dev`。按[PLAT-01](../spec/platform.md#plat-01)，开发版使用独立的应用数据目录，首次切换不会自动导入旧配置。安装版、Demo 和移动端的标识保持不变。
+
 Windows 原生 RDP sidecar：
 
 ```powershell

@@ -39,7 +39,8 @@ LazyTerm recreates the Connector when a local shell exits unexpectedly. If it ke
 
 - Review the profile and credential reference.
 - Unlock the credential vault when master-password mode is enabled.
-- Test the same parameters with the system SSH client.
+- For [SSH proxies](./features.md#ssh-proxies), check reachability of the proxy host and port. Verify proxy credentials for authentication failures. For forwarding failures, check target DNS and port access from the proxy. A jump host must use a saved direct SSH profile and permit TCP forwarding.
+- Replace deleted proxies in the connection form. The system SSH commands below apply to direct access.
 - Correct non-retryable host-key or authentication failures before reconnecting manually.
 
 ```powershell

@@ -9,6 +9,7 @@
 mod output_decoder;
 pub mod ssh;
 pub mod ssh_auth;
+mod ssh_proxy;
 pub use ssh::*;
 
 // 其余协议仅在桌面端编译和注册。

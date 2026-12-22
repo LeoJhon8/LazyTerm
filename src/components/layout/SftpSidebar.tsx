@@ -37,6 +37,9 @@ import { SftpModeSwitch } from "@/components/layout/SftpModeSwitch";
 import { logger } from "@/lib/logger";
 import { getErrorMessage } from "@/lib/errorUtils";
 import { invokeTauri, invokeTauriBackground } from "@/services/tauri";
+import { requestSshPassword } from "@/store/ssh-password-prompt";
+import { getSshRouteKey, needsSshLogin, prepareSshConnectConfig, prepareSshProxy } from "@/services/connection/sshLogin";
+import { sshProxyFailure } from "@/services/connection/connectionErrors";
 import { resolveSshCredential } from "@/store/credentials";
 import { useSettingsStore } from "@/store/settings";
 import { useSftpPanelStore } from "@/store/sftp-panel";
@@ -129,6 +132,9 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
   const { locale, t } = useI18n();
   const targetNode = useSftpPanelStore((state) => state.targetNode);
   const sshSessionId = useSftpPanelStore((state) => state.sshSessionId);
+  const sshRouteKey = useSftpPanelStore((state) => state.sshRouteKey);
+  const liveRoute = useSftpPanelStore((state) => state.liveRoute);
+  const actualRouteRef = useRef(liveRoute);
   const mode = useSftpPanelStore((state) => state.mode);
   const setMode = useSftpPanelStore((state) => state.setMode);
   const autoUpdateChangedHostKeys = useSettingsStore((state) => state.autoUpdateChangedSshHostKeys);
@@ -169,10 +175,25 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
     return () => observer.disconnect();
   }, [currentPath, visible]);
 
-  const buildConfig = useCallback(() => {
+  const promptAbort = useRef<AbortController | null>(null);
+  const buildConfig = useCallback(async (signal: AbortSignal) => {
     if (!targetNode?.config) throw new Error(t("请选择一个 SSH 连接节点"));
     const config = resolveSshCredential(targetNode.config as SSHConfig);
-    return {
+    const ensureSameRoute = () => {
+      if (sshRouteKey === null || sshRouteKey !== getSshRouteKey(config.proxyId)) {
+        throw new Error(t("SSH 代理路径已变化或失效，请重新打开 SFTP。"));
+      }
+    };
+    ensureSameRoute();
+    const route = await prepareSshProxy(config, signal);
+    if (!route || signal.aborted) throw new Error(t("已取消 SSH 登录。"));
+    // A first independent login may choose a different jump user. Reconnects must match it.
+    if (actualRouteRef.current !== undefined && (route.proxy_route ?? "") !== actualRouteRef.current) {
+      throw new Error(t("SSH 代理路径已变化或失效，请重新打开 SFTP。"));
+    }
+    const login = config.proxyId && needsSshLogin(config) ? await requestSshPassword(config, signal) : undefined;
+    if (login === null || signal.aborted) throw new Error(t("已取消 SSH 登录。"));
+    const target = config.proxyId ? await prepareSshConnectConfig(config, login) : {
       host: config.host,
       port: config.port,
       username: config.username,
@@ -180,12 +201,17 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
       private_key_path: config.privateKeyPath,
       private_key: config.privateKey,
       private_key_passphrase: config.privateKeyPassphrase,
+    };
+    ensureSameRoute();
+    return {
+      ...target,
+      ...route,
       keep_alive: config.keepAlive,
       keep_alive_interval: config.keepAliveInterval,
       ready_timeout: config.readyTimeout,
       auto_update_changed_host_keys: autoUpdateChangedHostKeys,
     };
-  }, [autoUpdateChangedHostKeys, t, targetNode]);
+  }, [autoUpdateChangedHostKeys, sshRouteKey, t, targetNode]);
 
   const closeBrowserSession = useCallback((sessionId: string | null) => {
     if (!sessionId) return;
@@ -193,19 +219,28 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
   }, []);
 
   const openBrowserSession = useCallback(async (generation: number, requestId: number) => {
-    const result = await invokeTauri<BrowserSessionResult>(
-      "sftp_open_session",
-      { config: buildConfig(), sshSessionId },
-      { scope: "FE/sftp-sidebar/open" },
-    );
+    promptAbort.current?.abort();
+    const controller = new AbortController();
+    promptAbort.current = controller;
+    const options = { scope: "FE/sftp-sidebar/open" };
+    let actualRoute = liveRoute;
+    let result = sshSessionId
+      ? await invokeTauri<BrowserSessionResult | null>("sftp_open_session", { sshSessionId }, options)
+      : null;
+    if (!result) {
+      if (controller.signal.aborted) throw new Error(t("已取消 SSH 登录。"));
+      const config = await buildConfig(controller.signal);
+      if (controller.signal.aborted) throw new Error(t("已取消 SSH 登录。"));
+      actualRoute = config.proxy_route ?? "";
+      result = await invokeTauri<BrowserSessionResult>("sftp_open_session", { config }, options);
+    }
     if (generation !== connectionGenerationRef.current || requestId !== directoryRequestRef.current) {
       closeBrowserSession(result.sessionId);
       throw new Error("SFTP session opening was superseded");
     }
-    browserSessionIdRef.current = result.sessionId;
-    setSessionInfo(result);
-    return result.sessionId;
-  }, [buildConfig, closeBrowserSession, sshSessionId]);
+    actualRouteRef.current = actualRoute;
+    return result;
+  }, [buildConfig, closeBrowserSession, liveRoute, sshSessionId, t]);
 
   const loadDirectory = useCallback(async (path: string) => {
     if (!targetNode) return null;
@@ -219,20 +254,33 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
     setError(null);
     setMessage(null);
 
+    // Keep new sessions private until this request has a valid directory.
+    let pending: BrowserSessionResult | undefined;
     try {
-      const sessionId = browserSessionIdRef.current ?? await openBrowserSession(generation, requestId);
+      let sessionId = browserSessionIdRef.current;
+      if (!sessionId) {
+        pending = await openBrowserSession(generation, requestId);
+        sessionId = pending.sessionId;
+      }
       let result: DirectoryListing;
       try {
         result = await requestDirectory(sessionId);
       } catch (error) {
         if (!isCurrent() || !shouldReconnect(error)) throw error;
         closeBrowserSession(sessionId);
+        pending = undefined;
         browserSessionIdRef.current = null;
         setSessionInfo(null);
-        result = await requestDirectory(await openBrowserSession(generation, requestId));
+        pending = await openBrowserSession(generation, requestId);
+        result = await requestDirectory(pending.sessionId);
       }
 
       if (!isCurrent()) return null;
+      if (pending) {
+        browserSessionIdRef.current = pending.sessionId;
+        setSessionInfo(pending);
+        pending = undefined;
+      }
       setEntries(result.entries);
       setCurrentPath(result.path);
       setPathInput(result.path);
@@ -240,13 +288,15 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
       return result.path;
     } catch (loadError) {
       if (isCurrent()) {
-        const detail = getErrorMessage(loadError);
-        setError(browserSessionIdRef.current
+        const rawError = getErrorMessage(loadError);
+        const detail = sshProxyFailure(rawError)?.summary ?? rawError;
+        setError(browserSessionIdRef.current || pending
           ? t("获取目录失败: {error}", { error: detail })
           : t("SFTP 连接失败: {error}", { error: detail }));
       }
       return null;
     } finally {
+      if (pending) closeBrowserSession(pending.sessionId);
       if (isCurrent()) setLoadingPath(null);
     }
   }, [closeBrowserSession, openBrowserSession, setMessage, t, targetNode]);
@@ -262,6 +312,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
   useEffect(() => {
     if (!targetNode) return;
     const generation = ++connectionGenerationRef.current;
+    actualRouteRef.current = liveRoute;
     const previousSessionId = browserSessionIdRef.current;
     browserSessionIdRef.current = null;
     closeBrowserSession(previousSessionId);
@@ -289,13 +340,14 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
     });
 
     return () => {
+      promptAbort.current?.abort();
       connectionGenerationRef.current += 1;
       directoryRequestRef.current += 1;
       const sessionId = browserSessionIdRef.current;
       browserSessionIdRef.current = null;
       closeBrowserSession(sessionId);
     };
-  }, [closeBrowserSession, loadDirectory, setMessage, targetNode]);
+  }, [closeBrowserSession, liveRoute, loadDirectory, setMessage, targetNode]);
 
   const collectFilesFromPath = useCallback(async (
     path: string,

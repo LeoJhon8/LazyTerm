@@ -1,117 +1,32 @@
 import { useEffect, useCallback } from "react";
 import { useSettingsStore, type ViewMode } from "@/store/settings";
 import { useTabsStore } from "@/store/tabs";
-import { register, unregister } from "@tauri-apps/plugin-global-shortcut";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { IS_MOBILE } from "@/lib/platform";
 
-// 等待上一次卸载完成，避免异步注销移除新挂载的快捷键。
-let shortcutLifecycle: Promise<void> = Promise.resolve();
+const openKeyboardLayer =
+  '[data-state="open"]:is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"])';
+
+function viewShortcut(event: KeyboardEvent, isMac: boolean) {
+  if (event.altKey) return;
+  if (event.key === "F11" && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+    return "immersive";
+  }
+  const command = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  if (command && event.shiftKey && event.key.toLowerCase() === "f") {
+    return "focus";
+  }
+}
 
 /**
  * 视图模式快捷键 & 状态管理 hook
  *
  * - F11: 切换沉浸模式（normal ↔ immersive，或 focus → immersive）
- * - Ctrl+Shift+F: 切换专注模式（normal ↔ focus，或 immersive → focus）
+ * - Ctrl/Command+Shift+F: 切换专注模式（normal ↔ focus，或 immersive → focus）
  * - 所有会话关闭时自动回到 normal
  */
 export function useViewMode(enableShortcuts = false) {
   const { viewMode, setSettings } = useSettingsStore();
   const sessionCount = useTabsStore((s) => s.sessions.length);
-
-  // 仅由 App 注册快捷键，读取视图状态的组件不重复注册。
-  useEffect(() => {
-    if (IS_MOBILE || !enableShortcuts) return;
-
-    const IMMERSIVE_SHORTCUT = "F11";
-    const FOCUS_SHORTCUT = "CommandOrControl+Shift+F";
-    let disposed = false;
-    const registeredShortcuts: string[] = [];
-
-    const isWindowFocused = async () => {
-      try {
-        return !disposed && await getCurrentWindow().isFocused();
-      } catch {
-        return false;
-      }
-    };
-
-    const handleImmersiveShortcut = async (event: { state: string }) => {
-      if (event.state === "Pressed" && await isWindowFocused() && !disposed) {
-        const current = useSettingsStore.getState().viewMode;
-        const next: ViewMode = current === "immersive" ? "normal" : "immersive";
-        setSettings({ viewMode: next });
-      }
-    };
-
-    const handleFocusShortcut = async (event: { state: string }) => {
-      if (event.state === "Pressed" && await isWindowFocused() && !disposed) {
-        const current = useSettingsStore.getState().viewMode;
-        const next: ViewMode = current === "focus" ? "normal" : "focus";
-        setSettings({ viewMode: next });
-      }
-    };
-
-    const setup = async () => {
-      const fallbacks: (() => void)[] = [];
-      if (disposed) return fallbacks;
-
-      try {
-        await register(IMMERSIVE_SHORTCUT, handleImmersiveShortcut);
-        registeredShortcuts.push(IMMERSIVE_SHORTCUT);
-      } catch (err) {
-        // 回退到 JS keydown
-        console.warn("[view-mode] F11 global-shortcut 注册失败，回退到 keydown:", err);
-        const handleKeyDown = (e: KeyboardEvent) => {
-          if (e.key === "F11" && !e.repeat && document.hasFocus()) {
-            e.preventDefault();
-            handleImmersiveShortcut({ state: "Pressed" });
-          }
-        };
-        window.addEventListener("keydown", handleKeyDown);
-        fallbacks.push(() => window.removeEventListener("keydown", handleKeyDown));
-      }
-
-      try {
-        await register(FOCUS_SHORTCUT, handleFocusShortcut);
-        registeredShortcuts.push(FOCUS_SHORTCUT);
-      } catch (err) {
-        console.warn("[view-mode] Ctrl+Shift+F global-shortcut 注册失败，回退到 keydown:", err);
-        const handleKeyDown = (e: KeyboardEvent) => {
-          const isMac = /Mac/i.test(navigator.platform);
-          const commandPressed = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
-          if (e.key.toLowerCase() === "f" && commandPressed && e.shiftKey && !e.altKey && !e.repeat && document.hasFocus()) {
-            e.preventDefault();
-            handleFocusShortcut({ state: "Pressed" });
-          }
-        };
-        window.addEventListener("keydown", handleKeyDown);
-        fallbacks.push(() => window.removeEventListener("keydown", handleKeyDown));
-      }
-
-      return fallbacks;
-    };
-
-    let fallbackCleanups: (() => void)[] = [];
-    const promise = shortcutLifecycle.then(setup).then((cleanups) => {
-      fallbackCleanups = cleanups ?? [];
-    });
-    shortcutLifecycle = promise;
-
-    return () => {
-      disposed = true;
-      shortcutLifecycle = promise.then(async () => {
-        fallbackCleanups.forEach((fn) => fn());
-        await Promise.all(registeredShortcuts.map(async (shortcut) => {
-          try {
-            await unregister(shortcut);
-          } catch (error) {
-            console.warn("[view-mode] 快捷键注销失败:", shortcut, error);
-          }
-        }));
-      });
-    };
-  }, [enableShortcuts, setSettings]);
 
   // 所有会话关闭 → 回到 normal
   useEffect(() => {
@@ -133,6 +48,51 @@ export function useViewMode(enableShortcuts = false) {
     const current = useSettingsStore.getState().viewMode;
     setSettings({ viewMode: current === "focus" ? "normal" : "focus" });
   }, [setSettings]);
+
+  // 只有 App 监听窗口按键，避免多个实例争用系统快捷键。
+  useEffect(() => {
+    if (IS_MOBILE || !enableShortcuts) return;
+
+    const isMac = /Mac/i.test(navigator.platform);
+    const consumed = new Set<string>();
+    const clearKeys = () => consumed.clear();
+
+    const consume = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
+      // 连发沿用首次按下时的归属，即使此时修饰键已经松开。
+      if (event.repeat) {
+        if (consumed.has(event.code)) consume(event);
+        return;
+      }
+
+      const mode = viewShortcut(event, isMac);
+      if (!mode || !document.hasFocus() || document.querySelector(openKeyboardLayer)) return;
+
+      consume(event);
+      consumed.add(event.code);
+      if (mode === "immersive") toggleImmersiveMode();
+      else toggleFocusMode();
+    };
+
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (consumed.delete(event.code)) consume(event);
+    };
+
+    // 在 xterm 和图形会话收到按键前处理视图快捷键。
+    window.addEventListener("keydown", handleKeyDown, true);
+    window.addEventListener("keyup", handleKeyUp, true);
+    window.addEventListener("blur", clearKeys);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown, true);
+      window.removeEventListener("keyup", handleKeyUp, true);
+      window.removeEventListener("blur", clearKeys);
+    };
+  }, [enableShortcuts, toggleImmersiveMode, toggleFocusMode]);
 
   return {
     viewMode,

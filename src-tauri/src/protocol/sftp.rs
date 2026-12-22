@@ -79,9 +79,9 @@ async fn get_browser_session(
 #[tauri::command]
 pub async fn sftp_open_session(
     state: State<'_, AppState>,
-    config: SshConnectConfig,
+    config: Option<SshConnectConfig>,
     ssh_session_id: Option<String>,
-) -> Result<SftpBrowserSessionOpenResult, String> {
+) -> Result<Option<SftpBrowserSessionOpenResult>, String> {
     let existing_handle = if let Some(ssh_session_id) = ssh_session_id.as_deref() {
         state
             .ssh_sessions
@@ -93,13 +93,15 @@ pub async fn sftp_open_session(
         None
     };
 
-    let (connection, reused_ssh_connection) = if let Some(handle) = existing_handle {
-        match create_sftp_connection(handle).await {
-            Ok(connection) => (connection, true),
-            Err(_) => (connect_sftp(&config).await?, false),
-        }
-    } else {
-        (connect_sftp(&config).await?, false)
+    // Only request credentials for a new transport if the live session cannot be reused.
+    let reused = match existing_handle {
+        Some(handle) => create_sftp_connection(handle).await.ok(),
+        None => None,
+    };
+    let (connection, reused_ssh_connection) = match (reused, config) {
+        (Some(connection), _) => (connection, true),
+        (None, Some(config)) => (connect_sftp(&config).await?, false),
+        (None, None) => return Ok(None),
     };
 
     let session_id = Uuid::new_v4().to_string();
@@ -110,11 +112,11 @@ pub async fn sftp_open_session(
         .await
         .insert(session_id.clone(), connection);
 
-    Ok(SftpBrowserSessionOpenResult {
+    Ok(Some(SftpBrowserSessionOpenResult {
         session_id,
         home_dir,
         reused_ssh_connection,
-    })
+    }))
 }
 
 #[tauri::command]

@@ -192,6 +192,8 @@ npm run build:msrdpax-sidecar:release
 
 ## 启动与检查
 
+开发版默认使用 `%LOCALAPPDATA%\com.lazy.term.dev\EBWebView`，安装版使用 `%LOCALAPPDATA%\com.lazy.term\EBWebView`。双开时可在任务管理器的“详细信息”中查看 `msedgewebview2.exe` 的“命令行”列，核对两组 `--user-data-dir`。若手动设置过 `WEBVIEW2_USER_DATA_FOLDER`，该变量会覆盖默认路径。
+
 ```powershell
 npm run tauri:dev
 & .\node_modules\.bin\tsc.cmd -p tsconfig.app.json --noEmit

@@ -109,6 +109,7 @@ export interface ISessionConnector {
   setTmuxPersistenceEnabled?(enabled: boolean): void;
   setTmuxSessionName?(name: string): void;
   getTmuxTargetKey?(): string;
+  getSshRouteKey?(): string | null;
   checkTmuxCapability?(): Promise<SshTmuxCapability>;
   isTmuxPersistenceActive?(): boolean;
   exitTmuxCopyMode?(): Promise<void>;
@@ -312,6 +313,7 @@ export type SSHAuthType = 'password' | 'privateKey';
 
 // SSH 连接配置
 export interface SSHConfig {
+  proxyId?: string;
   host: string;
   port: number;
   username: string;

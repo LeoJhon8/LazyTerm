@@ -2,7 +2,7 @@
 
 > **简体中文** | [English](../en/spec/connections.md) · [SPEC 总览](../../SPEC.md) · [工作区](./workspace.md) · [终端](./terminal.md) · [凭据](./data.md) · [协议联动](./change-impact.md#link-03) · [SSH 联动](./change-impact.md#link-04)
 
-[协议入口](#conn-01) · [连接状态](#conn-02) · [重试决策](#conn-03) · [本地退出](#conn-04) · [SSH 登录](#ssh-01) · [主机信任](#ssh-02) · [tmux](#ssh-03)
+[协议入口](#conn-01) · [连接状态](#conn-02) · [重试决策](#conn-03) · [本地退出](#conn-04) · [SSH 登录](#ssh-01) · [主机信任](#ssh-02) · [tmux](#ssh-03) · [SSH 代理](#ssh-04)
 
 ## CONN-01
 
@@ -46,7 +46,7 @@
 
 **登录。** 解析凭据后，密码模式仍无密码时等待登录选择。可选已存凭据、私钥或密码，明确提交空密码尝试无密码认证。取消返回 `authentication-cancelled`，不再自动弹窗。自动重连仅在主机、端口、用户名一致且仍为缺密码的密码模式时沿用临时选择。手动重连不继承旧 Connector 的临时选择。
 
-SSH 终端后端就绪时限默认 30 秒，限制在 1–120 秒。传输建连上限为总时限与 6 秒中较小者，认证（含交互式认证）和会话初始化共享剩余时间。等待用户填写前端登录表单发生在此之前。普通 SSH 终端默认每 60 秒保活，端口 2222 不传保活参数。
+SSH 终端后端就绪时限默认 30 秒，限制在 1–120 秒。直连、SOCKS5 和 HTTP CONNECT 的传输建连上限为总时限与 6 秒中较小者，单级跳板机按 SSH-04 共享总时限，认证（含交互式认证）和会话初始化共享剩余时间。等待用户填写前端登录表单发生在此之前。普通 SSH 终端默认每 60 秒保活，端口 2222 不传保活参数。
 
 ## SSH-02
 
@@ -60,4 +60,19 @@ SSH 终端后端就绪时限默认 30 秒，限制在 1–120 秒。传输建连
 
 恢复已有 tmux 会话跳过 SSH 启动命令。关闭后台模式时，已进入的 tmux 和远端任务继续运行。明确结束远端 tmux 需确认，会终止其中的程序并断开附着客户端，不触发自动重连。收到 `tmux-ended` 后关闭该标签的后台模式和 tmux 自动恢复，手动重连打开普通 SSH。
 
-**实现入口**　[`terminal.ts`](../../src/types/terminal.ts) · [`tabs.ts`](../../src/store/tabs.ts) · [`ConnectorFactory.ts`](../../src/connectors/ConnectorFactory.ts) · [`ConnectionSupervisor.ts`](../../src/services/connection/ConnectionSupervisor.ts) · [`connectionErrors.ts`](../../src/services/connection/connectionErrors.ts) · [`SshConnector.ts`](../../src/connectors/SshConnector.ts) · [`ssh.rs`](../../src-tauri/src/protocol/ssh.rs) · [`ssh_auth.rs`](../../src-tauri/src/protocol/ssh_auth.rs)
+## SSH-04
+
+**每个 SSH 连接独立选择代理。** 桌面及移动端在设置中管理具名代理，新建、快速连接与编辑 SSH 共用直连、已存代理和新建代理入口。未指定代理（含旧配置）直连。显式保存代理后可复用，编辑影响后续建连，不中断已有连接。删除需确认，不清除引用或凭据。失效引用须提示并由用户重选，不得静默直连。
+
+- SOCKS5（默认 1080）与 HTTP CONNECT（默认 8080）使用有效主机和 CONN-01 端口。可匿名或引用保险库中含用户名和密码的共享凭据，分别使用用户名密码认证、Basic 认证。代理链路本身不加密，界面应提醒只在可信链路使用。目标域名原样交给代理解析。
+- 单级 SSH 跳板机引用一个保存的直连 SSH 节点。按 SSH-01、SSH-02 分别登录和验证跳板机与目标，缺密码时复用登录弹窗，取消停止本次操作。只打开到目标的 TCP 转发通道，不运行跳板机启动命令或 tmux。拒绝失效引用、自引用及多级代理。
+- 终端、自动及手动重连、固定标签、模板、tmux 管理与附着、独立 SFTP 均使用配置指定的代理。SFTP 复用已有连接时无需再次登录，复用失败重新建连时仍走原配置。独立 SFTP 经代理建连时，目标缺密码也按 SSH-01 提示。tmux 缓存、标签与占用判断区分代理。其他协议及应用网络请求不变。
+- 代理协商纳入建连时限。区分代理不可达、代理认证拒绝、跳板机信任失败、转发失败与目标 SSH 失败。按 CONN-03 仅重试可恢复故障。配置、认证或代理协商失败均不得降级直连或记录秘密。
+
+**路径与恢复。** 在原代理 ID 基础上按协议、实际代理主机、端口、代理用户名区分路径。跳板机取所引用直连节点的地址、端口和登录用户。名称变化不改变路径，密码和私钥不进入标识。现有连接保留建连时的路径，树和新请求按最新配置解析。tmux 列表、标签、占用、附着和结束只匹配同一路径；引用失效或路径改变时不得使用原缓存或旧连接执行新请求。原 tmux 恢复和临时登录不得自动转到新路径。SFTP 见 SFTP-01。主机信任仍按 SSH-02。
+
+**超时与失败。** 跳板机握手、认证、转发和目标握手可使用 SSH-01 总时限的剩余时间，不另加整轮等待。跳板机认证中的断线、网络错误、超时按 CONN-03 可重试，明确拒绝或密钥无效不可重试。SOCKS5 用户名和密码各限 1–255 个 UTF-8 字节，HTTP Basic 用户名不能含半角冒号。代理新建、编辑、SSH 三种表单和建连前均校验可用凭据，失败提示具体限制并阻止提交或连接，不显示秘密。
+
+**验收**　代理从 A 改到 B 后，同名内网目标的 tmux 操作不能命中 A；只改显示名仍可复用。经跳板机打开内网域名后，断线恢复、文件浏览和独立 tmux 刷新仍使用该跳板机。删除代理后再次启动须提示失效，即使目标可以直连也不得尝试直连。
+
+**实现入口**　[`terminal.ts`](../../src/types/terminal.ts) · [`tabs.ts`](../../src/store/tabs.ts) · [`ConnectorFactory.ts`](../../src/connectors/ConnectorFactory.ts) · [`ConnectionSupervisor.ts`](../../src/services/connection/ConnectionSupervisor.ts) · [`connectionErrors.ts`](../../src/services/connection/connectionErrors.ts) · [`SshConnector.ts`](../../src/connectors/SshConnector.ts) · [`ssh.rs`](../../src-tauri/src/protocol/ssh.rs) · [`ssh_auth.rs`](../../src-tauri/src/protocol/ssh_auth.rs) · [`ssh_proxy.rs`](../../src-tauri/src/protocol/ssh_proxy.rs) · [`ProxySettings.tsx`](../../src/components/settings/ProxySettings.tsx)

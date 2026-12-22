@@ -27,7 +27,8 @@ import {
 
 import { cn } from "@/lib/utils";
 import { IS_ANDROID, IS_MOBILE } from "@/lib/platform";
-import { type SessionNode } from "@/store/ssh-profiles";
+import { getSshRouteKey } from "@/services/connection/sshLogin";
+import { useSshProfilesStore, type SessionNode } from "@/store/ssh-profiles";
 import { useCredentialsStore } from "@/store/credentials";
 import { getSshTmuxTargetKey, useSshTmuxSessionsStore } from "@/store/ssh-tmux-sessions";
 import { useI18n } from "@/i18n";
@@ -54,14 +55,17 @@ export function useTmuxChildren(node?: SessionNode) {
     ? node.config
     : undefined;
   const credentialUsername = useCredentialsStore((state) => state.getCredential(config?.credentialId)?.username);
+  // Watch both the proxy/jump settings and the referenced account.
+  useCredentialsStore((state) => config?.proxyId ? state.credentials : undefined);
+  const route = useSshProfilesStore(() => getSshRouteKey(config?.proxyId));
   const target = config && typeof config.host === "string"
     ? getSshTmuxTargetKey({
       host: config.host,
       port: config.port,
       username: config.username || credentialUsername || "",
-    })
+    }, route)
     : null;
-  const sessions = useSshTmuxSessionsStore((state) => target ? state.sessionsByTarget[target] : undefined);
+  const sessions = useSshTmuxSessionsStore((state) => target && route !== null ? state.sessionsByTarget[target] : undefined);
   return { target, sessions };
 }
 
@@ -251,7 +255,7 @@ export function DraggableDroppableRow({
   selectedTmux: TmuxTreeItem | null;
   onSelectTmux: (item: TmuxTreeItem) => void;
   onConnectTmux: (node: SessionNode, target: string, name: string) => void;
-  onDeleteTmux: (node: SessionNode, name: string) => void;
+  onDeleteTmux: (node: SessionNode, name: string, target: string) => void;
   tmuxBusy: boolean;
   tmuxLoading: boolean;
   onSelect: (node: SessionNode, event: MouseEvent<HTMLDivElement>) => void;
@@ -434,7 +438,7 @@ export function DraggableDroppableRow({
               isSelected={selectedTmux?.profileId === node.id && selectedTmux.target === tmuxTarget && selectedTmux.name === name}
               onSelect={onSelectTmux}
               onConnect={() => onConnectTmux(node, tmuxTarget, name)}
-              onDelete={() => onDeleteTmux(node, name)}
+              onDelete={() => onDeleteTmux(node, name, tmuxTarget)}
             />
           ))}
         </div>

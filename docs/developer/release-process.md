@@ -113,7 +113,9 @@ git push origin "v$releaseVersion"
 
 ## 应用内双源更新
 
-应用先查询 GitHub Releases API 并探测安装包下载链路，随后查询 Gitee Release 页面。两者都可用时选择较新版本，同版本优先 GitHub。选择与失败处理见 [REL-01](../spec/platform.md#rel-01)。
+应用并行查询 GitHub Releases API 和 Gitee Release 页面。GitHub API 查询失败时，应用还会通过 [GitHub 最新发布附件链接](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases) 读取 `SHA256SUMS.txt`，按上表的文件名识别版本和平台，再生成固定到该 Tag 的下载地址。调整产物名时同步检查 `update-config.ts` 中的清单匹配规则。
+
+检查更新时不探测安装包下载链路。两源都有匹配安装包时选择较新版本，同版本优先 GitHub。若 GitHub 无法确认版本且 Gitee 没有新版，手动检查应提示无法确认最新版本。详见 [REL-01](../spec/platform.md#rel-01)。
 
 Gitee 页面上的安装包文件名必须保留 `LazyTerm` 前缀和三段数字版本，否则解析器不会识别。发布后应分别在可访问和不可访问 GitHub 的网络环境中手工执行一次“检查更新”。
 

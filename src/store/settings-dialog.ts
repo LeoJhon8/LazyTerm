@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 /** 设置弹窗可打开的 Tab 页 */
-export type SettingsTab = "interface" | "terminal" | "connection" | "layout" | "ai" | "credentials" | "data" | "about";
+export type SettingsTab = "interface" | "terminal" | "connection" | "proxies" | "layout" | "ai" | "credentials" | "data" | "about";
 
 interface SettingsDialogData {
   /** 弹窗是否打开 */

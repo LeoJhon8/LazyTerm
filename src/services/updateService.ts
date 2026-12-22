@@ -6,11 +6,14 @@ import {
   GITEE_DOWNLOAD_BASE_URL,
   GITEE_INSTALLER_REGEX,
   GITEE_UPDATE_SERVER_URL,
+  GITHUB_MANIFEST_INSTALLER_REGEX,
   GITHUB_RELEASES_API_URL,
+  GITHUB_RELEASES_URL,
   INSTALLER_EXTENSION,
   IS_UPDATE_SUPPORTED,
   UPDATE_SOURCE_TIMEOUT_MS,
 } from "@/config/update-config";
+import { tCurrent } from "@/i18n";
 import { IS_ANDROID } from "@/lib/platform";
 
 export type UpdateCheckResult =
@@ -117,8 +120,9 @@ export function findGitHubInstaller(release: GitHubRelease, androidArchitecture?
     return null;
   }
 
-  const matchingAssets = (release.assets as GitHubReleaseAsset[]).filter((item) => {
-    if (typeof item.name !== "string") return false;
+  const asset = (release.assets as GitHubReleaseAsset[]).find((item) => {
+    if (typeof item?.name !== "string" || typeof item.browser_download_url !== "string"
+      || !item.browser_download_url.trim()) return false;
     const normalizedName = item.name.toLowerCase();
     if ((!normalizedName.startsWith("lazyterm_") && !normalizedName.startsWith("lazyterm-"))
       || !normalizedName.endsWith(INSTALLER_EXTENSION)) {
@@ -126,7 +130,6 @@ export function findGitHubInstaller(release: GitHubRelease, androidArchitecture?
     }
     return !IS_ANDROID || androidAssetMatchesArchitecture(item.name, androidArchitecture);
   });
-  const asset = matchingAssets[0];
 
   if (!asset || typeof asset.name !== "string" || typeof asset.browser_download_url !== "string") {
     return null;
@@ -148,16 +151,51 @@ async function resolveAndroidArchitecture(): Promise<string | undefined> {
   }
 }
 
-async function attachGitHubChecksum(
-  release: GitHubRelease,
-  installer: Installer,
-): Promise<Installer> {
+class UpdateSourceError extends Error {}
+
+function sourceErrorMessage(error: unknown): string {
+  // 原始网络或解析异常可能包含重定向签名参数或响应正文。
+  return error instanceof UpdateSourceError ? error.message : tCurrent("请求失败");
+}
+
+async function fetchUpdateText(url: string, accept: string): Promise<string> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), UPDATE_SOURCE_TIMEOUT_MS);
+
+  try {
+    const response = await tauriFetch(url, {
+      headers: { Accept: accept },
+      connectTimeout: UPDATE_SOURCE_TIMEOUT_MS,
+      maxRedirections: 5,
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      void response.body?.cancel().catch(() => undefined);
+      throw new UpdateSourceError(`HTTP ${response.status}`);
+    }
+    return await response.text();
+  } catch (error) {
+    if (controller.signal.aborted) throw new UpdateSourceError(tCurrent("更新请求超时"));
+    throw error;
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+function* parseChecksums(text: string) {
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^([a-f\d]{64})\s+\*?(.+)$/i.exec(line.trim());
+    if (match) yield [match[2].trim(), match[1].toLowerCase()] as const;
+  }
+}
+
+async function attachGitHubChecksum(release: GitHubRelease, installer: Installer): Promise<Installer> {
   if (!IS_ANDROID || !installer.assetName || !Array.isArray(release.assets)) {
     return installer;
   }
 
   const checksumAsset = (release.assets as GitHubReleaseAsset[]).find((item) => (
-    typeof item.name === "string"
+    typeof item?.name === "string"
     && item.name.toLowerCase() === "sha256sums.txt"
     && typeof item.browser_download_url === "string"
   ));
@@ -166,15 +204,10 @@ async function attachGitHubChecksum(
   }
 
   try {
-    const response = await fetchWithTimeout(checksumAsset.browser_download_url, "text/plain");
-    if (!response.ok) return installer;
-
+    const text = await fetchUpdateText(checksumAsset.browser_download_url, "text/plain");
     const expectedName = installer.assetName.toLowerCase();
-    for (const line of (await response.text()).split(/\r?\n/)) {
-      const match = /^([a-f\d]{64})\s+\*?(.+)$/i.exec(line.trim());
-      if (match && match[2].trim().toLowerCase() === expectedName) {
-        return { ...installer, sha256: match[1].toLowerCase() };
-      }
+    for (const [name, sha256] of parseChecksums(text)) {
+      if (name.toLowerCase() === expectedName) return { ...installer, sha256 };
     }
   } catch {
     // 校验文件不可用时仍允许下载；安装前还会强制校验 Android 包名和签名证书。
@@ -182,97 +215,71 @@ async function attachGitHubChecksum(
   return installer;
 }
 
-async function fetchWithTimeout(
-  url: string,
-  accept: string,
-  method: "GET" | "HEAD" = "GET",
-): Promise<Response> {
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), UPDATE_SOURCE_TIMEOUT_MS);
-
-  try {
-    return await tauriFetch(url, {
-      method,
-      headers: { Accept: accept },
-      connectTimeout: UPDATE_SOURCE_TIMEOUT_MS,
-      maxRedirections: 5,
-      signal: controller.signal,
-    });
-  } finally {
-    window.clearTimeout(timeout);
-  }
-}
-
-async function githubAssetIsReachable(downloadUrl: string): Promise<boolean> {
-  const probe = async (method: "HEAD" | "GET") => {
-    const response = await fetchWithTimeout(downloadUrl, "*/*", method);
-    if (response.body) {
-      void response.body.cancel().catch(() => undefined);
-    }
-    return response;
-  };
-
-  const headResponse = await probe("HEAD");
-  if (headResponse.ok) {
-    return true;
-  }
-
-  if (headResponse.status !== 405 && headResponse.status !== 501) {
-    return false;
-  }
-
-  return (await probe("GET")).ok;
-}
-
-async function getLatestInstaller(androidArchitecture?: string): Promise<Installer> {
-  const sourceErrors: string[] = [];
-  let githubInstaller: Installer | undefined;
-
-  try {
-    const githubResponse = await fetchWithTimeout(
-      GITHUB_RELEASES_API_URL,
-      "application/vnd.github+json",
-    );
-
-    if (!githubResponse.ok) {
-      throw new Error(`HTTP ${githubResponse.status}`);
+async function getGitHubManifestInstaller(androidArchitecture?: string): Promise<Installer> {
+  const text = await fetchUpdateText(`${GITHUB_RELEASES_URL}/latest/download/SHA256SUMS.txt`, "text/plain");
+  for (const [assetName, sha256] of parseChecksums(text)) {
+    const version = GITHUB_MANIFEST_INSTALLER_REGEX.exec(assetName)?.[1];
+    if (!version || (IS_ANDROID && !androidAssetMatchesArchitecture(assetName, androidArchitecture))) {
+      continue;
     }
 
-    const release = (await githubResponse.json()) as GitHubRelease;
+    // 固定到清单中的版本，避免用户点击下载时 latest 已指向下一版。
+    return {
+      version,
+      assetName,
+      downloadUrl: `${GITHUB_RELEASES_URL}/download/v${version}/${assetName}`,
+      sha256: IS_ANDROID ? sha256 : undefined,
+    };
+  }
+  throw new UpdateSourceError(tCurrent("未找到有效的安装包"));
+}
+
+async function getGitHubInstaller(androidArchitecture?: string): Promise<Installer> {
+  try {
+    const text = await fetchUpdateText(GITHUB_RELEASES_API_URL, "application/vnd.github+json");
+    const release = JSON.parse(text) as GitHubRelease;
     const installer = findGitHubInstaller(release, androidArchitecture);
-    if (!installer) {
-      throw new Error("未找到当前平台的有效安装包");
+    if (!installer) throw new UpdateSourceError(tCurrent("未找到有效的安装包"));
+    return attachGitHubChecksum(release, installer);
+  } catch (apiError) {
+    try {
+      return await getGitHubManifestInstaller(androidArchitecture);
+    } catch (manifestError) {
+      throw new UpdateSourceError(
+        `GitHub API: ${sourceErrorMessage(apiError)}, SHA256SUMS.txt: ${sourceErrorMessage(manifestError)}`,
+      );
     }
+  }
+}
 
-    if (!(await githubAssetIsReachable(installer.downloadUrl))) {
-      throw new Error("安装包下载链路不可用");
-    }
+async function getGiteeInstaller(androidArchitecture?: string): Promise<Installer> {
+  const text = await fetchUpdateText(GITEE_UPDATE_SERVER_URL, "text/html");
+  const installer = findLatestInstaller(text, androidArchitecture);
+  if (!installer) throw new UpdateSourceError(tCurrent("未找到有效的安装包"));
+  return installer;
+}
 
-    githubInstaller = await attachGitHubChecksum(release, installer);
-  } catch (error) {
-    sourceErrors.push(`GitHub: ${error instanceof Error ? error.message : String(error)}`);
+async function getLatestInstaller(currentVersion: string, androidArchitecture?: string): Promise<Installer> {
+  const [github, gitee] = await Promise.allSettled([
+    getGitHubInstaller(androidArchitecture),
+    getGiteeInstaller(androidArchitecture),
+  ]);
+
+  if (github.status === "fulfilled") {
+    return gitee.status === "fulfilled" && compareVersions(gitee.value.version, github.value.version) > 0
+      ? gitee.value
+      : github.value;
   }
 
-  try {
-    const giteeResponse = await fetchWithTimeout(GITEE_UPDATE_SERVER_URL, "text/html");
-    if (!giteeResponse.ok) {
-      throw new Error(`HTTP ${giteeResponse.status}`);
-    }
-
-    const installer = findLatestInstaller(await giteeResponse.text(), androidArchitecture);
-    if (!installer) {
-      throw new Error("未找到当前平台的有效安装包");
-    }
-
-    return githubInstaller && compareVersions(githubInstaller.version, installer.version) >= 0
-      ? githubInstaller
-      : installer;
-  } catch (error) {
-    sourceErrors.push(`Gitee: ${error instanceof Error ? error.message : String(error)}`);
+  // Gitee 可能长期落后于上游，只能据此确认有新版，不能确认本机已是最新。
+  if (gitee.status === "fulfilled") {
+    if (compareVersions(gitee.value.version, currentVersion) > 0) return gitee.value;
+    const message = tCurrent("无法确认最新版本。GitHub 查询失败，Gitee 没有比当前版本更新的安装包。");
+    throw new Error(`${message} ${sourceErrorMessage(github.reason)}`);
   }
 
-  if (githubInstaller) return githubInstaller;
-  throw new Error(`所有更新源均不可用（${sourceErrors.join("；")}）`);
+  const message = tCurrent("无法确认最新版本。GitHub 和 Gitee 均不可用。");
+  throw new Error(`${message} ${sourceErrorMessage(github.reason)}, Gitee: ${sourceErrorMessage(gitee.reason)}`);
 }
 
 export async function checkForUpdate(): Promise<UpdateCheckResult> {
@@ -288,7 +295,7 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
   const resolvedCurrentVersion = currentVersion ?? "0.0.0";
   const androidArchitecture = await resolveAndroidArchitecture();
 
-  const latestInstaller = await getLatestInstaller(androidArchitecture);
+  const latestInstaller = await getLatestInstaller(resolvedCurrentVersion, androidArchitecture);
 
   if (compareVersions(latestInstaller.version, resolvedCurrentVersion) > 0) {
     return {

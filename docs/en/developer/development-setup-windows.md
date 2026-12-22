@@ -192,6 +192,8 @@ Published files go to `src-tauri\native\msrdpax-host\publish\win-x64`, which Tau
 
 ## Start and Check
 
+Dev defaults to `%LOCALAPPDATA%\com.lazy.term.dev\EBWebView` and the installed app uses `%LOCALAPPDATA%\com.lazy.term\EBWebView`. With both running, check the Command line column for `msedgewebview2.exe` in Task Manager's Details tab for distinct `--user-data-dir` values. An explicit `WEBVIEW2_USER_DATA_FOLDER` overrides the default path.
+
 ```powershell
 npm run tauri:dev
 & .\node_modules\.bin\tsc.cmd -p tsconfig.app.json --noEmit

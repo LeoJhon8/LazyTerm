@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { IS_MOBILE, IS_SSH_BACKGROUND_MODE_SUPPORTED, isMobileConnectionType } from "@/lib/platform";
 import { useSshProfilesStore, type SessionNode } from "@/store/ssh-profiles";
 import { resolveSshCredential, secureConnectionConfig } from "@/store/credentials";
-import { moveCachedSshTmuxSession } from "@/store/ssh-tmux-sessions";
+import { getSshTmuxTargetKey, moveCachedSshTmuxSession } from "@/store/ssh-tmux-sessions";
 import { useI18n } from "@/i18n";
 import { useTabsStore } from "@/store/tabs";
 import { usePanesStore } from "@/store/panes";
@@ -48,6 +48,7 @@ import { logger } from "@/lib/logger";
 import { getSessionCredentialId, launchWorkspaceTemplate } from "@/lib/workspace-template";
 import { launchWorkspaceWithSession, type NewTerminalSession } from "@/lib/session-launch";
 import { hasInlineProfileCredential, migrateProfileCredentials } from "@/services/credentialProfileMigration";
+import { getSshRouteKey } from "@/services/connection/sshLogin";
 import { findOpenSshTmuxSession, getSshTmuxErrorPresentation, manageSshTmuxSessions, type SshTmuxSessionAction } from "@/services/connection/sshTmuxSessions";
 import type { WorkspaceTemplateDefinition } from "@/types/workspace-template";
 import { toast } from "@/components/ui/toast";
@@ -202,6 +203,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
     nodeId: string;
     config: SSHConfig;
     request: SshTmuxDialogRequest;
+    targetKey: string;
     target: string;
   } | null>(null);
   const [tmuxBusyNodeId, setTmuxBusyNodeId] = useState<string | null>(null);
@@ -490,6 +492,12 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
 
     const tabs = useTabsStore.getState();
     const panes = usePanesStore.getState();
+    if (!isSshConfig(node.config)) return;
+    const route = getSshRouteKey(node.config.proxyId);
+    if (route === null || target !== getSshTmuxTargetKey(resolveSshCredential(node.config), route)) {
+      toast.error(t("SSH 代理路径已变化，请重新打开连接。"));
+      return;
+    }
     const existing = findOpenSshTmuxSession(target, name);
 
     if (existing) {
@@ -510,17 +518,18 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
       sshTmuxPersistenceEnabled: true,
       sshTmuxSessionName: name,
       sshTmuxAttachOnly: true,
+      sshTmuxRoute: route,
     });
     onTmuxSessionOpen?.();
   };
 
-  const runTmuxAction = async (nodeId: string, config: SSHConfig, action: SshTmuxSessionAction) => {
+  const runTmuxAction = async (nodeId: string, config: SSHConfig, action: SshTmuxSessionAction, targetKey?: string) => {
     if (tmuxOperation.current) return;
     const operation = new AbortController();
     tmuxOperation.current = operation;
     setTmuxBusyNodeId(nodeId);
     try {
-      const result = await manageSshTmuxSessions(config, action, operation.signal);
+      const result = await manageSshTmuxSessions(config, action, operation.signal, targetKey);
       if (!result) return;
       if (action.type === "list" && result.capability) {
         if (result.capability.available) {
@@ -542,13 +551,14 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
     }
   };
 
-  const openTmuxDialog = (node: SessionNode, request: SshTmuxDialogRequest) => {
+  const openTmuxDialog = (node: SessionNode, request: SshTmuxDialogRequest, targetKey?: string) => {
     if (node.type === "ssh" && isSshConfig(node.config)) {
       const { host, port, username } = resolveSshCredential(node.config);
       const displayHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
       setTmuxDialog({
         nodeId: node.id,
         config: { ...node.config, username },
+        targetKey: targetKey ?? getSshTmuxTargetKey({ host, port, username }, getSshRouteKey(node.config.proxyId)),
         request,
         target: `${username}@${displayHost}:${port}`,
       });
@@ -708,7 +718,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
                   selectedTmux={selectedTmux}
                   onSelectTmux={(item) => setSelection({ kind: "tmux", item })}
                   onConnectTmux={connectTmuxSession}
-                  onDeleteTmux={(node, name) => openTmuxDialog(node, { type: "delete", name })}
+                  onDeleteTmux={(node, name, target) => openTmuxDialog(node, { type: "delete", name }, target)}
                   tmuxBusy={tmuxBusyNodeId !== null}
                   tmuxLoading={tmuxBusyNodeId === fn.id}
                   onSelect={handleSelectNode}
@@ -745,7 +755,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
           onClose={() => setTmuxDialog(null)}
           onConfirm={(action) => {
             setTmuxDialog(null);
-            void runTmuxAction(tmuxDialog.nodeId, tmuxDialog.config, action);
+            void runTmuxAction(tmuxDialog.nodeId, tmuxDialog.config, action, tmuxDialog.targetKey);
           }}
         />
       )}
@@ -821,6 +831,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
           {editNode?.type === "ssh" && (
             <SshForm
               key={editNode.id}
+              profileId={editNode.id}
               initialConfig={editNode.config as SSHConfig}
               submitLabel="保存修改"
               onSubmit={(cfg) => {

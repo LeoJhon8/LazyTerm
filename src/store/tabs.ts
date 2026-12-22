@@ -36,6 +36,7 @@ export interface TerminalSession {
   /** 同一标签重连时复用的远端 tmux 会话名。 */
   sshTmuxSessionName?: string;
   sshTmuxAttachOnly?: boolean;
+  sshTmuxRoute?: string;
   /** 当前连接的远端 tmux 创建时间，用于区分同名重建的会话。 */
   sshTmuxSessionCreatedAt?: number;
 }
@@ -195,7 +196,9 @@ export const useTabsStore = create<TabsState>()(
         let newConnector: SessionConnector;
         try {
           newConnector = createConnector(
-            currentSession as SessionCreationData,
+            currentSession.sshTmuxPersistenceEnabled
+              ? { ...currentSession, sshTmuxRoute: oldConnector?.getSshRouteKey?.() ?? currentSession.sshTmuxRoute }
+              : currentSession as SessionCreationData,
             sessionId,
             trigger === "automatic" ? oldConnector : undefined,
           );

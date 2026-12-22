@@ -24,6 +24,7 @@ export interface SessionCreationData {
   sshTmuxPersistenceEnabled?: boolean;
   sshTmuxSessionName?: string;
   sshTmuxAttachOnly?: boolean;
+  sshTmuxRoute?: string;
   cwd?: string;
   title?: string;
   host?: string;
@@ -70,6 +71,9 @@ export function createConnector(
         const config = resolveSshCredential(sessionData.config.sshConfig);
         return new SshConnector({
           config,
+          jumpLogin: automaticReconnectFrom instanceof SshConnector
+            ? automaticReconnectFrom.getJumpLoginForReconnect()
+            : undefined,
           temporaryLogin: automaticReconnectFrom instanceof SshConnector
             ? automaticReconnectFrom.getTemporaryLoginFor(config)
             : undefined,
@@ -79,6 +83,7 @@ export function createConnector(
           logicalSessionKey: sessionId,
           tmuxSessionName: sessionData.sshTmuxSessionName ?? sessionId,
           tmuxAttachOnly: sessionData.sshTmuxAttachOnly,
+          tmuxRoute: sessionData.sshTmuxRoute,
         });
       }
     case "rdp":

@@ -31,6 +31,7 @@ Serialize vault writes. Publish updated state after successful persistence. Migr
 
 | Data | Key or scope | JSON backup v1.0 | Git |
 | --- | --- | --- | --- |
+| SSH proxies ([SSH-04](./connections.md#ssh-04), configuration and references only) | `proxies` in `terminal-sessions-v10` | `sshProxies` | Yes |
 | Session tree and templates | `terminal-sessions-v10` | `sshProfiles` | Yes |
 | Quick commands | `lazy-term-quick-commands` | `quickCommands` | Yes |
 | Vault document including encrypted API keys | `lazy-term-credentials` | `credentialVault` | Yes |
@@ -42,6 +43,8 @@ Serialize vault writes. Publish updated state after successful persistence. Migr
 Define ownership, default, migration, validation and missing-value handling for new fields. Explicitly revise this matrix and serialization when backup or sync scope changes. AI profiles stay local, while encrypted secrets travel with the vault.
 
 Legacy `ai-cli` sessions and template entries [migrate to interactive local terminals](../../../src/lib/local-terminal-migration.ts) with their working directory and startup command. Apply the [CONN-04](./connections.md#conn-04) exit policy.
+
+Legacy installations start with no proxies. Missing imports preserve local proxies. An explicit empty list or clearing data removes them. Validate type, unique IDs, host, port and reference format. Reject inline proxy secrets. Keep unresolved references and block connection per SSH-04.
 
 ## DATA-02
 

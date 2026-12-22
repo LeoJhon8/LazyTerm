@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use super::ssh_proxy;
 use crate::types::SshConnectConfig;
 
 pub fn build_ssh_client_config(config: &SshConnectConfig) -> client::Config {
@@ -294,60 +295,50 @@ pub fn load_ssh_key_content(
         .map_err(|e| format!("私钥解析失败: {:?}. 请检查格式或密码。", e))
 }
 
-/// 使用私钥认证
-async fn authenticate_with_key(
-    handle: &mut client::Handle<SshClientHandler>,
-    username: &str,
-    key_path: &str,
-    passphrase: Option<String>,
-) -> Result<(), String> {
-    let key_pair = Arc::new(load_ssh_key(key_path, passphrase).await?);
-    let hash_alg = handle
-        .best_supported_rsa_hash()
-        .await
-        .map_err(|e| format!("查询 RSA 签名算法失败: {}", e))?
-        .flatten();
+/// Preserve transport failures separately from an invalid key or explicit rejection.
+#[derive(Debug, thiserror::Error)]
+enum AuthError {
+    #[error("{0}")]
+    Login(String),
+    #[error("{0}")]
+    Transport(&'static str),
+}
 
-    let auth_result = handle
-        .authenticate_publickey(
-            username.to_string(),
-            PrivateKeyWithHashAlg::new(key_pair, hash_alg),
-        )
-        .await
-        .map_err(|e| format!("私钥认证请求失败: {}", e))?;
-
-    if auth_result.success() {
-        Ok(())
-    } else {
-        Err("私钥认证被拒绝".to_string())
+impl From<String> for AuthError {
+    fn from(reason: String) -> Self {
+        Self::Login(reason)
     }
 }
 
-async fn authenticate_with_key_content(
+fn auth_request_error(error: russh::Error, action: &str) -> AuthError {
+    match ssh_proxy::transport_error(&error) {
+        Some(code) => AuthError::Transport(code),
+        None => AuthError::Login(format!("{action}: {error}")),
+    }
+}
+
+async fn authenticate_with_key(
     handle: &mut client::Handle<SshClientHandler>,
     username: &str,
-    key_content: &str,
-    passphrase: Option<String>,
-) -> Result<(), String> {
-    let key_pair = Arc::new(load_ssh_key_content(key_content, passphrase)?);
+    key: Result<PrivateKey, String>,
+) -> Result<(), AuthError> {
+    let key_pair = Arc::new(key?);
     let hash_alg = handle
         .best_supported_rsa_hash()
         .await
-        .map_err(|e| format!("查询 RSA 签名算法失败: {}", e))?
+        .map_err(|e| auth_request_error(e, "查询 RSA 签名算法失败"))?
         .flatten();
-
-    let auth_result = handle
+    let result = handle
         .authenticate_publickey(
             username.to_string(),
             PrivateKeyWithHashAlg::new(key_pair, hash_alg),
         )
         .await
-        .map_err(|e| format!("私钥认证请求失败: {}", e))?;
-
-    if auth_result.success() {
+        .map_err(|e| auth_request_error(e, "私钥认证请求失败"))?;
+    if result.success() {
         Ok(())
     } else {
-        Err("私钥认证被拒绝".to_string())
+        Err(AuthError::Login("私钥认证被拒绝".to_string()))
     }
 }
 
@@ -388,6 +379,31 @@ pub async fn authenticate_ssh(
     handle: &mut client::Handle<SshClientHandler>,
     config: &SshConnectConfig,
 ) -> Result<(), String> {
+    authenticate(handle, config, false)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+pub(super) async fn authenticate_jump(
+    handle: &mut client::Handle<SshClientHandler>,
+    config: &SshConnectConfig,
+) -> Result<(), String> {
+    authenticate(handle, config, true).await.map_err(|error| {
+        match error {
+            AuthError::Transport(code) => code,
+            // russh can return a failed auth reply when its reply channel closes.
+            AuthError::Login(_) if handle.is_closed() => ssh_proxy::UNREACHABLE,
+            AuthError::Login(_) => ssh_proxy::AUTH,
+        }
+        .to_string()
+    })
+}
+
+async fn authenticate(
+    handle: &mut client::Handle<SshClientHandler>,
+    config: &SshConnectConfig,
+    jump: bool,
+) -> Result<(), AuthError> {
     use crate::logging;
 
     let username = &config.username;
@@ -395,12 +411,29 @@ pub async fn authenticate_ssh(
         let timeout = ssh_ready_timeout(config);
         let result = tokio::time::timeout(timeout, handle.authenticate_none(username.as_str()))
             .await
-            .map_err(|_| format!("SSH 连接超时（等待无密码认证，{} ms）", timeout.as_millis()))?
-            .map_err(|error| format!("SSH 无密码认证出错：{error}"))?;
+            .map_err(|_| {
+                if jump {
+                    AuthError::Transport(ssh_proxy::TIMEOUT)
+                } else {
+                    AuthError::Login(format!(
+                        "SSH 连接超时（等待无密码认证，{} ms）",
+                        timeout.as_millis()
+                    ))
+                }
+            })?
+            .map_err(|error| {
+                if jump {
+                    auth_request_error(error, "SSH 无密码认证出错")
+                } else {
+                    AuthError::Login(format!("SSH 无密码认证出错：{error}"))
+                }
+            })?;
         return if result.success() {
             Ok(())
         } else {
-            Err("SSH 认证失败：服务器不允许无密码登录".to_string())
+            Err(AuthError::Login(
+                "SSH 认证失败：服务器不允许无密码登录".to_string(),
+            ))
         };
     }
 
@@ -416,8 +449,7 @@ pub async fn authenticate_ssh(
             match authenticate_with_key(
                 handle,
                 username,
-                key_path,
-                config.private_key_passphrase.clone(),
+                load_ssh_key(key_path, config.private_key_passphrase.clone()).await,
             )
             .await
             {
@@ -425,6 +457,7 @@ pub async fn authenticate_ssh(
                     logging::info("SSH/auth", "私钥认证成功");
                     authenticated = true;
                 }
+                Err(e @ AuthError::Transport(_)) if jump => return Err(e),
                 Err(e) => {
                     logging::warn("SSH/auth", format!("私钥认证失败: {e}"));
                 }
@@ -437,11 +470,10 @@ pub async fn authenticate_ssh(
             if !key_content.trim().is_empty() {
                 attempted_key = true;
                 logging::info("SSH/auth", "尝试私钥内容认证");
-                match authenticate_with_key_content(
+                match authenticate_with_key(
                     handle,
                     username,
-                    key_content,
-                    config.private_key_passphrase.clone(),
+                    load_ssh_key_content(key_content, config.private_key_passphrase.clone()),
                 )
                 .await
                 {
@@ -449,6 +481,7 @@ pub async fn authenticate_ssh(
                         logging::info("SSH/auth", "私钥认证成功");
                         authenticated = true;
                     }
+                    Err(e @ AuthError::Transport(_)) if jump => return Err(e),
                     Err(e) => {
                         logging::warn("SSH/auth", format!("私钥认证失败: {e}"));
                     }
@@ -462,9 +495,10 @@ pub async fn authenticate_ssh(
         if let Some(ref password) = config.password {
             if !password.is_empty() {
                 attempted_pwd = true;
-                authenticated =
-                    authenticate_keyboard_interactive_then_password(handle, username, password)
-                        .await?;
+                authenticated = authenticate_keyboard_interactive_then_password(
+                    handle, username, password, jump,
+                )
+                .await?;
             }
         }
     }
@@ -474,13 +508,21 @@ pub async fn authenticate_ssh(
     } else {
         logging::warn("SSH/auth", "所有认证方式均已尝试，认证失败");
         if attempted_key && attempted_pwd {
-            Err("SSH 认证失败：私钥验证失败，且密码错误".to_string())
+            Err(AuthError::Login(
+                "SSH 认证失败：私钥验证失败，且密码错误".to_string(),
+            ))
         } else if attempted_pwd {
-            Err("SSH 认证失败：密码错误或被服务器拒绝".to_string())
+            Err(AuthError::Login(
+                "SSH 认证失败：密码错误或被服务器拒绝".to_string(),
+            ))
         } else if attempted_key {
-            Err("SSH 认证失败：私钥无效或不匹配".to_string())
+            Err(AuthError::Login(
+                "SSH 认证失败：私钥无效或不匹配".to_string(),
+            ))
         } else {
-            Err("SSH 认证失败：未提供有效的密码或私钥".to_string())
+            Err(AuthError::Login(
+                "SSH 认证失败：未提供有效的密码或私钥".to_string(),
+            ))
         }
     }
 }
@@ -492,7 +534,8 @@ async fn authenticate_keyboard_interactive_then_password(
     handle: &mut client::Handle<SshClientHandler>,
     username: &str,
     password: &str,
-) -> Result<bool, String> {
+    jump: bool,
+) -> Result<bool, AuthError> {
     use crate::logging;
 
     logging::info("SSH/auth", "开始 Keyboard-Interactive 认证");
@@ -507,6 +550,13 @@ async fn authenticate_keyboard_interactive_then_password(
 
     let kbd_start_enum = match kbd_start_res {
         Ok(Ok(res)) => Some(res),
+        Ok(Err(error)) if jump => {
+            if let Some(code) = ssh_proxy::transport_error(&error) {
+                return Err(AuthError::Transport(code));
+            }
+            None
+        }
+        Err(_) if jump => return Err(AuthError::Transport(ssh_proxy::TIMEOUT)),
         _ => None,
     };
 
@@ -548,6 +598,11 @@ async fn authenticate_keyboard_interactive_then_password(
                     break;
                 }
                 Err(e) => {
+                    if jump {
+                        if let Some(code) = ssh_proxy::transport_error(&e) {
+                            return Err(AuthError::Transport(code));
+                        }
+                    }
                     logging::warn("SSH/auth", format!("Keyboard-Interactive 流程错误: {e:?}"));
                     should_fallback_to_password = true;
                     break;
@@ -579,6 +634,11 @@ async fn authenticate_keyboard_interactive_then_password(
                 Ok(false)
             }
             Err(e) => {
+                if jump {
+                    if let Some(code) = ssh_proxy::transport_error(&e) {
+                        return Err(AuthError::Transport(code));
+                    }
+                }
                 logging::warn("SSH/auth", format!("标准密码认证出错: {e:?}"));
                 Ok(false)
             }
@@ -613,7 +673,34 @@ pub(super) async fn connect_transport(
     known_hosts_path: Option<std::path::PathBuf>,
     timeout: Duration,
 ) -> Result<client::Handle<SshClientHandler>, String> {
-    let client_config = build_ssh_client_config(config);
+    let deadline = tokio::time::Instant::now() + timeout;
+    let stream = match (&config.proxy_route, &config.proxy) {
+        (None, None) => None,
+        (Some(route), Some(proxy)) if !route.is_empty() => {
+            let tunnel = ssh_proxy::open(proxy, config, known_hosts_path.clone());
+            Some(
+                tokio::time::timeout_at(deadline, tunnel)
+                    .await
+                    .map_err(|_| ssh_proxy::TIMEOUT)??,
+            )
+        }
+        _ => return Err("SSH_PROXY_INVALID".into()),
+    };
+    tokio::time::timeout_at(
+        deadline,
+        connect_client(config, known_hosts_path, stream, false),
+    )
+    .await
+    .map_err(|_| format!("SSH 连接超时（{} ms）", timeout.as_millis()))?
+}
+
+pub(super) async fn connect_client(
+    config: &SshConnectConfig,
+    known_hosts_path: Option<std::path::PathBuf>,
+    stream: Option<ssh_proxy::Tunnel>,
+    jump: bool,
+) -> Result<client::Handle<SshClientHandler>, String> {
+    let client_config = Arc::new(build_ssh_client_config(config));
     let client_handler = SshClientHandler::new(
         config.host.clone(),
         config.port,
@@ -622,23 +709,31 @@ pub(super) async fn connect_transport(
     );
     let host_key_error = client_handler.host_key_error.clone();
 
-    let connect_result = tokio::time::timeout(
-        timeout,
-        client::connect(
-            Arc::new(client_config),
-            (config.host.as_str(), config.port),
-            client_handler,
-        ),
-    )
-    .await
-    .map_err(|_| format!("SSH 连接超时（{} ms）", timeout.as_millis()))?;
+    let connect_result = match stream {
+        Some(stream) => client::connect_stream(client_config, stream, client_handler).await,
+        None => {
+            client::connect(
+                client_config,
+                (config.host.as_str(), config.port),
+                client_handler,
+            )
+            .await
+        }
+    };
     let handle = match connect_result {
         Ok(handle) => handle,
         Err(error) => {
             if let Ok(mut host_key_error) = host_key_error.lock() {
                 if let Some(message) = host_key_error.take() {
+                    if jump {
+                        return Err(format!("SSH_PROXY_TRUST: {message}"));
+                    }
                     return Err(message);
                 }
+            }
+            if jump {
+                let code = ssh_proxy::transport_error(&error).unwrap_or(ssh_proxy::PROTOCOL);
+                return Err(format!("{code}: {error}"));
             }
             return Err(format!("连接失败: {}", error));
         }

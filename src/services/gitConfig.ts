@@ -1,10 +1,11 @@
 import { readTextFile, writeTextFile } from "@tauri-apps/plugin-fs";
 import { appStorage } from "@/services/appStorage";
 import { checkGitRepo } from "@/services/gitService";
-import { isRecord, parseCommands, parseProfiles, parseVault, requireValid, writeConfig } from "./configImport";
+import { isRecord, parseCommands, parseProfiles, parseProxies, parseVault, requireValid, writeConfig } from "./configImport";
 import { CREDENTIAL_VAULT_STORAGE_KEY, unlockVaultDocument } from "@/lib/credential-vault";
 import { tCurrent } from "@/i18n";
 import { useSettingsStore } from "@/store/settings";
+import { useSshProfilesStore } from "@/store/ssh-profiles";
 import { useQuickCommandsStore } from "@/store/quick-commands";
 
 const SYNC_KEYS = [
@@ -34,6 +35,7 @@ export async function syncToGitDir(path: string): Promise<number> {
       if (key === "terminal-sessions-v10") {
         requireValid(isRecord(value) && isRecord(value.state));
         parseProfiles(value.state.nodes);
+        parseProxies(value.state.proxies);
       }
       bundle[key] = value;
     }
@@ -96,7 +98,12 @@ export async function syncFromGitDir(path: string): Promise<number> {
         value.state = { commands: parseCommands(state.commands) };
       } else {
         requireValid(version === 0);
-        if (key === "terminal-sessions-v10") value.state = { nodes: parseProfiles(state.nodes) };
+        if (key === "terminal-sessions-v10") {
+          value.state = {
+            nodes: parseProfiles(state.nodes),
+            proxies: parseProxies(state.proxies) ?? useSshProfilesStore.getState().proxies,
+          };
+        }
       }
       if (key === "lazy-term-slot-config") {
         const config = state.currentConfig;

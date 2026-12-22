@@ -11,9 +11,35 @@ use tokio::sync::{mpsc, oneshot, watch};
 
 // ==================== SSH 相关类型 ====================
 
+#[derive(Clone, Deserialize)]
+pub struct ProxyAuth {
+    pub username: String,
+    pub password: String,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum SshProxy {
+    Socks5 {
+        host: String,
+        port: u16,
+        auth: Option<ProxyAuth>,
+    },
+    Http {
+        host: String,
+        port: u16,
+        auth: Option<ProxyAuth>,
+    },
+    Jump {
+        config: Box<SshConnectConfig>,
+    },
+}
+
 /// SSH 连接配置
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct SshConnectConfig {
+    pub proxy_route: Option<String>,
+    pub proxy: Option<SshProxy>,
     #[serde(default)]
     pub client_session_key: Option<String>,
     pub host: String,

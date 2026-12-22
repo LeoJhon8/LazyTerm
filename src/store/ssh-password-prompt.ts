@@ -10,6 +10,7 @@ export type SshLoginChoice =
 
 export interface SshPasswordRequest extends SshPasswordTarget {
   id: string;
+  jump: boolean;
   complete: (choice: SshLoginChoice | null) => void;
 }
 
@@ -20,6 +21,7 @@ export const useSshPasswordPrompt = create<{ requests: SshPasswordRequest[] }>((
 export function requestSshPassword(
   { host, port, username }: SshPasswordTarget,
   signal: AbortSignal,
+  jump = false,
 ): Promise<SshLoginChoice | null> {
   if (signal.aborted) return Promise.resolve(null);
 
@@ -37,7 +39,7 @@ export function requestSshPassword(
 
     signal.addEventListener("abort", cancel, { once: true });
     useSshPasswordPrompt.setState(({ requests }) => ({
-      requests: [...requests, { id, host, port, username, complete }],
+      requests: [...requests, { id, host, port, username, jump, complete }],
     }));
   });
 }

@@ -10,10 +10,11 @@ export interface TmuxSessionTagTarget {
 }
 
 export function getTmuxSessionTagsKey(
-  ssh: Pick<SSHConfig, "host" | "port" | "username">,
+  ssh: Pick<SSHConfig, "host" | "port" | "username" | "proxyId">,
   session: Pick<SshTmuxSessionInfo, "name" | "createdAt">,
+  route: string | null | undefined,
 ): string {
-  return JSON.stringify([ssh.host.trim().toLowerCase(), ssh.port, ssh.username, session.name, session.createdAt]);
+  return JSON.stringify([ssh.host.trim().toLowerCase(), ssh.port, ssh.username, session.name, session.createdAt, ...(ssh.proxyId ? [{ route }] : [])]);
 }
 
 export function isConnectedTmuxSession(session: TerminalSession): boolean {
@@ -27,7 +28,7 @@ export function getConnectedTmuxTagTarget(session: TerminalSession): TmuxSession
   const sshConfig = session.config?.sshConfig;
   if (!isConnectedTmuxSession(session) || !sshConfig || !name || createdAt === undefined) return null;
 
-  return { name, key: getTmuxSessionTagsKey(sshConfig, { name, createdAt }) };
+  return { name, key: getTmuxSessionTagsKey(sshConfig, { name, createdAt }, session.connector?.getSshRouteKey?.()) };
 }
 
 const pendingLookups = new WeakMap<SessionConnector, Promise<void>>();

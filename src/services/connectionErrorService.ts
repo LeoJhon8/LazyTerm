@@ -1,7 +1,7 @@
 import type { SessionCreationData } from "@/connectors/ConnectorFactory";
 import { tCurrent } from "@/i18n";
 import type { ConnectionFailure, ConnectionStage } from "@/types/terminal";
-import { classifyConnectionFailure, isConnectionFailure } from "@/services/connection/connectionErrors";
+import { classifyConnectionFailure, isConnectionFailure, sshProxyFailure } from "@/services/connection/connectionErrors";
 
 /**
  * 连接错误展示信息
@@ -151,6 +151,8 @@ function buildRdpErrorPresentation(failure: ConnectionFailure): ConnectionErrorP
 }
 
 function buildSshErrorPresentation(failure: ConnectionFailure): ConnectionErrorPresentation {
+  const proxy = sshProxyFailure(failure.technicalDetails);
+  if (proxy) return { summary: proxy.summary, guidance: [], technicalDetails: failure.technicalDetails, failure };
   if (failure.code === "HOST_KEY_CHANGED") {
     return {
       summary: tCurrent("SSH 主机身份校验失败。"),

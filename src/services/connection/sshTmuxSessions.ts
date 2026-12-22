@@ -1,8 +1,8 @@
 import { tCurrent } from "@/i18n";
 import { getErrorMessage } from "@/lib/errorUtils";
 import { isValidTmuxSessionName } from "@/lib/ssh-tmux";
-import { classifyConnectionFailure } from "@/services/connection/connectionErrors";
-import { needsSshLogin, prepareSshConnectConfig } from "@/services/connection/sshLogin";
+import { classifyConnectionFailure, sshProxyFailure } from "@/services/connection/connectionErrors";
+import { getSshRouteKey, needsSshLogin, prepareSshConnectConfig, prepareSshProxy } from "@/services/connection/sshLogin";
 import { invokeTauriSerialized } from "@/services/tauri";
 import { resolveSshCredential } from "@/store/credentials";
 import { requestSshPassword } from "@/store/ssh-password-prompt";
@@ -42,7 +42,10 @@ export function getSshTmuxErrorPresentation(
     || /^(?:(?:连接失败|connection failed)\s*[:：]\s*)?disconnected[.!]?$/i.test(technicalDetails.trim());
 
   let reason: string | undefined;
-  if (disconnected) {
+  const proxy = sshProxyFailure(technicalDetails);
+  if (proxy) {
+    reason = proxy.summary;
+  } else if (disconnected) {
     reason = tCurrent("SSH 连接已断开");
   } else if (code === "CONNECT_TIMEOUT" || code === "IO_TIMEOUT" || technicalDetails.startsWith("SSH 连接准备超时")) {
     reason = tCurrent("SSH 操作超时");
@@ -74,20 +77,23 @@ export async function manageSshTmuxSessions(
   profile: SSHConfig,
   action: SshTmuxSessionAction,
   signal: AbortSignal,
+  expectedTarget?: string,
 ): Promise<{ capability?: SshTmuxCapability } | null> {
   const config = resolveSshCredential(profile);
-  const target = getSshTmuxTargetKey(config);
+  const configuredRoute = getSshRouteKey(config.proxyId);
+  const target = getSshTmuxTargetKey(config, configuredRoute);
+  if (expectedTarget !== undefined && expectedTarget !== target) throw new Error("SSH_PROXY_ROUTE_CHANGED");
 
-  if (action.type === "list") {
+  if (action.type === "list" && configuredRoute !== null) {
     const connector = useTabsStore.getState().sessions.map((session) => session.connector).find((candidate) =>
       candidate?.isConnected && candidate.getTmuxTargetKey?.() === target && candidate.checkTmuxCapability,
     );
     if (connector?.checkTmuxCapability) return { capability: await connector.checkTmuxCapability() };
-  } else if (!isValidTmuxSessionName(action.name)) {
+  } else if (action.type !== "list" && !isValidTmuxSessionName(action.name)) {
     throw new TmuxActionError(tCurrent("tmux 会话名称无效。"));
   }
 
-  if (action.type === "delete") {
+  if (action.type === "delete" && configuredRoute !== null) {
     const localSession = findOpenSshTmuxSession(target, action.name);
     if (localSession) {
       const connector = localSession.connector;
@@ -99,16 +105,21 @@ export async function manageSshTmuxSessions(
     }
   }
 
+  const route = await prepareSshProxy(config, signal);
+  if (signal.aborted || !route) return null;
   const login = needsSshLogin(config) ? await requestSshPassword(config, signal) : undefined;
   if (signal.aborted || login === null) return null;
   const connectConfig = await prepareSshConnectConfig(config, login);
   if (signal.aborted) return null;
+  if (configuredRoute !== (route.proxy_route ?? "") || configuredRoute !== getSshRouteKey(config.proxyId)) {
+    throw new Error("SSH_PROXY_ROUTE_CHANGED");
+  }
   if (connectConfig.username !== config.username) {
     throw new TmuxActionError(tCurrent("请使用此 SSH 配置的用户名管理 tmux 会话。"));
   }
 
   const run = () => invokeTauriSerialized<SshTmuxCapability | null>(`ssh-tmux:${target}:manage`, "manage_ssh_tmux_sessions", {
-    config: connectConfig,
+    config: { ...connectConfig, ...route },
     action,
   }, { scope: "FE/ssh/tmux-manage" });
 

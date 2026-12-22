@@ -10,6 +10,8 @@
 
 Opening the [file sidebar](../../../src/store/sftp-panel.ts) restores normal view. While transferring, opening it from another host expands the existing panel and preserves the current target and direction. Resolve relative paths from the remote home directory and show the server-resolved path. Use the browsed directory for transfers. Browsing alone must not write remotely.
 
+Bind the panel to the [SSH-04](./connections.md#ssh-04) route at open time. Use the live SSH route when reusing a session. Verify it on standalone connections, fallback and recovery. Stop recovery and prompt to reopen on a changed or invalid route. Never transfer previous paths, selections or queued files to a new target. Enable transfers on a new or reopened session only after a successful directory read. Close that session on failure. Configuration edits do not interrupt active transfers.
+
 ## SFTP-02
 
 **Transfers and conflicts.** Show overall and per-file progress. Scope progress, conflict decisions and cancellation by transfer ID. Decide collisions per file and continue after skipping. Stop the transfer after 10 minutes without a decision.

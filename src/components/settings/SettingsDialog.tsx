@@ -12,9 +12,10 @@ import { ConnectionSettings } from "./ConnectionSettings";
 import { LayoutSettings } from "./LayoutSettings";
 import { AiSettings } from "./AiSettings";
 import { CredentialSettings } from "./CredentialSettings";
+import { ProxySettings } from "./ProxySettings";
 import { DataSettings } from "./DataSettings";
 import { AboutSettings } from "./AboutSettings";
-import { ArrowLeft, Bot, ChevronRight, Network, Palette, LayoutPanelLeft, KeyRound, Database, Info, Terminal } from "lucide-react";
+import { ArrowLeft, Bot, ChevronRight, Network, Route, Palette, LayoutPanelLeft, KeyRound, Database, Info, Terminal } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n, type TranslationKey } from "@/i18n";
 import { IS_MOBILE } from "@/lib/platform";
@@ -32,6 +33,7 @@ const SETTINGS_TABS: {
   { value: "interface", icon: Palette, labelKey: "界面", Content: InterfaceSettings },
   { value: "terminal", icon: Terminal, labelKey: "终端", Content: TerminalSettings },
   { value: "connection", icon: Network, labelKey: "连接设置", Content: ConnectionSettings },
+  { value: "proxies", icon: Route, labelKey: "代理管理", Content: ProxySettings },
   { value: "layout", icon: LayoutPanelLeft, labelKey: "布局", Content: LayoutSettings, desktopOnly: true },
   { value: "ai", icon: Bot, labelKey: "AI 助手", Content: AiSettings, desktopOnly: true },
   { value: "credentials", icon: KeyRound, labelKey: "凭据管理", Content: CredentialSettings },

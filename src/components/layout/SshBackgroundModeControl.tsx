@@ -33,6 +33,7 @@ import {
   type TmuxSessionTagTarget,
 } from "@/store/tmux-session-tags";
 import { getErrorMessage } from "@/lib/errorUtils";
+import { getSshRouteKey } from "@/services/connection/sshLogin";
 import { getSshTmuxErrorPresentation, type SshTmuxErrorPresentation } from "@/services/connection/sshTmuxSessions";
 import type { SshTmuxSessionInfo } from "@/types/terminal";
 
@@ -45,11 +46,17 @@ type TmuxCheckState =
   | { status: "failed"; error: string };
 
 function isSameSshTarget(left: TerminalSession, right: TerminalSession): boolean {
+  const leftTarget = left.connector?.getTmuxTargetKey?.();
+  const rightTarget = right.connector?.getTmuxTargetKey?.();
+  if (leftTarget && rightTarget) return leftTarget === rightTarget;
+
   const leftConfig = left.config?.sshConfig;
   const rightConfig = right.config?.sshConfig;
   if (!leftConfig || !rightConfig) return false;
 
   return leftConfig.host.trim().toLowerCase() === rightConfig.host.trim().toLowerCase()
+    && leftConfig.proxyId === rightConfig.proxyId
+    && left.connector?.getSshRouteKey?.() === right.connector?.getSshRouteKey?.()
     && leftConfig.port === rightConfig.port
     && leftConfig.username === rightConfig.username;
 }
@@ -258,6 +265,10 @@ export function SshBackgroundModeDialog({
     if (!connector.isConnected) return;
     let tmuxSessionName = session.sshTmuxSessionName ?? session.id;
     if (useTmux) {
+      if (sshConfig?.proxyId && connector.getSshRouteKey?.() !== getSshRouteKey(sshConfig.proxyId)) {
+        setSelectionError(t("SSH 代理路径已变化，请重新打开连接。"));
+        return;
+      }
       if (tmuxChoice === NEW_TMUX_SESSION) {
         const normalizedName = newTmuxSessionName.trim();
         if (!isValidTmuxSessionName(normalizedName)) {
@@ -420,7 +431,7 @@ export function SshBackgroundModeDialog({
                             const hasAttachedClients = tmuxSession.attachedClients > 0;
                             const attachedClientsBlocked = hasAttachedClients && !detachOtherClients;
                             const unavailable = usedByAnotherTab || attachedClientsBlocked;
-                            const tagKey = sshConfig ? getTmuxSessionTagsKey(sshConfig, tmuxSession) : undefined;
+                            const tagKey = sshConfig ? getTmuxSessionTagsKey(sshConfig, tmuxSession, connector.getSshRouteKey?.()) : undefined;
                             const tags = tagKey ? tagsBySession[tagKey] : undefined;
                             const tagSummary = tags?.length ? t("标签：{tags}", { tags: tags.join(" · ") }) : undefined;
                             const tagAction = tags?.length ? t("编辑标签") : t("添加标签");

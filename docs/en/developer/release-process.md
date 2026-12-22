@@ -113,7 +113,9 @@ Do not move or reuse a tag after a build failure. Correct the cause and rerun fa
 
 ## Dual-source In-app Updates
 
-The app queries the GitHub Releases API, probes the installer URL, then queries the Gitee Release page. It chooses the newer available version and prefers GitHub on ties. See [REL-01](../spec/platform.md#rel-01) for selection and failure handling.
+The app queries the GitHub Releases API and Gitee Release page concurrently. If the GitHub API query fails, the app also reads `SHA256SUMS.txt` via [GitHub's latest release asset link](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases). It matches the filenames above to identify the version and platform and pins the download URL to the corresponding tag. Review the manifest patterns in `update-config.ts` when changing artifact names.
+
+Checks skip installer download probes. The app selects the newer matching installer and prefers GitHub on ties. If GitHub cannot confirm a version and Gitee offers no update, manual checks report that the latest version could not be confirmed. See [REL-01](../spec/platform.md#rel-01).
 
 Installer filenames on Gitee must retain the `LazyTerm` prefix and three-component numeric version for the page parser to recognize them. After release, manually run Check for updates once from networks where GitHub is reachable and unreachable.
 

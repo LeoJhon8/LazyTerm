@@ -1,3 +1,4 @@
+import { tCurrent, type TranslationKey } from "@/i18n";
 import { getErrorMessage } from "@/lib/errorUtils";
 import type {
   ConnectionErrorCategory,
@@ -65,6 +66,28 @@ export function createConnectionFailure(
   };
 }
 
+const proxyErrors = {
+  SSH_PROXY_ROUTE_CHANGED: ["CONFIG_INVALID", "SSH 代理路径已变化，请重新打开连接。"],
+  SSH_PROXY_SOCKS_LENGTH: ["CONFIG_INVALID", "SOCKS5 用户名和密码各需 1 到 255 个 UTF-8 字节。"],
+  SSH_PROXY_HTTP_USERNAME: ["CONFIG_INVALID", "HTTP Basic 用户名不能包含半角冒号。"],
+  SSH_PROXY_INVALID: ["CONFIG_INVALID", "SSH 代理配置无效，请检查代理或跳板机。"],
+  SSH_PROXY_CREDENTIAL: ["CONFIG_INVALID", "代理凭据不可用，请检查凭据并解锁保险库。"],
+  SSH_PROXY_UNREACHABLE: ["NETWORK_UNREACHABLE", "无法连接代理服务器。"],
+  SSH_PROXY_TIMEOUT: ["CONNECT_TIMEOUT", "连接代理超时。"],
+  SSH_PROXY_AUTH: ["AUTH_REJECTED", "代理认证失败，请检查代理或跳板机的登录信息。"],
+  SSH_PROXY_TRUST: ["HOST_KEY_CHANGED", "跳板机主机身份校验失败。"],
+  SSH_PROXY_PROTOCOL: ["PROTOCOL_NEGOTIATION_FAILED", "代理协议协商失败。"],
+  SSH_PROXY_TARGET: ["NETWORK_UNREACHABLE", "代理无法连接目标主机。"],
+  SSH_PROXY_FORWARD: ["PROTOCOL_NEGOTIATION_FAILED", "代理拒绝转发到目标主机。"],
+} as const satisfies Record<string, readonly [ConnectionErrorCode, TranslationKey]>;
+
+export function sshProxyFailure(details: string) {
+  const key = details.split(":", 1)[0];
+  if (!Object.prototype.hasOwnProperty.call(proxyErrors, key)) return;
+  const [code, message] = proxyErrors[key as keyof typeof proxyErrors];
+  return { code, summary: tCurrent(message) };
+}
+
 export function classifyConnectionFailure(
   protocol: SessionProtocol,
   error: unknown,
@@ -77,6 +100,12 @@ export function classifyConnectionFailure(
   const technicalDetails = getErrorMessage(error);
   const normalized = technicalDetails.toLowerCase();
   const stage = options.stage ?? "transport";
+
+  const proxy = protocol === "ssh" && sshProxyFailure(technicalDetails);
+  if (proxy) {
+    return createConnectionFailure(proxy.code, technicalDetails,
+      proxy.code === "AUTH_REJECTED" ? "authentication" : proxy.code === "HOST_KEY_CHANGED" ? "security" : "transport");
+  }
 
   if (protocol === "rdp") {
     // Native codes are stable across Windows display languages. Do not depend

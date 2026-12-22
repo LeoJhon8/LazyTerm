@@ -191,6 +191,8 @@ Regular button color, dialog and toast transitions take 150ms. Respect `prefers-
 
 ## UI-10
 
+Only the desktop window with keyboard focus handles [view shortcuts](./workspace.md#work-05). They never reserve system-wide hotkeys. Active menus, dialogs and IME composition retain their input. Keys consumed by view switching must not reach the terminal or trigger browser defaults.
+
 **Keyboard and copy.** Preserve component semantics, Tab order and `focus-visible` indicators. Keep `ring-focus ring-ring` on inputs and the relevant focus outlines on lists and tabs. Route keys to the active menu or dialog and restore focus through the existing path when it closes. Prevent those keys from reaching the terminal. See [TERM-01](./terminal.md#term-01) for terminal input.
 
 - Supply localized `aria-label` or `sr-only` names for icon-only controls. Hide decorative graphics from assistive technology. Hover hints are supplementary. Errors, selection and connection phases need cues beyond hue.

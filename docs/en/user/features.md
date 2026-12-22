@@ -25,6 +25,15 @@ If an ordinary local shell keeps exiting shortly after startup, LazyTerm retries
 
 On desktop, New Connection and Quick Connect share the same connection type order. Click to select a type or drag anywhere on its row to reorder it. The arrow changes to a closed hand when dragging starts. Release at the insertion line or outlined grid cell. Your current form and its contents stay in place.
 
+### SSH Proxies
+
+1. Open **Settings → Proxies → New proxy** or select **New proxy** on an SSH form. Saved proxies are reusable.
+2. For **SOCKS5** or **HTTP CONNECT**, enter the proxy host and port. The default ports are 1080 and 8080 respectively. For authentication, add a shared username and password in Credentials and select it here. SOCKS5 usernames and passwords each require 1–255 UTF-8 bytes. HTTP Basic usernames cannot contain a colon. Both methods send proxy credentials without encryption. Use them only on trusted networks.
+3. For an **SSH jump host**, select a saved direct SSH connection that permits TCP forwarding to the target. Only one hop is supported. If prompted, sign in to each host shown in the dialog.
+4. When creating, editing or quickly connecting, enter the final target host and port and select the SSH proxy. The proxy resolves target names. Direct access is the default.
+
+Reconnects, tmux and desktop SFTP use the same selection. Edits take effect on the next connection. Renaming alone preserves reuse. After changing the proxy endpoint, protocol or login user, refresh the tmux list. If the old SFTP session disconnects, reopen the file manager from the intended connection and check the directory before transferring files. Deletion keeps credentials and references. Select a replacement or explicitly choose Direct. LazyTerm never falls back to direct access on proxy failure. Other protocols, AI, Git and updates are unaffected.
+
 ## Session Tree and Credentials
 
 The session tree stores and organizes reusable configuration:
@@ -124,6 +133,6 @@ The default permission runs only allowlisted read-only commands automatically an
 - `localStorage` is the source of truth for user configuration.
 - Selecting a Git repository saves its location. Sync writes the configuration to `lazy-term-config.json`. Push commits only that file, then pushes the current branch.
 - After a pull, LazyTerm validates the configuration bundle and reloads only after a successful import. Reloading disconnects active sessions.
-- Restoring a JSON backup validates session profiles, quick commands and credentials first. If the backup uses a master password, enter it to verify the vault. If a Git folder is configured, confirming the restore also updates its configuration file.
+- Restoring a JSON backup validates session profiles, SSH proxies, quick commands and credentials first. If the backup uses a master password, enter it to verify the vault. If a Git folder is configured, confirming the restore also updates its configuration file.
 - SSH, RDP, VNC, and Telnet ports must be whole numbers from 1 to 65535. JSON backup and Git sync check these ports. When an older configuration contains an invalid port, correct the named session and retry.
-- Windows, macOS and Android select the newer available GitHub or Gitee installer and prefer GitHub for equal versions.
+- Windows, macOS and Android select the newer matching installer published on GitHub or Gitee and prefer GitHub for equal versions. Checks can find an update even if the installer host is unreachable. Download errors appear when you start the download. If GitHub cannot be checked and Gitee has no newer installer, About & Updates reports that the latest version could not be confirmed. Try checking again later.

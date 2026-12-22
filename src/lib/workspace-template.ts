@@ -276,6 +276,7 @@ function toSessionData(session: WorkspaceTemplateSession): NewTerminalSession {
       sshTmuxPersistenceEnabled: true,
       sshTmuxSessionName: session.sshTmux.sessionName,
       sshTmuxAttachOnly: session.sshTmux.attachOnly,
+      sshTmuxRoute: session.sshTmux.route,
     } : {}),
   };
 }

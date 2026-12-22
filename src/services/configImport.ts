@@ -1,4 +1,5 @@
 import { tCurrent } from "@/i18n";
+import { isProxyId, isSshProxy, type SshProxy } from "@/lib/ssh-proxy";
 import { isNetworkPort } from "@/lib/network-port";
 import { appStorage } from "@/services/appStorage";
 import { CREDENTIAL_VAULT_STORAGE_KEY, serializeVaultDocument } from "@/lib/credential-vault";
@@ -70,6 +71,7 @@ function validateSession(type: string, config: unknown, name: string) {
       throw new Error(tCurrent("会话“{name}”的端口无效，请填写 1 到 65535 之间的整数。", { name }));
     }
     if (type === "ssh") {
+      requireValid((config.proxyId === undefined || isProxyId(config.proxyId)) && config.proxy === undefined);
       requireValid(config.authType === "password" || config.authType === "privateKey");
     }
   }
@@ -148,14 +150,21 @@ export function parseCommands(value: unknown): QuickCommand[] {
   return commands;
 }
 
+export function parseProxies(value: unknown): SshProxy[] | undefined {
+  if (value === undefined) return;
+  requireValid(Array.isArray(value) && hasUniqueIds(value) && value.every(isSshProxy));
+  return value;
+}
+
 export function parseBackup(json: string) {
   const data: unknown = JSON.parse(json);
   requireValid(isRecord(data) && data.version === "1.0");
   const nodes = data.sshProfiles === undefined ? undefined : parseProfiles(data.sshProfiles);
   const commands = data.quickCommands === undefined ? undefined : parseCommands(data.quickCommands);
   const vault = data.credentialVault == null ? undefined : parseVault(data.credentialVault);
-  requireValid(nodes?.length || commands || vault);
-  return { nodes, commands, vault };
+  const proxies = parseProxies(data.sshProxies);
+  requireValid(nodes?.length || commands || vault || proxies);
+  return { nodes, commands, vault, proxies };
 }
 
 export type Backup = ReturnType<typeof parseBackup>;
@@ -178,12 +187,14 @@ export function writeConfig(entries: Map<string, string>) {
   }
 }
 
-export async function restoreBackup({ nodes, commands, vault }: Backup, password: string) {
+export async function restoreBackup({ nodes, commands, vault, proxies }: Backup, password: string) {
   const entries = new Map<string, string>();
-  if (nodes?.length) {
+  if (nodes?.length || proxies) {
     const { name, version } = useSshProfilesStore.persist.getOptions();
     requireValid(name);
-    entries.set(name, JSON.stringify({ state: { nodes }, version }));
+    const current = useSshProfilesStore.getState();
+    const state = { nodes: nodes?.length ? nodes : current.nodes, proxies: proxies ?? current.proxies };
+    entries.set(name, JSON.stringify({ state, version }));
   }
   if (commands) {
     const { name, version } = useQuickCommandsStore.persist.getOptions();
@@ -194,9 +205,9 @@ export async function restoreBackup({ nodes, commands, vault }: Backup, password
   await restoreWithVault(vault, password, () => {
     writeConfig(entries);
     // Both stores use synchronous local storage. Do not publish partially written data.
-    if (nodes?.length) void useSshProfilesStore.persist.rehydrate();
+    if (nodes?.length || proxies) void useSshProfilesStore.persist.rehydrate();
     if (commands) void useQuickCommandsStore.persist.rehydrate();
   });
   if (useCredentialsStore.getState().status === "unlocked") await migrateProfileCredentials();
-  return (nodes?.length ?? 0) + (commands?.length ?? 0) + (vault?.credentials.length ?? 0);
+  return (nodes?.length ?? 0) + (proxies?.length ?? 0) + (commands?.length ?? 0) + (vault?.credentials.length ?? 0);
 }

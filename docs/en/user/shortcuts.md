@@ -2,14 +2,14 @@
 
 > [简体中文](../../user/shortcuts.md) | **English**
 
-## Global and Workspace
+## Desktop Workspace
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl + Shift + F` | Toggle focus mode |
+| `Ctrl + Shift + F` (`Command + Shift + F` on macOS) | Toggle focus mode |
 | `F11` | Toggle immersive mode |
 
-View-mode shortcuts are registered through Tauri global shortcuts. If registration fails, LazyTerm falls back to key listeners inside the application window. A shortcut may not fire if the operating system or another application has already claimed it.
+Only the focused workspace responds to these shortcuts. When the installed app and Dev run together, switch windows to choose which one responds. Holding a key toggles the mode once. LazyTerm leaves these shortcuts available when another app has focus.
 
 ## Desktop connection forms
 

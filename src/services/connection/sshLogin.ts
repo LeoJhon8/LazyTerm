@@ -5,11 +5,91 @@ import { IS_ANDROID } from "@/lib/platform";
 import { createConnectionFailure } from "@/services/connection/connectionErrors";
 import { resolveSshCredential, useCredentialsStore } from "@/store/credentials";
 import { useSettingsStore } from "@/store/settings";
-import type { SshLoginChoice } from "@/store/ssh-password-prompt";
+import { directJump, isProxyCredential, isSshProxy, proxyCredentialError, sshRouteKey } from "@/lib/ssh-proxy";
+import { useSshProfilesStore } from "@/store/ssh-profiles";
+import { requestSshPassword, type SshLoginChoice } from "@/store/ssh-password-prompt";
 import type { SSHConfig } from "@/types/terminal";
 
 export function needsSshLogin(config: SSHConfig): boolean {
   return config.authType === "password" && !config.password;
+}
+
+export interface JumpLogin {
+  key?: string;
+  choice?: SshLoginChoice;
+}
+
+function jumpLoginKey(proxyId: string, profileId: string, jump: SSHConfig) {
+  return JSON.stringify([proxyId, profileId, jump.host, jump.port, jump.username]);
+}
+
+// Empty is direct. A broken reference must never match an earlier route.
+export function getSshRouteKey(proxyId?: string, temporary?: JumpLogin): string | null {
+  if (proxyId === undefined) return "";
+  const { proxies, nodes } = useSshProfilesStore.getState();
+  const proxy = proxies.find((item) => item.id === proxyId);
+  if (!isSshProxy(proxy)) return null;
+  if (proxy.kind === "jump") {
+    const jump = directJump(nodes.find((node) => node.id === proxy.profileId));
+    if (!jump) return null;
+    const resolved = resolveSshCredential(jump);
+    const choice = temporary?.choice;
+    const useTemporaryUser = choice && "credentialId" in choice && needsSshLogin(resolved)
+      && temporary.key === jumpLoginKey(proxy.id, proxy.profileId, resolved);
+    return sshRouteKey(proxy, jump, useTemporaryUser ? choice.username : resolved.username);
+  }
+  if (!proxy.credentialId) return sshRouteKey(proxy, proxy);
+  const vault = useCredentialsStore.getState();
+  const credential = vault.getCredential(proxy.credentialId);
+  if (!isProxyCredential(credential, vault.status === "unlocked") || proxyCredentialError(proxy.kind, credential)) return null;
+  return sshRouteKey(proxy, proxy, credential?.username);
+}
+
+export async function prepareSshProxy(target: SSHConfig, signal: AbortSignal, temporary?: JumpLogin) {
+  if (target.proxyId === undefined) return { proxy_route: undefined, proxy: undefined };
+  const { proxies, nodes } = useSshProfilesStore.getState();
+  const proxy = proxies.find((item) => item.id === target.proxyId);
+  if (!isSshProxy(proxy)) throw new Error("SSH_PROXY_INVALID");
+  const { id: proxyId, kind } = proxy;
+  if (proxy.kind === "jump") {
+    const direct = directJump(nodes.find((node) => node.id === proxy.profileId));
+    if (!direct || (direct.host.trim().toLowerCase() === target.host.trim().toLowerCase() && direct.port === target.port)) {
+      throw new Error("SSH_PROXY_INVALID");
+    }
+    const jump = resolveSshCredential(direct);
+    const key = jumpLoginKey(proxyId, proxy.profileId, jump);
+    let login: SshLoginChoice | undefined;
+    if (needsSshLogin(jump)) {
+      const choice = temporary?.key === key && temporary.choice
+        ? temporary.choice : await requestSshPassword(jump, signal, true);
+      if (!choice || signal.aborted) return null;
+      if (temporary) Object.assign(temporary, { key, choice });
+      login = choice;
+    }
+    const config = await prepareSshConnectConfig(jump, login).catch(() => {
+      throw new Error("SSH_PROXY_CREDENTIAL");
+    });
+    return {
+      proxy_route: sshRouteKey(proxy, config, config.username),
+      proxy: {
+        kind,
+        config: { ...config, keep_alive: jump.keepAlive, keep_alive_interval: jump.keepAliveInterval },
+      },
+    };
+  }
+
+  let auth;
+  if (proxy.credentialId) {
+    const vault = useCredentialsStore.getState();
+    const credential = vault.getCredential(proxy.credentialId);
+    if (vault.status !== "unlocked" || !credential || !isProxyCredential(credential, true)) {
+      throw new Error("SSH_PROXY_CREDENTIAL");
+    }
+    const error = proxyCredentialError(proxy.kind, credential);
+    if (error) throw new Error(error);
+    auth = { username: credential.username, password: credential.password };
+  }
+  return { proxy_route: sshRouteKey(proxy, proxy, auth?.username), proxy: { kind, host: proxy.host, port: proxy.port, auth } };
 }
 
 export async function prepareSshConnectConfig(config: SSHConfig, login?: SshLoginChoice) {

@@ -109,18 +109,25 @@ pub async fn create_ssh_session<R: Runtime>(
     let ready_timeout =
         Duration::from_millis(config.ready_timeout.unwrap_or(30_000).clamp(1_000, 120_000));
 
+    let mut opening_jump = matches!(&config.proxy, Some(crate::types::SshProxy::Jump { .. }));
     let readiness_result = tokio::time::timeout(ready_timeout, async {
-        // Only cap transport establishment. Authentication and PTY setup share
-        // the remaining session deadline, including keyboard-interactive auth.
+        // Jump login includes interactive authentication. Keep it inside the
+        // session deadline rather than the shorter single-transport limit.
+        let transport_timeout = if opening_jump {
+            ready_timeout
+        } else {
+            ready_timeout.min(Duration::from_secs(6))
+        };
         let progress = format!("terminal-stage-{session_id}");
         let _ = app.emit(&progress, "transport");
         let mut handle = ssh_auth::connect_transport(
             &config,
             known_hosts_path,
-            ready_timeout.min(Duration::from_secs(6)),
+            transport_timeout,
         )
         .await
         .inspect_err(|e| logging::error("SSH/connect", format!("连接失败: {e}")))?;
+        opening_jump = false;
         let _ = app.emit(&progress, "authentication");
         ssh_auth::authenticate_ssh(&mut handle, &config)
             .await
@@ -226,6 +233,9 @@ pub async fn create_ssh_session<R: Runtime>(
                 tmux_session_key.as_deref(),
             )
             .await;
+            if opening_jump {
+                return Err(super::ssh_proxy::TIMEOUT.into());
+            }
             return Err(format!(
                 "SSH 会话就绪超时（{} ms）",
                 ready_timeout.as_millis()

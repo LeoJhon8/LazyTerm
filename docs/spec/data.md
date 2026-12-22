@@ -31,6 +31,7 @@
 
 | 数据 | 本地键或归属 | JSON 备份 v1.0 | Git |
 | --- | --- | --- | --- |
+| SSH 代理（[SSH-04](./connections.md#ssh-04)，仅配置和引用） | `terminal-sessions-v10` 中的 `proxies` | `sshProxies` | 是 |
 | 会话树与模板 | `terminal-sessions-v10` | `sshProfiles` | 是 |
 | 快捷命令 | `lazy-term-quick-commands` | `quickCommands` | 是 |
 | 保险库文档（含 API Key 密文） | `lazy-term-credentials` | `credentialVault` | 是 |
@@ -42,6 +43,8 @@
 新增字段先确定归属、默认值、版本迁移、导入校验与缺失时的处理。改变备份或同步范围必须显式调整本表与对应序列化路径。AI 配置不随 Git 迁移，但保险库中的密文会随保险库迁移。
 
 兼容旧数据时，原 `ai-cli` 类型的会话和模板项[迁移为交互式本地终端](../../src/lib/local-terminal-migration.ts)，保留工作目录和启动命令，遵循 [CONN-04](./connections.md#conn-04) 的退出规则。
+
+代理列表缺失时旧安装默认为空，导入缺项保留本地代理，显式空列表或清空数据会清空代理。导入校验类型、唯一 ID、主机、端口和引用格式，不接受内联代理秘密。引用对象缺失时保留引用，按 SSH-04 阻止建连。
 
 ## DATA-02
 

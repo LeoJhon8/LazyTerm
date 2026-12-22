@@ -719,6 +719,7 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
     openSftpPanel({
       mode,
       sshSessionId: session.connector?.getBackendSessionId?.(),
+      sshRouteKey: session.connector?.getSshRouteKey?.(),
       targetNode: {
         id: session.id,
         type: "ssh",

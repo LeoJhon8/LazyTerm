@@ -61,7 +61,7 @@ For [connection type list](../../../src/components/dialogs/ConnectionTypeList.ts
 | Launch, reuse and duplication | Welcome, single and batch tree launches, Quick Connect, `TabBar` creation and duplication, [session-launch.ts](../../../src/lib/session-launch.ts), `tabs.ts` and `panes.ts` | Check first eligible reuse, pinning and interactive local exceptions. Duplicates run independently. Desktop and mobile plus buttons serve different purposes |
 | Splits, focus, drag and close | `TabBar`, `SortableTab`, `PaneContainer`, `PaneView`, [panes.ts](../../../src/store/panes.ts), tab drag state and resize coordination | Check moving a whole tree, ratios, maximize, rename, single and batch closing and cancellation. Focus affects input and quality. Layout changes preserve connections |
 | Pins and templates | `WorkspaceTemplateDialog`, [workspace-template.ts](../../../src/lib/workspace-template.ts), [pinned-tabs.ts](../../../src/lib/pinned-tabs.ts), restoration after unlock and legacy data | Check trees, font overrides, focus, startup command options, SSH attachment and credentials. Ordinary tabs, restored snapshots and explicitly opened templates differ in lifetime and sync scope |
-| Slots, sidebars and view modes | `default-slot-config.ts`, `slot-config.ts`, `activity-registry.tsx`, `LayoutSettings`, `SlotManager`, title bar, top/bottom slots, hover bar and `useViewMode` | Check normal, focus, immersive, shortcut fallback and reclaimed space. Separate the dynamic SFTP target from its persisted side. Collapsing a panel preserves tasks |
+| Slots, sidebars and view modes | `default-slot-config.ts`, `slot-config.ts`, `activity-registry.tsx`, `LayoutSettings`, `SlotManager`, title bar, top/bottom slots, hover bar and `useViewMode` | Check normal, focus, immersive and reclaimed space. Check focus across instances, key routing and listener cleanup under [UI-10](./frontend-design.md#ui-10). Separate the dynamic SFTP target from its persisted side. Collapsing a panel preserves tasks |
 
 ## LINK-03
 
@@ -76,7 +76,9 @@ For [connection type list](../../../src/components/dialogs/ConnectionTypeList.ts
 
 ## LINK-04
 
-**Vault, authentication, host trust and tmux**　[VAULT-01 and VAULT-02](./data.md) · [SSH-01 through SSH-03](./connections.md#ssh-01) · [DESK-02](./remote-desktop.md#desk-02)
+For [SSH proxies](./connections.md#ssh-04), check settings, all three forms, credentials, jump nodes, reconnects, independent and reused tmux, SFTP fallback, mobile, templates and backups. Compare live and configured routes after same-ID endpoint or jump edits. Check credential limits, disconnect and timeout classification, and transfer readiness after SFTP recovery.
+
+**Vault, authentication, host trust and tmux**　[VAULT-01 and VAULT-02](./data.md) · [SSH-01 through SSH-04](./connections.md#ssh-01) · [DESK-02](./remote-desktop.md#desk-02)
 
 | Trigger | Review together | Differences and expected outcomes |
 | --- | --- | --- |
@@ -186,6 +188,7 @@ For every basic interaction, trace the state from its source to every presentati
 
 | Trigger | Review together | Differences and expected outcomes |
 | --- | --- | --- |
+| Application identifier or data directory | Tauri configuration, [startup](../../../src-tauri/src/lib.rs), WebView user data, [local configuration](./data.md#data-01) and update cache | Check desktop Dev and installed app directory separation under PLAT-01. Check Demo, mobile and release package identifiers separately |
 | Tauri command, event, channel or error | TS types, Connector/Service, [tauri.ts](../../../src/services/tauri.ts), Rust arguments, `types.rs`, `protocol/mod.rs`, [lib.rs](../../../src-tauri/src/lib.rs), [capabilities](../../../src-tauri/capabilities/), logs and error mappings on both sides | Check names, optional fields, binary formats, ordering, listener registration/removal, session isolation, cancellation and cleanup. Check registration and permissions by platform. Avoid expanding permissions on platforms that do not use the capability |
 | Error codes and diagnostics | Rust `error.rs` and `logging.rs`, frontend `logger.ts`, `errorUtils.ts`, `connectionErrors.ts`, [connectionErrorService.ts](../../../src/services/connectionErrorService.ts), status messages and troubleshooting | Follow error classes through retry policy, user feedback and technical details. Translations preserve classification. Keep sensitive data out of logs and error details |
 | Dependencies, native libraries, FFI and sidecars | `package.json`, `Cargo.toml`, matching lockfiles, `build.rs`, wrappers, native process protocol, platform Tauri configurations, [setup and packaging scripts](../../../scripts/), CI and [third-party notices](../../../THIRD_PARTY_NOTICES.md) | Distinguish Windows runtimes and sidecar, macOS dynamic libraries, Linux source dependencies and mobile conditional compilation. Check architecture, bundled files, runtime lookup, exit and licensing |
@@ -197,7 +200,7 @@ For every basic interaction, trace the state from its source to every presentati
 
 | Trigger | Review together | Differences and expected outcomes |
 | --- | --- | --- |
-| Update sources, comparison, download and install | `update-config.ts`, `updateService.ts`, `useUpdateNotification`, `AboutSettings`, notification targets, `updater.rs` and Android installer plugin | Compare automatic and manual checks, GitHub and Gitee, architecture, asset naming, progress, checksum availability and failure recovery. Keep silent and user-triggered feedback distinct |
+| Update sources, comparison, download and install | `update-config.ts`, `updateService.ts`, `useUpdateNotification`, `AboutSettings`, notification targets, `updater.rs` and Android installer plugin | Check the GitHub API, fallback checksum manifest and Gitee page. Distinguish available updates, unconfirmed versions and failed downloads. Review architecture, asset names, progress, checksum availability and recovery. Keep automatic failures silent and manual feedback visible |
 | Versions, artifacts or distribution | [update-version.js](../../../scripts/update-version.js), version files in REL-02, tag, [workflows](../../../.github/workflows/), package naming, signatures, checksums, provenance, release notes and downloads | Check asset names against updater selection. Separate official releases, iOS debug artifacts, source distribution, Gitee branch mirroring and release assets |
 | Icons, name or identity | `AppLogo`, `ConnectionLogo`, `brand.css`, favicons, [icon assets](../../../src-tauri/icons/), installer and shortcuts, macOS and Android icons, About and README | Separate in-app marks from platform icons. A display name change does not automatically change package identity, storage, update URLs or signing identity |
 | Feature, entry point or maintenance process | Both SPEC languages, both READMEs and documentation indexes, user guides, shortcuts, troubleshooting, architecture, development and release guides, contributor guide and PR template | Update affected instructions only. Preserve historical release records and link to the owning clause. Add new independent entry points here and in the appropriate indexes |

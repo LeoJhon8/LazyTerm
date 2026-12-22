@@ -83,6 +83,7 @@ LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把�
 
 ### 远程访问与传输
 
+- **[SSH 代理](./docs/user/features.md#ssh-代理)** 可为每个连接选择 SOCKS5、HTTP CONNECT 或单级 SSH 跳板机。重连、tmux 和桌面 SFTP 沿用该选择。
 - **Android SSH 真机版**：支持 ARM64 Android 设备，提供 SSH 配置、多终端标签、历史命令、快捷命令、主题、移动端按键栏、后台保活与应用内更新。
 - **两条 RDP 路径**：FreeRDP 在 WebView 内通过 Canvas 渲染；Windows 可选 MsTscAx 原生宿主。
 - **完整 VNC 交互**：支持区域帧、远端光标、剪贴板、文本输入、组合键和远端尺寸调整。

@@ -1,3 +1,4 @@
+import type { SshProxy } from "@/lib/ssh-proxy";
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { RDPConfig, SSHConfig, VNCConfig, SerialConfig, TelnetConfig, LocalConfig, SessionProtocol } from "@/types/terminal";
@@ -120,6 +121,7 @@ function normalizeNodes(nodes: StoredSessionNode[]): SessionNode[] {
 }
 
 interface SSHProfilesState {
+  proxies: SshProxy[];
   nodes: SessionNode[];
   ensureRoot: () => void;
   syncRootFolderName: () => void;
@@ -178,6 +180,7 @@ export const useSshProfilesStore = create<SSHProfilesState>()(
   persist(
     (set, get) => ({
       nodes: [],
+      proxies: [],
 
       ensureRoot: () => {
         const { nodes } = get();
@@ -407,10 +410,11 @@ export const useSshProfilesStore = create<SSHProfilesState>()(
       name: "terminal-sessions-v10",
       storage: createJSONStorage(() => appStorage),
       merge: (persistedState, currentState) => {
-        const persisted = persistedState as { nodes?: StoredSessionNode[] } | undefined;
+        const persisted = persistedState as { nodes?: StoredSessionNode[]; proxies?: SshProxy[] } | undefined;
 
         return {
           ...currentState,
+          proxies: persisted?.proxies ?? currentState.proxies,
           nodes: normalizeNodes(persisted?.nodes ?? currentState.nodes),
         };
       },

@@ -244,6 +244,7 @@ src-tauri/
       ssh.rs               # SSH shell
       ssh/tmux.rs          # tmux
       ssh_auth.rs          # SSH 连接与认证
+ssh_proxy.rs         # SOCKS5、HTTP CONNECT 与单级 SSH direct-tcpip 通道
       sftp.rs              # SFTP 浏览与会话管理
       sftp/                # 传输、取消与同名文件确认
       telnet.rs            # Telnet
@@ -277,7 +278,7 @@ src-tauri/
 | tmux 远端会话缓存与标签 | `ssh-tmux-sessions.ts`、`tmux-session-tags.ts` | localStorage | 否 |
 | 通知、设置弹窗状态 | `notifications.ts`、`settings-dialog.ts` | 仅本次运行 | 否 |
 | 终端与界面设置 | `settings.ts` | localStorage | 是 |
-| 会话树与工作区模板 | `ssh-profiles.ts` | localStorage | 是 |
+| 会话树、SSH 代理与工作区模板 | `ssh-profiles.ts` | localStorage | 是 |
 | 快捷命令 | `quick-commands.ts` | localStorage | 是 |
 | 插槽模块布局 | `slot-config.ts` | localStorage | 是 |
 | 凭据保险库密文 | `credentials.ts` | localStorage | 是 |

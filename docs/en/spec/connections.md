@@ -2,7 +2,7 @@
 
 > [简体中文](../../spec/connections.md) | **English** · [SPEC index](../../../SPEC_EN.md) · [Workspaces](./workspace.md) · [Terminals](./terminal.md) · [Credentials](./data.md) · [Protocol impact](./change-impact.md#link-03) · [SSH impact](./change-impact.md#link-04)
 
-[Protocols](#conn-01) · [State](#conn-02) · [Retries](#conn-03) · [Local exit](#conn-04) · [SSH login](#ssh-01) · [Trust](#ssh-02) · [tmux](#ssh-03)
+[Protocols](#conn-01) · [State](#conn-02) · [Retries](#conn-03) · [Local exit](#conn-04) · [SSH login](#ssh-01) · [Trust](#ssh-02) · [tmux](#ssh-03) · [SSH proxies](#ssh-04)
 
 ## CONN-01
 
@@ -46,7 +46,7 @@ DNS failure, unreachable network, connection refusal or timeout, I/O timeout, re
 
 **Login.** If password mode still lacks a password after credential resolution, prompt for a stored credential, private key or password. Explicit blank submission tries passwordless authentication. Cancellation reports `authentication-cancelled` without automatic prompts. Automatic recovery may reuse a temporary selection only with the same host, port and username in password mode with a missing password. Manual reconnect discards the old Connector's temporary choice.
 
-The SSH terminal backend has a 30-second default readiness deadline clamped to 1–120 seconds. Transport gets at most the smaller of that deadline and 6 seconds. Authentication, including interactive authentication, and session setup share the remaining time. Frontend login input precedes this deadline. Ordinary SSH terminals default to a 60-second keepalive interval. Port 2222 omits keepalive parameters.
+The SSH terminal backend has a 30-second default readiness deadline clamped to 1–120 seconds. Direct, SOCKS5 and HTTP CONNECT transport gets at most the smaller of that deadline and 6 seconds. Single-hop SSH shares the overall deadline per SSH-04. Authentication, including interactive authentication, and session setup share the remaining time. Frontend login input precedes this deadline. Ordinary SSH terminals default to a 60-second keepalive interval. Port 2222 omits keepalive parameters.
 
 ## SSH-02
 
@@ -60,4 +60,19 @@ The session tree can list, create, attach to and end remote tmux sessions by SSH
 
 Skip the SSH startup command when restoring an existing tmux session. Disabling background mode leaves an active tmux session and its remote work running. Ending remote tmux requires confirmation, terminates its programs and disconnects attached clients without automatic reconnect. On `tmux-ended`, disable background mode and tmux recovery for the tab. Manual reconnect opens ordinary SSH.
 
-**Implementation**　[`terminal.ts`](../../../src/types/terminal.ts) · [`tabs.ts`](../../../src/store/tabs.ts) · [`ConnectorFactory.ts`](../../../src/connectors/ConnectorFactory.ts) · [`ConnectionSupervisor.ts`](../../../src/services/connection/ConnectionSupervisor.ts) · [`connectionErrors.ts`](../../../src/services/connection/connectionErrors.ts) · [`SshConnector.ts`](../../../src/connectors/SshConnector.ts) · [`ssh.rs`](../../../src-tauri/src/protocol/ssh.rs) · [`ssh_auth.rs`](../../../src-tauri/src/protocol/ssh_auth.rs)
+## SSH-04
+
+**Per-connection SSH proxies.** Manage named proxies in desktop and mobile settings. Create, quick connect and edit offer direct access, saved proxies and proxy creation. An omitted selection, including legacy data, means direct. Explicit saves create reusable profiles. Edits affect subsequent connections only. Confirm deletion and keep references and credentials. Report broken references and require a new selection. Never silently connect directly.
+
+- SOCKS5 (default 1080) and HTTP CONNECT (default 8080) require a host and a CONN-01 port. Use anonymous access or a shared vault credential with username and password for username/password or Basic authentication respectively. Warn that the proxy link is unencrypted and requires a trusted network. Let the proxy resolve target names.
+- A single SSH jump references a saved direct SSH node. Apply SSH-01 and SSH-02 separately to both hosts. Prompt for missing passwords and stop on cancellation. Only forward TCP to the target. Skip startup commands and tmux on the jump. Reject missing nodes, loops and multiple hops.
+- Apply the selection to terminals, automatic and manual reconnects, pins, templates, tmux management and attachment, and standalone SFTP. Reuse active SSH without another login and use the configured route on fallback. For proxied standalone SFTP, prompt for a missing target password per SSH-01. Separate tmux caches, tags and occupancy checks by proxy. Other protocols and app traffic stay unchanged.
+- Include negotiation in the transport deadline. Distinguish proxy reachability, authentication, jump trust, forwarding and target SSH failures. Follow CONN-03. Never bypass a failed proxy or log secrets.
+
+**Route and recovery.** In addition to the proxy ID, distinguish routes by protocol, actual proxy host, port and proxy username. Use the referenced direct host, port and login user for a jump. Renames preserve identity. Never include passwords or keys. Live connections retain their actual route. The tree and new operations resolve current settings. Scope tmux lists, tags, reservations, attachments and termination to the same route. Never use stale caches or connections for changed or invalid routes. Do not automatically carry tmux recovery or temporary logins across routes. See SFTP-01. Host trust remains governed by SSH-02.
+
+**Timeouts and failures.** The jump handshake, authentication, forwarding and target handshake share the remaining SSH-01 readiness budget. Disconnections, network errors and timeouts during jump authentication are retryable under CONN-03. Rejections and invalid keys are terminal. SOCKS5 usernames and passwords each require 1–255 UTF-8 bytes. HTTP Basic usernames cannot contain a colon. Check available credentials in both proxy editors, all three SSH forms and before connecting. Report the specific limit without revealing secrets and block invalid submissions or connections.
+
+**Acceptance**　After changing a proxy from A to B, tmux operations on an identically named private target must never use A. Renaming alone preserves reuse. Reconnect, browse files and refresh tmux independently for a private name through the same jump. After proxy deletion a fresh connection fails even if direct access is possible.
+
+**Implementation**　[`terminal.ts`](../../../src/types/terminal.ts) · [`tabs.ts`](../../../src/store/tabs.ts) · [`ConnectorFactory.ts`](../../../src/connectors/ConnectorFactory.ts) · [`ConnectionSupervisor.ts`](../../../src/services/connection/ConnectionSupervisor.ts) · [`connectionErrors.ts`](../../../src/services/connection/connectionErrors.ts) · [`SshConnector.ts`](../../../src/connectors/SshConnector.ts) · [`ssh.rs`](../../../src-tauri/src/protocol/ssh.rs) · [`ssh_auth.rs`](../../../src-tauri/src/protocol/ssh_auth.rs) · [`ssh_proxy.rs`](../../../src-tauri/src/protocol/ssh_proxy.rs) · [`ProxySettings.tsx`](../../../src/components/settings/ProxySettings.tsx)

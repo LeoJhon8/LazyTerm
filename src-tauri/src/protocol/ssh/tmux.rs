@@ -126,7 +126,8 @@ pub(super) fn validated_tmux_session_name(config: &SshConnectConfig) -> Result<O
 
 pub(super) fn tmux_session_reservation_key(config: &SshConnectConfig, tmux_session_name: &str) -> String {
     format!(
-        "{}\0{}\0{}\0{}",
+        "{}\0{}\0{}\0{}\0{}",
+        config.proxy_route.as_deref().unwrap_or_default(),
         config.host.trim().to_ascii_lowercase(),
         config.port,
         config.username,

@@ -4,8 +4,9 @@ import { appStorage } from "@/services/appStorage";
 import { logger } from "@/lib/logger";
 import type { SSHConfig, SshTmuxCapability } from "@/types/terminal";
 
-export function getSshTmuxTargetKey({ host, port, username }: Pick<SSHConfig, "host" | "port" | "username">): string {
-  return JSON.stringify([host.trim().toLowerCase(), port, username]);
+export function getSshTmuxTargetKey({ host, port, username }: Pick<SSHConfig, "host" | "port" | "username">, route: string | null): string {
+  // Preserve legacy direct keys, but never match stale proxy-ID-only caches.
+  return JSON.stringify([host.trim().toLowerCase(), port, username, ...(route === "" ? [] : [{ route }])]);
 }
 
 interface SshTmuxSessionsState {

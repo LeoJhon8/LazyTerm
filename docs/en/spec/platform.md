@@ -6,6 +6,8 @@
 
 ## PLAT-01
 
+**Desktop application identifiers.** Desktop Dev uses `com.lazy.term.dev` before Tauri creates any windows. The installed app keeps `com.lazy.term`. When both run, directories derived from the identifiers stay separate, including the default WebView2 user data folders on Windows. Dev starts fresh when its directory is empty, leaves earlier data in place and never falls back to the installed app's directory if initialization fails. Demo and mobile retain their own identifiers.
+
 **Availability.** Filter entry points by platform and respect backend capabilities. Desktop provides multi-protocol workspaces, SFTP, AI, backups and Git sync. Mobile focuses on SSH and excludes local shells, Telnet, serial, RDP, VNC, SFTP, desktop splits and templates, AI and Git sync.
 
 | Platform | Distribution | In-app package |
@@ -29,9 +31,12 @@ With background service enabled, count connecting, authenticating, connected and
 
 **Update discovery.** On supported platforms, check 30 seconds after startup unless the last automatic check was less than 24 hours ago. Save the timestamp before the request and keep failures silent. Avoid repeated automatic reminders for the same version. The About page supports manual checks, downloads and installation.
 
-1. Request the latest GitHub Release, match the installer and probe asset reachability. Then query the Gitee Release page. Source requests have a 5-second timeout.
-2. Compare the three numeric components of both available versions. Choose the newer, preferring GitHub on ties. Use a sole available source. Report an error if neither is available. Offer updates only above the installed version.
-3. For Android GitHub assets, validate a matching SHA-256 digest when available and fail on mismatch. Hand installation to the system installer. This optional check does not cover every platform and source.
+1. Automatic and manual checks query the latest GitHub Release and the Gitee Release page concurrently. Each request has a five-second timeout including the response body. If the GitHub API query fails, try the latest release's `SHA256SUMS.txt` from the same repository. Accept only [REL-02](#rel-02) filenames for the platform and architecture and pin the download URL to the corresponding version tag.
+2. A matching installer listed by GitHub qualifies for comparison without probing its download URL. Report download failures when the user starts a download or update. Compare the three numeric components, prefer GitHub on ties and offer only versions newer than the installed one.
+3. A failed Gitee query does not invalidate a GitHub result. If GitHub cannot confirm a matching version, offer a newer Gitee installer when available. Otherwise, manual checks report that the latest version could not be confirmed and automatic checks stay silent. An outdated mirror alone cannot establish that the app is up to date.
+4. For Android GitHub assets, validate a matching SHA-256 digest when available and fail on mismatch. Hand installation to the system installer. This optional check does not cover every platform and source.
+
+**Acceptance example**　In TUN mode, if GitHub lists a newer version and Gitee lists an older one than the installed version, offer the GitHub update even when the download host is temporarily unreachable. If both the API and fallback manifest fail, the same Gitee result leaves the latest version unconfirmed.
 
 ## REL-02
 

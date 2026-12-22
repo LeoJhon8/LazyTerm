@@ -14,6 +14,7 @@ export interface WorkspaceTemplateSession {
   sshTmux?: {
     sessionName: string;
     attachOnly?: boolean;
+    route?: string;
   };
 }
 

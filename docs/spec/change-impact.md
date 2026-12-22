@@ -61,7 +61,7 @@
 | 启动、复用、复制 | 欢迎页、树单选和批量、快速连接、`TabBar` 新建与复制、[session-launch.ts](../../src/lib/session-launch.ts)、`tabs.ts` 和 `panes.ts` | 核对首个可复用目标、固定和交互式本地例外。复制配置后新会话独立，桌面加号与移动加号目的不同 |
 | 分屏、焦点、拖动、关闭 | `TabBar`、`SortableTab`、`PaneContainer`、`PaneView`、[panes.ts](../../src/store/panes.ts)、标签拖放状态和窗口尺寸协调 | 核对整树移动、面板比例、最大化、重命名、单个及批量关闭与取消。焦点影响输入和画质，布局调整保留连接 |
 | 固定和模板 | `WorkspaceTemplateDialog`、[workspace-template.ts](../../src/lib/workspace-template.ts)、[pinned-tabs.ts](../../src/lib/pinned-tabs.ts)、解锁后恢复和旧数据 | 核对面板树、字号覆盖、焦点、启动命令选项、SSH 附着信息与凭据引用。普通标签、自动恢复快照、手动打开模板的生命周期和同步范围不同 |
-| 插槽、侧栏、视图模式 | `default-slot-config.ts`、`slot-config.ts`、`activity-registry.tsx`、`LayoutSettings`、`SlotManager`、标题栏、顶部/底部、悬浮栏和 `useViewMode` | 核对普通、专注、沉浸、快捷键回退与区域让位。SFTP 的动态目标与持久化侧边分开，收起面板保留任务 |
+| 插槽、侧栏、视图模式 | `default-slot-config.ts`、`slot-config.ts`、`activity-registry.tsx`、`LayoutSettings`、`SlotManager`、标题栏、顶部/底部、悬浮栏和 `useViewMode` | 核对普通、专注、沉浸与区域让位。按 [UI-10](./frontend-design.md#ui-10) 检查多实例焦点切换、按键归属与监听清理。SFTP 的动态目标与持久化侧边分开，收起面板保留任务 |
 
 ## LINK-03
 
@@ -76,7 +76,9 @@
 
 ## LINK-04
 
-**保险库、认证、主机信任与 tmux**　[VAULT-01、VAULT-02](./data.md) · [SSH-01 至 SSH-03](./connections.md#ssh-01) · [DESK-02](./remote-desktop.md#desk-02)
+[SSH 代理](./connections.md#ssh-04)联查设置、三种表单、凭据与跳板节点、重连、tmux 复用和独立管理、SFTP 复用失败后的独立建连、移动端、模板和备份。对照实际路径和最新配置，检查同 ID 换地址、跳板节点变更、凭据长度、断线与超时分类，以及 SFTP 恢复后的传输条件。
+
+**保险库、认证、主机信任与 tmux**　[VAULT-01、VAULT-02](./data.md) · [SSH-01 至 SSH-04](./connections.md#ssh-01) · [DESK-02](./remote-desktop.md#desk-02)
 
 | 触发点 | 联动检查 | 保留的差异与验收结果 |
 | --- | --- | --- |
@@ -186,6 +188,7 @@
 
 | 触发点 | 联动检查 | 保留的差异与验收结果 |
 | --- | --- | --- |
+| 应用标识或数据目录 | Tauri 配置、[启动入口](../../src-tauri/src/lib.rs)、WebView 用户数据、[本地配置](./data.md#data-01)和更新缓存 | 按 PLAT-01 核对桌面 Dev 与安装版的目录隔离，分别检查 Demo、移动端和发布包标识 |
 | Tauri 命令、事件、通道或错误 | TS 类型、Connector/Service、[tauri.ts](../../src/services/tauri.ts)、Rust 参数、`types.rs`、`protocol/mod.rs`、[lib.rs](../../src-tauri/src/lib.rs)、[capabilities](../../src-tauri/capabilities/)、前后端日志与错误映射 | 检查字段命名、可选值、二进制格式、调用顺序、监听注册/解除、会话隔离、取消和资源释放。逐平台核对注册和权限，不为未使用的平台扩大权限 |
 | 错误码和诊断 | Rust `error.rs`、`logging.rs`、前端 `logger.ts`、`errorUtils.ts`、`connectionErrors.ts`、[connectionErrorService.ts](../../src/services/connectionErrorService.ts)、状态提示与排障文档 | 追踪错误分类到重试决策、用户提示与技术详情。翻译不改变分类，敏感数据不进入日志或错误详情 |
 | 依赖、原生库、FFI 与 sidecar | `package.json`、`Cargo.toml`、对应锁文件、`build.rs`、包装层、原生进程协议、各平台 Tauri 配置、[准备和打包脚本](../../scripts/)、CI、[第三方声明](../../THIRD_PARTY_NOTICES.md) | 区分 Windows 运行库和 sidecar、macOS 动态库、Linux 源码依赖和移动条件编译。检查架构、随包文件、运行时查找、退出与许可 |
@@ -197,7 +200,7 @@
 
 | 触发点 | 联动检查 | 保留的差异与验收结果 |
 | --- | --- | --- |
-| 更新源、版本比较、下载和安装 | `update-config.ts`、`updateService.ts`、`useUpdateNotification`、`AboutSettings`、通知跳转、`updater.rs`、Android 安装插件 | 对照自动与手动检查、GitHub 与 Gitee、平台架构、资产命名、下载进度、校验值可用性和失败恢复。保留静默与手动提示差异 |
+| 更新源、版本比较、下载和安装 | `update-config.ts`、`updateService.ts`、`useUpdateNotification`、`AboutSettings`、通知跳转、`updater.rs`、Android 安装插件 | 对照 GitHub API、备用校验清单和 Gitee 页面，区分发现新版、无法确认与下载失败。核对平台架构、资产命名、下载进度、校验值可用性和失败恢复。保留自动静默与手动提示差异 |
 | 版本、产物或分发 | [update-version.js](../../scripts/update-version.js)、REL-02 的版本文件、Tag、[工作流](../../.github/workflows/)、安装包命名、签名、校验和、来源证明、发布说明与下载入口 | 核对产物名可被更新器识别。区分正式发布、iOS 调试产物、源码分发、Gitee 分支镜像和 Release 附件 |
 | 图标、名称或品牌 | `AppLogo`、`ConnectionLogo`、`brand.css`、网页图标、[图标资源](../../src-tauri/icons/)、安装器与快捷方式、macOS 和 Android 启动图标、关于页及 README | 区分应用内标志与平台图标。展示名变更不自动改变包标识、存储空间、更新地址和签名身份 |
 | 功能、入口或维护方式 | 中英文 SPEC、两个 README 与文档索引、用户指南、快捷键、故障排查、架构、开发和发布文档、贡献指南与 PR 模板 | 只同步受影响的说明。保留历史版本记录，链接到行为主责条款。新增独立入口时更新本清单及对应索引 |

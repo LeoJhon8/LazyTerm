@@ -34,6 +34,8 @@ npm run lint
 cargo check --manifest-path .\src-tauri\Cargo.toml
 ```
 
+On desktop, both `npm run tauri:dev` and `tauri dev` use `com.lazy.term.dev`. Under [PLAT-01](../spec/platform.md#plat-01), Dev uses a separate application data directory and does not automatically import previous settings on first launch. The installed app, Demo and mobile keep their existing identifiers.
+
 Native Windows RDP sidecar:
 
 ```powershell

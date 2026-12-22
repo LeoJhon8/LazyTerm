@@ -17,7 +17,7 @@ export function SshPasswordPromptDialog({ request }: { request: SshPasswordReque
     <Dialog open onOpenChange={(open) => { if (!open) request.complete(null); }}>
       <DialogContent className="sm:max-w-125" aria-describedby="ssh-login-description">
         <DialogHeader>
-          <DialogTitle>{t("SSH 登录")}</DialogTitle>
+          <DialogTitle>{t(request.jump ? "登录 SSH 跳板机" : "SSH 登录")}</DialogTitle>
           <DialogDescription id="ssh-login-description" className="break-words">
             {t("连接到 {target}", { target })}
           </DialogDescription>

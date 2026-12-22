@@ -47,12 +47,12 @@ These values affect WebView session views and, through `windowResizeCoordinator`
 
 ## Shortcuts and Transitions
 
-`App` registers Tauri global shortcuts once through `useViewMode(true)`; other components only consume view state. Shortcut callbacks execute only while the current LazyTerm window is focused:
+On desktop and in Demo, `App` uses `useViewMode(true)` to capture keyboard events in its own window. Other consumers of view state add no listeners. The focused workspace handles the following shortcuts when no menu, dialog or IME composition owns the input.
 
 - `F11`: enters `immersive` from any other mode; returns to `normal` when already immersive.
 - `Ctrl/Command + Shift + F`: enters `focus` from any other mode; returns to `normal` when already focused.
 
-Therefore, `F11` in `focus` goes directly to `immersive`, and the focus shortcut in `immersive` goes directly to `focus`. Failed global registration falls back to a window `keydown` listener.
+`F11` in `focus` goes directly to `immersive`, and the focus shortcut in `immersive` goes directly to `focus`. The initial press switches modes. The handler consumes repeats and the matching key release to keep them out of terminals and graphical canvases. The window clears tracked keys on blur and removes listeners on unmount. The native RDP child window handles keys delivered directly to it.
 
 Clicking an enabled sidebar module icon in `focus` returns to `normal` and expands the selected module, even if it was already expanded before entering focus mode. Icons are highlighted only while their sidebar is visible, so they are not highlighted in focus mode.
 

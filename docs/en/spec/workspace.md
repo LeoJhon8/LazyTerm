@@ -43,7 +43,7 @@ Closing a session releases its connection and scheduling resources. Tab bar conf
 | Pinned tab | Ordered before ordinary tabs. Refresh its local snapshot on configuration or layout changes. Reopen each after vault unlock at startup | Single panes allowed. Keep an existing active tab or activate the first restored one. Unpinning ends automatic restoration |
 | Workspace template | Explicitly save a split workspace in the session tree. Open it on demand in a new workspace | Capture session definitions, tree, ratios, focus and font overrides. The save dialog includes startup commands by default with an opt-out |
 
-Pinning and templates follow VAULT-02. Pinned tabs also capture SSH background and tmux attachment settings. Warn of unavailable credentials when opening a template. Roll back sessions, tree and tab created during a synchronous launch failure. Later connection failures follow CONN-03.
+Pinning and templates follow VAULT-02. Pinned tabs also capture SSH background and tmux attachment settings. For proxied attachments, save and verify the non-secret [SSH-04](./connections.md#ssh-04) route identity on restore. Resolve legacy snapshots without it from the saved configuration. Warn of unavailable credentials when opening a template. Roll back sessions, tree and tab created during a synchronous launch failure. Later connection failures follow CONN-03.
 
 ## WORK-05
 
@@ -55,7 +55,7 @@ Pinning and templates follow VAULT-02. Pinned tabs also capture SSH background a
 | `focus` | Title bar and configured top area, no sides or bottom | `Ctrl/Command + Shift + F` |
 | `immersive` | Workspace fills the window with hover controls and no title bar or slots | `F11` |
 
-The modes are exclusive. Shortcuts act in the focused window. Repeat a mode's shortcut to return to normal or use the other to switch directly. Opening a sidebar module in focus mode returns to normal and expands it. Synchronize layout changes with native surfaces. Language, appearance and terminal colors initially follow the system. Background images and the mood button start off.
+The modes are exclusive. Under [UI-10](./frontend-design.md#ui-10), when the installed app, Dev and Demo run together, only the focused workspace handles view shortcuts. When another application has focus, no LazyTerm window intercepts the keys. Holding a key switches modes once. Release and press the same shortcut again to return to normal or use the other to switch directly. Opening a sidebar module in focus mode returns to normal and expands it. Synchronize layout changes with native surfaces. Language, appearance and terminal colors initially follow the system. Background images and the mood button start off.
 
 **Acceptance example**　Move SSH to the top and reopen Quick Connect. SSH is selected. Connecting from a pinned single local pane opens a new tab and preserves the pinned one. On restart the pinned tab waits for master-password unlock and ordinary tabs stay closed.
 

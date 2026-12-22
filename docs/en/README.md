@@ -15,7 +15,7 @@ Follow the [setup guide](./user/getting-started.md) to install LazyTerm and make
 | Document | Contents |
 | --- | --- |
 | [Getting started](./user/getting-started.md) | Obtaining the app, running from source, first use, and data boundaries |
-| [Features](./user/features.md) | Protocols, workspaces, terminals, transfers, AI, and configuration sync |
+| [Features](./user/features.md) | Protocols, [SSH proxies](./user/features.md#ssh-proxies), workspaces, terminals, transfers, AI, and configuration sync |
 | [Shortcuts](./user/shortcuts.md) | Global and terminal keyboard operations |
 | [Troubleshooting](./user/troubleshooting.md) | Connections, credentials, SFTP, native dependencies, and development setup |
 

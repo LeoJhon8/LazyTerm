@@ -18,7 +18,7 @@
       "capabilities": [{
         "identifier": "demo",
         "windows": ["main"],
-        "permissions": ["core:default", "core:window:allow-close", "core:window:allow-minimize", "core:window:allow-toggle-maximize", "core:window:allow-start-dragging", "clipboard-manager:allow-read-text", "clipboard-manager:allow-write-text", "global-shortcut:allow-register", "global-shortcut:allow-unregister", "global-shortcut:allow-is-registered"]
+        "permissions": ["core:default", "core:window:allow-close", "core:window:allow-minimize", "core:window:allow-toggle-maximize", "core:window:allow-start-dragging", "clipboard-manager:allow-read-text", "clipboard-manager:allow-write-text"]
       }]
     }
   },

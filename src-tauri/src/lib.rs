@@ -77,9 +77,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_http::init());
 
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
-
     #[cfg(not(target_os = "ios"))]
     let builder = builder.manage(protocol::UpdateDownloadState::default());
 
@@ -202,8 +199,14 @@ pub fn run() {
         protocol::git_pull
     ]);
 
+    // Tauri 根据应用标识选择默认 WebView 数据目录，必须在启动前区分开发版。
+    let mut context = tauri::generate_context!();
+    if cfg!(desktop) && tauri::is_dev() {
+        context.config_mut().identifier = "com.lazy.term.dev".into();
+    }
+
     builder
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running tauri application");
 }
 
@@ -213,8 +216,6 @@ pub fn run() {
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init());
-    #[cfg(not(any(target_os = "android", target_os = "ios")))]
-    let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
     builder
         .run(tauri::generate_context!())
         .expect("error while running LazyTerm Demo");

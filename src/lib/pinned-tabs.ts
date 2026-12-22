@@ -97,7 +97,11 @@ function captureSession(session: TerminalSession, key: string): WorkspaceTemplat
     config,
     sshBackgroundModeEnabled: session.sshBackgroundModeEnabled || undefined,
     sshTmux: session.type === "ssh" && session.sshTmuxPersistenceEnabled && session.sshTmuxSessionName
-      ? { sessionName: session.sshTmuxSessionName, attachOnly: session.sshTmuxAttachOnly }
+      ? {
+        sessionName: session.sshTmuxSessionName,
+        attachOnly: session.sshTmuxAttachOnly,
+        route: session.connector?.getSshRouteKey?.() || undefined,
+      }
       : undefined,
   };
 }
