@@ -26,25 +26,26 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-// ServiceConnection, timeout and reply all run on the main looper. Only the
-// first completion can take the Invoke, including when binding itself stalls.
 private const val CANCEL_LOOKUP = 1
 private const val WORKERS = 4
 
+// Binding, timeout and replies share the main looper. Only the first completion
+// can take the Invoke, including when binding itself stalls.
 internal class ProxyLookup(
   private val context: Context,
   private var pending: Invoke?,
-  private val id: String,
+  private val args: ProxySelectionArgs,
   private val onFinished: () -> Unit,
 ) : ServiceConnection {
-  private val main = Handler(Looper.getMainLooper())
+  private val main = Handler(Looper.getMainLooper()) { reply ->
+    finish(reply.data)
+    true
+  }
   private val deadline = Runnable { finish(null, timedOut = true) }
-  private lateinit var url: String
   private var bound = false
   private var remote: Messenger? = null
 
-  fun start(args: ProxySelectionArgs) {
-    url = args.url
+  fun start() {
     main.postDelayed(deadline, if (args.download) 30_000L else 5_000L)
     val intent = Intent(context, ProxyLookupService::class.java)
       .putExtra("clientPid", Process.myPid())
@@ -58,19 +59,13 @@ internal class ProxyLookup(
 
   override fun onServiceConnected(name: ComponentName, service: IBinder) {
     if (pending == null) return
-    val message = Message.obtain().apply {
-      data = Bundle().apply {
-        putString("id", id)
-        putString("url", url)
-      }
-      replyTo = Messenger(Handler(Looper.getMainLooper()) { reply ->
-        finish(reply.data)
-        true
-      })
-    }
     try {
       remote = Messenger(service)
-      remote?.send(message)
+      remote?.send(Message.obtain().apply {
+        data.putString("id", args.id)
+        data.putString("url", args.url)
+        replyTo = Messenger(main)
+      })
     } catch (_: DeadObjectException) {
       remote = null
     } catch (_: Exception) {
@@ -95,7 +90,7 @@ internal class ProxyLookup(
       try {
         remote?.send(Message.obtain().apply {
           what = CANCEL_LOOKUP
-          data = Bundle().apply { putString("id", id) }
+          data.putString("id", args.id)
         })
       } catch (_: android.os.RemoteException) {
         // Disconnection also ends the client's wait.
@@ -138,19 +133,27 @@ class ProxyLookupService : Service() {
   private val requests = Messenger(Handler(Looper.getMainLooper()) { message ->
     val id = message.data.getString("id") ?: return@Handler true
     if (message.what == CANCEL_LOOKUP) {
-      jobs.remove(id)?.let { job ->
-        job.cancel(true)
-        workers.remove(job)
-      }
-      // If every worker is stuck in a canceled call, no live job is executing.
-      // Retire this process even if queued clients keep the service bound.
-      synchronized(running) {
-        if (running.size == WORKERS && running.none { jobs.containsKey(it) }) retire()
-      }
-      return@Handler true
+      cancel(id)
+    } else {
+      val reply = message.replyTo ?: return@Handler true
+      val url = message.data.getString("url") ?: return@Handler true
+      submit(id, url, reply)
     }
-    val reply = message.replyTo ?: return@Handler true
-    val url = message.data.getString("url") ?: return@Handler true
+    true
+  })
+
+  private fun cancel(id: String) {
+    jobs.remove(id)?.let { job ->
+      job.cancel(true)
+      workers.remove(job)
+    }
+    // Queued clients can reconnect when every worker is stuck in a canceled call.
+    synchronized(running) {
+      if (running.size == WORKERS && running.none { jobs.containsKey(it) }) retire()
+    }
+  }
+
+  private fun submit(id: String, url: String, reply: Messenger) {
     val job = FutureTask<Unit> {
       running.add(id)
       val result = try {
@@ -170,8 +173,7 @@ class ProxyLookupService : Service() {
       jobs.remove(id)
       respond(reply, Bundle())
     }
-    true
-  })
+  }
 
   override fun onBind(intent: Intent): IBinder {
     clientPid = intent.getIntExtra("clientPid", 0)
@@ -201,19 +203,17 @@ class ProxyLookupService : Service() {
   private fun select(url: String): Bundle {
     val proxy = ProxySelector.getDefault()?.select(URI(url))?.firstOrNull()
       ?: error("No system proxy decision")
+    val kind = when (proxy.type()) {
+      Proxy.Type.DIRECT -> return Bundle().apply { putString("kind", "direct") }
+      Proxy.Type.HTTP -> "http"
+      Proxy.Type.SOCKS -> "socks5"
+      else -> error("Unsupported system proxy")
+    }
+    val endpoint = proxy.address() as InetSocketAddress
     return Bundle().apply {
-      if (proxy.type() == Proxy.Type.DIRECT) {
-        putString("kind", "direct")
-      } else {
-        val endpoint = proxy.address() as InetSocketAddress
-        putString("kind", when (proxy.type()) {
-          Proxy.Type.HTTP -> "http"
-          Proxy.Type.SOCKS -> "socks5"
-          else -> error("Unsupported system proxy")
-        })
-        putString("host", endpoint.hostString)
-        putInt("port", endpoint.port)
-      }
+      putString("kind", kind)
+      putString("host", endpoint.hostString)
+      putInt("port", endpoint.port)
     }
   }
 }

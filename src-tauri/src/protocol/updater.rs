@@ -4,7 +4,7 @@ use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State, Window};
 use tokio::{sync::watch, time::timeout};
@@ -14,6 +14,7 @@ const CANCELLED: &str = "APP_DOWNLOAD_CANCELLED";
 const INVALID_PACKAGE: &str = "APP_UPDATE_INVALID";
 const CHECKSUM: &str = "APP_APK_CHECKSUM";
 const RETRY: &str = "APP_UPDATE_RETRY";
+const UPDATE_PREFIX: &str = "LazyTerm_Update_";
 const EXPIRES: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 pub(crate) struct Package {
@@ -50,7 +51,7 @@ pub struct UpdateDownloadStatus {
 #[derive(Default)]
 pub struct UpdateDownloadState {
     status: Mutex<UpdateDownloadStatus>,
-    pub(crate) package_access: tokio::sync::Mutex<()>,
+    package_access: tokio::sync::Mutex<()>,
 }
 
 impl UpdateDownloadStatus {
@@ -163,13 +164,13 @@ pub fn cancel_update_download(
         .status
         .lock()
         .map_err(|_| "Failed to cancel update download")?;
-    if status.download_id.as_deref() == Some(&id) {
-        if let Some(tx) = &status.cancel {
+    match &status.cancel {
+        Some(tx) if status.download_id.as_ref() == Some(&id) => {
             tx.send_replace(true);
-            return Ok(true);
+            Ok(true)
         }
+        _ => Ok(false),
     }
-    Ok(false)
 }
 
 // Partial files are never visible at the path used by the installer.
@@ -191,14 +192,11 @@ pub async fn download_update(
     window: Window,
     state: State<'_, UpdateDownloadState>,
 ) -> Result<UpdateDownloadStatus, String> {
-    let _access = state
-        .package_access
-        .try_lock()
-        .map_err(|_| "APP_UPDATE_BUSY")?;
+    let _access = state.lock_package()?;
     let id = uuid::Uuid::new_v4().to_string();
     let dir = update_dir(window.app_handle())?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let destination = dir.join(format!("LazyTerm_Update_{id}.{}", package_extension()?));
+    let destination = dir.join(format!("{UPDATE_PREFIX}{id}.{}", package_extension()?));
     let mut cancel = begin_download(&state, &id, &window)?;
     let partial = PartialDownload(destination.with_extension("part"));
     let request = AppRequest::download(url.clone(), route);
@@ -391,21 +389,21 @@ fn expired(metadata: &std::fs::Metadata) -> bool {
             .is_some_and(|age| age >= EXPIRES)
 }
 
-fn cleanup_candidate(path: &Path, extension: &str) -> std::io::Result<()> {
-    let Some(ext) = path.extension().and_then(|s| s.to_str()) else {
-        return Ok(());
-    };
-    let Some(id) = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .and_then(|s| s.strip_prefix("LazyTerm_Update_"))
+fn is_update_file(path: &Path, extension: &str) -> bool {
+    let Some((id, ext)) = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix(UPDATE_PREFIX))
+        .and_then(|s| s.split_once('.'))
     else {
-        return Ok(());
+        return false;
     };
-    if (ext != "part" && ext != extension)
-        || !uuid::Uuid::parse_str(id).is_ok_and(|u| u.get_version_num() == 4 && u.to_string() == id)
-        || !expired(&std::fs::symlink_metadata(path)?)
-    {
+    (ext == "part" || ext == extension)
+        && uuid::Uuid::parse_str(id).is_ok_and(|u| u.get_version_num() == 4 && u.to_string() == id)
+}
+
+fn cleanup_candidate(path: &Path, extension: &str) -> std::io::Result<()> {
+    if !is_update_file(path, extension) || !expired(&std::fs::symlink_metadata(path)?) {
         return Ok(());
     }
 
@@ -452,31 +450,43 @@ pub fn cleanup_expired_updates(app: &AppHandle) {
 }
 
 impl UpdateDownloadState {
-    pub(crate) fn ready_package(&self, id: &str, url: &str) -> Result<Arc<Package>, String> {
+    pub(crate) fn lock_package(&self) -> Result<tokio::sync::MutexGuard<'_, ()>, &'static str> {
+        self.package_access
+            .try_lock()
+            .map_err(|_| "APP_UPDATE_BUSY")
+    }
+
+    fn package_status(
+        &self,
+        id: &str,
+    ) -> Result<MutexGuard<'_, UpdateDownloadStatus>, &'static str> {
         let status = self.status.lock().map_err(|_| INVALID_PACKAGE)?;
-        if status.download_id.as_deref() == Some(id) {
-            if status.downloaded_url.as_deref() == Some(url) {
-                if let Some(package) = &status.package {
-                    return Ok(package.clone());
-                }
-            }
-            if status.error.as_deref() == Some(CHECKSUM) {
-                return Err(CHECKSUM.into());
-            }
+        if status.download_id.as_deref() != Some(id) {
+            return Err(INVALID_PACKAGE);
         }
-        Err(INVALID_PACKAGE.into())
+        if status.error.as_deref() == Some(CHECKSUM) {
+            return Err(CHECKSUM);
+        }
+        Ok(status)
+    }
+
+    pub(crate) fn ready_package(&self, id: &str, url: &str) -> Result<Arc<Package>, String> {
+        let status = self.package_status(id)?;
+        status
+            .package
+            .as_ref()
+            .filter(|_| status.downloaded_url.as_deref() == Some(url))
+            .cloned()
+            .ok_or_else(|| INVALID_PACKAGE.into())
     }
 
     pub(crate) fn reject_package(&self, window: &Window, id: &str) -> String {
-        if let Ok(mut status) = self.status.lock() {
-            if status.download_id.as_deref() == Some(id) {
-                if status.error.as_deref() == Some(CHECKSUM) {
-                    return CHECKSUM.into();
-                }
-                if status.package.is_some() {
-                    status.invalidate(window, INVALID_PACKAGE);
-                }
+        match self.package_status(id) {
+            Err(code) => return code.into(),
+            Ok(mut status) if status.package.is_some() => {
+                status.invalidate(window, INVALID_PACKAGE)
             }
+            Ok(_) => {}
         }
         INVALID_PACKAGE.into()
     }
@@ -498,16 +508,12 @@ impl UpdateDownloadState {
             Ok(format!("{:x}", hash.finalize()) == package.digest)
         })
         .await;
-        match valid {
-            Ok(Ok(true)) => {}
-            Ok(Ok(false)) => return Err(self.reject_package(window, id)),
-            Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
-                return Err(self.reject_package(window, id))
-            }
-            _ => return Err(RETRY.into()),
+        match valid.map_err(|_| RETRY)? {
+            // A manifest may have invalidated this package while hashing it.
+            Ok(true) => self.ready_package(id, url),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(RETRY.into()),
+            _ => Err(self.reject_package(window, id)),
         }
-        // A manifest may have invalidated this package while hashing it.
-        self.ready_package(id, url)
     }
 }
 
@@ -589,10 +595,7 @@ pub async fn install_update(
     id: String,
     url: String,
 ) -> Result<(), String> {
-    let _access = state
-        .package_access
-        .try_lock()
-        .map_err(|_| "APP_UPDATE_BUSY")?;
+    let _access = state.lock_package()?;
     let package = state.verify_package(&window, &id, &url).await?;
     let temp_path = &package.path;
 

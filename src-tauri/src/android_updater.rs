@@ -1,4 +1,3 @@
-use serde::Serialize;
 use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
 use tauri::{AppHandle, Manager, Runtime, State};
 
@@ -7,12 +6,6 @@ const ANDROID_PLUGIN_CLASS: &str = "AndroidUpdaterPlugin";
 
 pub struct AndroidUpdater<R: Runtime> {
     handle: PluginHandle<R>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct InstallApkRequest {
-    path: String,
 }
 
 pub fn init<R: Runtime>() -> TauriPlugin<R> {
@@ -83,36 +76,22 @@ pub async fn install_android_update(
     url: String,
 ) -> Result<(), String> {
     // Keep the checked path stable through the Android permission round trip.
-    let _access = state
-        .package_access
-        .try_lock()
-        .map_err(|_| "APP_UPDATE_BUSY")?;
-    let request = InstallApkRequest {
-        path: state
-            .ready_package(&id, &url)?
-            .path
-            .to_string_lossy()
-            .into_owned(),
+    let _access = state.lock_package()?;
+    let request = serde_json::json!({
+        "path": state.ready_package(&id, &url)?.path.to_string_lossy()
+    });
+    let invoke = async |command: &str| match updater
+        .handle
+        .run_mobile_plugin_async::<bool>(command, &request)
+        .await
+    {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(state.reject_package(&window, &id)),
+        Err(error) => Err(error.to_string()),
     };
-    let valid = updater
-        .handle
-        .run_mobile_plugin_async::<bool>("prepareApk", &request)
-        .await
-        .map_err(|error| error.to_string())?;
-    if !valid {
-        return Err(state.reject_package(&window, &id));
-    }
 
-    // Permission may have taken minutes. Re-read the file and check native
-    // readiness (including manifests received in the meantime) before handoff.
+    invoke("prepareApk").await?;
+    // Permission may have taken minutes. Recheck the file and any newer checksum.
     state.verify_package(&window, &id, &url).await?;
-    let valid = updater
-        .handle
-        .run_mobile_plugin_async::<bool>("installApk", request)
-        .await
-        .map_err(|error| error.to_string())?;
-    if !valid {
-        return Err(state.reject_package(&window, &id));
-    }
-    Ok(())
+    invoke("installApk").await
 }

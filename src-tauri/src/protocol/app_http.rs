@@ -12,7 +12,7 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 use tauri::{AppHandle, Manager, Webview};
 use tokio::{
     net::TcpStream,
-    sync::{mpsc, oneshot, Mutex},
+    sync::{mpsc, oneshot, watch, Mutex},
     time::timeout,
 };
 
@@ -26,8 +26,7 @@ pub(super) const TIMEOUT: &str = "APP_REQUEST_TIMEOUT";
 // Direct and desktop system requests previously used the HTTP plugin. Keep
 // its persistent cookie format and scope without keeping a second request table.
 pub struct AppCookies {
-    jar: Arc<std::sync::Mutex<cookie_store::CookieStore>>,
-    save: mpsc::Sender<()>,
+    jar: watch::Sender<cookie_store::CookieStore>,
 }
 
 impl AppCookies {
@@ -41,44 +40,36 @@ impl AppCookies {
             .open(&path)?;
         let jar =
             cookie_store::serde::json::load(std::io::BufReader::new(file)).unwrap_or_default();
-        let jar = Arc::new(std::sync::Mutex::new(jar));
-        let store = jar.clone();
-        // A single writer coalesces notifications and always takes the latest snapshot.
-        let (save, mut pending) = mpsc::channel(1);
+        // The channel holds the live jar and coalesces changes while a save is pending.
+        let (jar, mut changes) = watch::channel(jar);
         tauri::async_runtime::spawn(async move {
-            while pending.recv().await.is_some() {
-                let snapshot = match store.lock() {
-                    Ok(jar) => jar.clone(),
-                    Err(_) => break,
-                };
+            while changes.changed().await.is_ok() {
+                let snapshot = changes.borrow_and_update().clone();
                 let mut bytes = Vec::new();
                 if cookie_store::serde::json::save(&snapshot, &mut bytes).is_ok() {
                     let _ = tokio::fs::write(&path, bytes).await;
                 }
             }
         });
-        Ok(Arc::new(Self { jar, save }))
+        Ok(Arc::new(Self { jar }))
     }
 }
 
 impl reqwest::cookie::CookieStore for AppCookies {
     fn set_cookies(&self, headers: &mut dyn Iterator<Item = &header::HeaderValue>, url: &Url) {
-        let Ok(mut jar) = self.jar.lock() else { return };
-        jar.store_response_cookies(
-            headers.filter_map(|h| {
-                cookie_store::RawCookie::parse(h.to_str().ok()?)
-                    .ok()
-                    .map(|c| c.into_owned())
-            }),
-            url,
-        );
-        drop(jar);
-        let _ = self.save.try_send(());
+        let cookies = headers.filter_map(|h| {
+            cookie_store::RawCookie::parse(h.to_str().ok()?)
+                .ok()
+                .map(|c| c.into_owned())
+        });
+        self.jar
+            .send_modify(|jar| jar.store_response_cookies(cookies, url));
     }
 
     fn cookies(&self, url: &Url) -> Option<header::HeaderValue> {
-        let jar = self.jar.lock().ok()?;
-        let value = jar
+        let value = self
+            .jar
+            .borrow()
             .get_request_values(url)
             .map(|(key, val)| format!("{key}={val}"))
             .collect::<Vec<_>>()

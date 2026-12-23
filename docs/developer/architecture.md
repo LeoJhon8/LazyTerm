@@ -288,7 +288,7 @@ ssh_proxy.rs         # SOCKS5、HTTP CONNECT 与单级 SSH direct-tcpip 通道
 | AI 配置与对话 | `ai.ts` | localStorage | 否 |
 | Git 仓库路径与同步时间 | `git-sync.ts` | localStorage | 否 |
 
-`services/appProxy.ts` 按用途解析本机选择，通过 `connection/proxyAuth.ts` 复用 SSH 的凭据校验。本机偏好读取异常时阻止受影响请求。所有代理模式的更新检查与 AI 请求都使用 `protocol/app_http.rs` 的可取消资源。前端通过 `read_app_response` 按需读取，Rust 用单槽队列传递最多 64 KiB 的数据块。直连与桌面系统默认请求沿用 reqwest 的重定向行为和原有 `.cookies` 格式。单个后台任务合并保存通知，锁内只取快照，锁外序列化并写盘。更新检查、下载和 AI 请求按当前请求实际使用的路径区分普通失败和代理失败。指定代理复用 `ssh_proxy.rs` 的 SOCKS5 和 CONNECT 握手，经隧道访问 HTTPS 时校验目标证书。代理凭据仅随本次请求使用。
+`services/appProxy.ts` 按用途解析本机选择，通过 `connection/proxyAuth.ts` 复用 SSH 的凭据校验。本机偏好读取异常时阻止受影响请求。所有代理模式的更新检查与 AI 请求都使用 `protocol/app_http.rs` 的可取消资源。前端通过 `read_app_response` 按需读取，Rust 用单槽队列传递最多 64 KiB 的数据块。直连与桌面系统默认请求沿用 reqwest 的重定向行为和原有 `.cookies` 格式。Tokio `watch` 同时保存内存中的 Cookie 并通知后台任务。后台任务只取最新快照，释放读锁后再序列化和写盘。更新检查、下载和 AI 请求按当前请求实际使用的路径区分普通失败和代理失败。指定代理复用 `ssh_proxy.rs` 的 SOCKS5 和 CONNECT 握手，经隧道访问 HTTPS 时校验目标证书。代理凭据仅随本次请求使用。
 
 页面卸载通过 `pagehide` 取消活动请求，原生端在 WebView 开始加载新页面时回收该 WebView 的剩余 HTTP 请求。独立的安装包下载不受影响。对话和接管收到 SSE `[DONE]` 时取消后续读取。Android 在私有进程 `ProxyLookupService` 中按 URL 查询系统代理，检查和下载查询上限分别为 5 秒和 30 秒。取消时 Rust 按查询 ID 通知 Kotlin 解绑并中断任务，独立接收迟到回调。4 个线程都忙时，新查询在原时限内排队。最后一个调用方解绑后仍有阻塞查询，或全部线程都在执行已取消的查询时，仅结束查询进程。仍绑定的查询随服务重连，截止时间不变。
 
