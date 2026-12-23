@@ -1,26 +1,18 @@
 ## 本次更新 / What's new
 
-### 桌面端
+### 中文
 
-- 连接类型、会话树、标签页和快捷命令统一了拖动提示。悬停时显示六点手柄，开始拖动后鼠标才变为抓手。插入线表示排序位置，文件夹轮廓表示移入该文件夹。
-- 在快捷命令管理中，拖动命令内容、时间或手柄都能排序。勾选、编辑和删除仍可单独操作。底部命令栏拖动排序时不会发送命令。
-- 拖出标签分屏时，高亮区域和方向图标会标明落点。将文件拖入 SFTP 侧栏时，松开即可加入上传列表。
-- 键盘排序的预览和落位动画节奏一致，并支持系统的减少动态效果设置。
+- **SSH 代理与跳板机** 在「设置 → 代理管理」中保存 SOCKS5 或 HTTP CONNECT 代理，也可以选择已保存的直连 SSH 会话作为单级跳板机。重连、tmux 和桌面端 SFTP 会按所选路径连接。
+- **应用代理** 可为检查更新与下载、桌面端 AI 请求分别选择代理。默认跟随系统，也可直连或使用已保存的 SOCKS5、HTTP 代理。指定代理不可用时会提示错误，不会自动改用直连。
+- **应用内更新** 在「关于」页可以取消下载，重新打开页面后仍可操作。GitHub API 不可用时会尝试从校验清单查找安装包。Android 在安装授权后复核 APK，macOS 在打开前校验磁盘映像。
+- **桌面端** 视图切换快捷键仅在工作区获得焦点时生效。开发版和安装版现在使用独立的数据目录。
 
-### Android
+### English
 
-- 编辑终端快捷栏时，拖动按键左侧的手柄即可看到按键预览和目标轮廓。松开后新顺序立即生效。
-
-### Desktop changes
-
-- Connection types, session tree rows, tabs and quick commands now share drag feedback. Hover to reveal the six-dot grip. The cursor changes to a hand when dragging starts. Lines mark insertion points, and an outlined folder accepts the item.
-- Reorder quick commands by dragging the command, timestamp or grip. Selection, edit and delete controls remain independent. Dragging in the bottom bar never sends a command.
-- A highlighted area and direction icon show where a tab will split a pane. Drop files on the SFTP sidebar to add them to the upload list.
-- Keyboard sorting now uses consistent preview and drop timing and respects reduced motion preferences.
-
-### Android changes
-
-- In the terminal key bar editor, drag the grip on the left to preview the key and see its destination. Release to apply the new order immediately.
+- **SSH proxies and jump hosts** — Save a SOCKS5 or HTTP CONNECT proxy in Settings, or use a saved direct SSH connection as a single jump host. Reconnects, tmux and desktop SFTP follow the selected route.
+- **App proxy** — Choose separate routes for updates and desktop AI requests. Follow the system default, connect directly or select a saved SOCKS5 or HTTP proxy. If a selected proxy fails, LazyTerm reports the error without switching to a direct connection.
+- **In-app updates** — Cancel a download from About, even after reopening the page. If the GitHub API is unavailable, LazyTerm checks the release checksum file for an installer. Android rechecks the APK after installation permission is granted. macOS verifies the disk image before opening it.
+- **Desktop** — View shortcuts work only while the workspace has focus. Development and installed copies now store their data separately.
 
 ## 下载 / Downloads
 

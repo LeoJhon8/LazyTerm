@@ -66,7 +66,7 @@ With background service enabled, count connecting, authenticating, connected and
 
 ## REL-02
 
-**Releases and mirroring.** GitHub is the upstream. Automatic version generation uses UTC from the latest commit or current UTC if Git metadata is missing. The `v` tag's three numeric components must match `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json`.
+**Releases and mirroring.** GitHub is the upstream. Automatic version generation uses the UTC time of the latest commit before version synchronization or current UTC if Git metadata is missing. The `v` tag's three numeric components must match `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json`. The annotated tag points to the commit containing the version files and release notes. Pushing the tag triggers the release workflow.
 
 Validate the release, prepare a draft, collect Windows, macOS and Android artifacts, then generate `SHA256SUMS.txt` and attestations before publishing. Preserve published assets. The Gitee workflow pushes only `main` one way. It does not automatically copy tags or release assets. In-app Gitee checks operate independently of repository mirroring.
 

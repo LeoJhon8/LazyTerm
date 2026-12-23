@@ -66,7 +66,7 @@
 
 ## REL-02
 
-**发布与镜像。** GitHub 是发布上游。自动生成版本时采用最近提交的 UTC 时间，无 Git 元数据时回退到当前 UTC 时间。发布 Tag 为 `v` 加三段数字版本，必须与 `package.json`、`package-lock.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 和 `src-tauri/tauri.conf.json` 一致。
+**发布与镜像。** GitHub 是发布上游。自动生成版本时采用同步版本前最近提交的 UTC 时间，无 Git 元数据时回退到当前 UTC 时间。发布 Tag 为 `v` 加三段数字版本，必须与 `package.json`、`package-lock.json`、`src-tauri/Cargo.toml`、`src-tauri/Cargo.lock` 和 `src-tauri/tauri.conf.json` 一致。附注 Tag 指向包含版本文件和本次发布说明的提交，推送该 Tag 触发发布。
 
 发布工作流先校验、准备草稿，汇总 Windows、macOS、Android 产物，生成 `SHA256SUMS.txt` 和来源证明后公开。已公开资产不覆盖。Gitee 工作流仅单向推送 `main`，不自动复制 Tag 或发布资产。应用查询 Gitee 与仓库镜像是独立行为。
 
