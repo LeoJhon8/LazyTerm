@@ -32,7 +32,22 @@ On desktop, New Connection and Quick Connect share the same connection type orde
 3. For an **SSH jump host**, select a saved direct SSH connection that permits TCP forwarding to the target. Only one hop is supported. If prompted, sign in to each host shown in the dialog.
 4. When creating, editing or quickly connecting, enter the final target host and port and select the SSH proxy. The proxy resolves target names. Direct access is the default.
 
-Reconnects, tmux and desktop SFTP use the same selection. Edits take effect on the next connection. Renaming alone preserves reuse. After changing the proxy endpoint, protocol or login user, refresh the tmux list. If the old SFTP session disconnects, reopen the file manager from the intended connection and check the directory before transferring files. Deletion keeps credentials and references. Select a replacement or explicitly choose Direct. LazyTerm never falls back to direct access on proxy failure. Other protocols, AI, Git and updates are unaffected.
+Reconnects, tmux and desktop SFTP use the same selection. Edits take effect on the next connection. Renaming alone preserves reuse. After changing the proxy endpoint, protocol or login user, refresh the tmux list. If the old SFTP session disconnects, reopen the file manager from the intended connection and check the directory before transferring files. Deletion keeps credentials and references. Select a replacement or explicitly choose Direct. LazyTerm never falls back to direct access on proxy failure. SSH selections are independent of the app proxy.
+
+### App Proxy
+
+Open **Settings → Proxies → App proxy**. The default is **Follow system**. Desktop clients use their networking library defaults. Android consults the system proxy selector for each destination, including redirects and exclusions. Choose **Direct** or a saved SOCKS5 or HTTP CONNECT proxy to override it. Jump hosts are only available for SSH.
+
+- **Update checks and downloads** covers automatic and manual checks, GitHub and Gitee requests, checksums and installers on Windows, macOS and Android. Automatic checks that require a proxy credential wait for vault unlock without consuming the daily check.
+- **AI requests** covers desktop chat, regeneration and model calls during takeover. For a local model, select Direct here and let updates continue using the app default.
+
+Both options inherit the app default unless you choose Direct or another saved proxy. Preferences stay on this device and apply to the next check, download or AI request. Direct bypasses system and environment proxies in the HTTP client. VPN or TUN routing can still apply. If a selected proxy becomes unavailable, choose a replacement. LazyTerm never silently switches to direct access. Git sync keeps its existing network settings.
+
+Cancel a running download from About, including one started with Update now. Leaving the page keeps the download running. You can return to cancel it. The app allows 30 seconds to connect and receive response headers and stops after 30 seconds without data. Cancellation and failure discard partial files so you can retry.
+
+If the download finishes just as you cancel, LazyTerm keeps the complete file and waits for you to choose Update now again. Desktop Dev and installed copies can download concurrently without overwriting each other's files. Android checks SHA-256 values received during the permission prompt before installation. Canceling installation or denying permission keeps valid files. You can download a missing, damaged or invalid package again.
+
+If the file is busy or the system cannot check it, choose Update now again later. If Android cannot read APK information, it keeps the file and also offers a fresh download. On macOS, LazyTerm keeps sessions open if disk image verification or opening fails or times out. Startup cleanup removes only unused update packages and partial files at least seven days old.
 
 ## Session Tree and Credentials
 
@@ -133,6 +148,6 @@ The default permission runs only allowlisted read-only commands automatically an
 - `localStorage` is the source of truth for user configuration.
 - Selecting a Git repository saves its location. Sync writes the configuration to `lazy-term-config.json`. Push commits only that file, then pushes the current branch.
 - After a pull, LazyTerm validates the configuration bundle and reloads only after a successful import. Reloading disconnects active sessions.
-- Restoring a JSON backup validates session profiles, SSH proxies, quick commands and credentials first. If the backup uses a master password, enter it to verify the vault. If a Git folder is configured, confirming the restore also updates its configuration file.
+- Restoring a JSON backup validates session profiles, saved proxies, quick commands and credentials first. If the backup uses a master password, enter it to verify the vault. If a Git folder is configured, confirming the restore also updates its configuration file.
 - SSH, RDP, VNC, and Telnet ports must be whole numbers from 1 to 65535. JSON backup and Git sync check these ports. When an older configuration contains an invalid port, correct the named session and retry.
 - Windows, macOS and Android select the newer matching installer published on GitHub or Gitee and prefer GitHub for equal versions. Checks can find an update even if the installer host is unreachable. Download errors appear when you start the download. If GitHub cannot be checked and Gitee has no newer installer, About & Updates reports that the latest version could not be confirmed. Try checking again later.

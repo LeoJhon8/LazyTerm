@@ -33,6 +33,11 @@
         </activity>
 
         <service
+            android:name=".ProxyLookupService"
+            android:process=":proxy_lookup"
+            android:exported="false" />
+
+        <service
             android:name=".SshForegroundService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice"

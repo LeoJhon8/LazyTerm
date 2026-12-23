@@ -6,7 +6,12 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import android.util.Base64
 import androidx.activity.result.ActivityResult
 import androidx.core.content.FileProvider
@@ -19,6 +24,15 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.Plugin
 import java.io.File
 
+private class InvalidApk : Exception()
+
+@InvokeArg
+class ProxySelectionArgs {
+  lateinit var id: String
+  lateinit var url: String
+  var download: Boolean = false
+}
+
 @InvokeArg
 class InstallApkArgs {
   lateinit var path: String
@@ -26,10 +40,46 @@ class InstallApkArgs {
 
 @TauriPlugin
 class AndroidUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
+  private val main = Handler(Looper.getMainLooper())
+  private val lookups = mutableMapOf<String, ProxyLookup>()
+  private val cancelled = mutableSetOf<String>()
+
   @Command
-  fun installApk(invoke: Invoke) {
+  fun selectProxy(invoke: Invoke) {
+    val args = invoke.parseArgs(ProxySelectionArgs::class.java)
+    main.post {
+      if (cancelled.remove(args.id)) {
+        invoke.reject("Proxy lookup cancelled")
+        return@post
+      }
+      val lookup = ProxyLookup(activity.applicationContext, invoke, args.id) {
+        lookups.remove(args.id)
+      }
+      lookups[args.id] = lookup
+      lookup.start(args)
+    }
+  }
+
+  @Command
+  fun cancelProxy(invoke: Invoke) {
+    val id = invoke.getArgs().getString("id")
+    main.post {
+      val lookup = lookups[id]
+      if (lookup != null) {
+        lookup.cancel()
+      } else {
+        // Plugin commands can arrive out of order, including after a normal reply.
+        cancelled.add(id)
+        main.postDelayed({ cancelled.remove(id) }, 30_000L)
+      }
+      invoke.resolve()
+    }
+  }
+
+  @Command
+  fun prepareApk(invoke: Invoke) {
+    checkedApk(invoke) ?: return
     try {
-      val apk = validatedApk(invoke)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
         && !activity.packageManager.canRequestPackageInstalls()
       ) {
@@ -40,7 +90,7 @@ class AndroidUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
         startActivityForResult(invoke, settingsIntent, "unknownSourcesResult")
         return
       }
-      openPackageInstaller(invoke, apk)
+      invoke.resolveObject(true)
     } catch (exception: Exception) {
       invoke.reject(exception.message ?: "Failed to request APK installation")
     }
@@ -56,8 +106,15 @@ class AndroidUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
       return
     }
 
+    // Rust must recheck the file and current manifest after authorization.
+    invoke.resolveObject(true)
+  }
+
+  @Command
+  fun installApk(invoke: Invoke) {
+    val apk = checkedApk(invoke) ?: return
     try {
-      openPackageInstaller(invoke, validatedApk(invoke))
+      openPackageInstaller(invoke, apk)
     } catch (exception: Exception) {
       invoke.reject(exception.message ?: "Failed to open the package installer")
     }
@@ -68,8 +125,19 @@ class AndroidUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
     if (result.resultCode == Activity.RESULT_CANCELED) {
       invoke.reject("Installation was cancelled")
     } else {
-      invoke.resolve()
+      invoke.resolveObject(true)
     }
+  }
+
+  private fun checkedApk(invoke: Invoke): File? = try {
+    validatedApk(invoke)
+  } catch (_: InvalidApk) {
+    invoke.resolveObject(false)
+    null
+  } catch (_: Exception) {
+    // PackageManager and filesystem failures do not prove a bad APK.
+    invoke.reject("APP_UPDATE_RETRY")
+    null
   }
 
   private fun validatedApk(invoke: Invoke): File {
@@ -77,34 +145,33 @@ class AndroidUpdaterPlugin(private val activity: Activity) : Plugin(activity) {
     val updatesDirectory = File(activity.cacheDir, "updates").canonicalFile
     val apk = File(args.path).canonicalFile
 
-    if (!apk.path.startsWith(updatesDirectory.path + File.separator)) {
-      throw IllegalArgumentException("The APK is outside the update cache")
+    if (apk.parentFile != updatesDirectory || apk.extension.lowercase() != "apk") throw InvalidApk()
+    val stat = try {
+      Os.stat(apk.path)
+    } catch (error: ErrnoException) {
+      if (error.errno == OsConstants.ENOENT || error.errno == OsConstants.ENOTDIR) throw InvalidApk()
+      throw error
     }
-    if (!apk.isFile || apk.length() == 0L || apk.extension.lowercase() != "apk") {
-      throw IllegalArgumentException("The downloaded APK is invalid")
-    }
+    if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_size == 0L) throw InvalidApk()
 
     val packageManager = activity.packageManager
-    val archiveInfo = getArchivePackageInfo(packageManager, apk)
-      ?: throw IllegalArgumentException("Unable to read the downloaded APK")
+    // A missing result does not distinguish an invalid APK from a read failure.
+    val archiveInfo = checkNotNull(getArchivePackageInfo(packageManager, apk))
     val installedInfo = getInstalledPackageInfo(packageManager)
 
     if (archiveInfo.packageName != activity.packageName) {
-      throw IllegalArgumentException("The APK package name does not match ${activity.packageName}")
+      throw InvalidApk()
     }
     if (PackageInfoCompat.getLongVersionCode(archiveInfo)
       <= PackageInfoCompat.getLongVersionCode(installedInfo)
     ) {
-      throw IllegalArgumentException("The downloaded APK is not newer than the installed version")
+      throw InvalidApk()
     }
 
     val archiveSigners = signerCertificates(archiveInfo)
     val installedSigners = signerCertificates(installedInfo)
-    if (archiveSigners.isEmpty() || installedSigners.isEmpty()
-      || archiveSigners.intersect(installedSigners).isEmpty()
-    ) {
-      throw SecurityException("The APK signing certificate does not match the installed app")
-    }
+    check(installedSigners.isNotEmpty())
+    if (archiveSigners.intersect(installedSigners).isEmpty()) throw InvalidApk()
 
     return apk
   }

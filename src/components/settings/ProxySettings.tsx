@@ -9,6 +9,9 @@ import {
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { IS_UPDATE_SUPPORTED } from "@/config/update-config";
+import { IS_DESKTOP } from "@/lib/platform";
+import { saveProxyChoice, useAppProxyStore, type ProxyUse } from "@/store/app-proxy";
 import { useI18n } from "@/i18n";
 import { isNetworkPort, NETWORK_PORT_RANGE } from "@/lib/network-port";
 import { directJump, isProxyCredential, isProxyHost, isSshProxy, proxyCredentialError, type SshProxy } from "@/lib/ssh-proxy";
@@ -50,7 +53,7 @@ export function ProxyEditor({ initial, onClose, onSave }: {
       <DialogContent className="grid-cols-1">
         <DialogHeader>
           <DialogTitle>{t(initial ? "编辑代理" : "新建代理")}</DialogTitle>
-          <DialogDescription>{t("保存后可在多个 SSH 连接中使用。")}</DialogDescription>
+          <DialogDescription>{t("保存后可重复使用。SSH 跳板机仅用于 SSH 连接。")}</DialogDescription>
         </DialogHeader>
         <form className="connection-fields grid min-w-0 gap-4" onSubmit={(event) => {
           event.preventDefault();
@@ -128,14 +131,73 @@ export function ProxyEditor({ initial, onClose, onSave }: {
   );
 }
 
+function AppProxyRow({ scope, label }: { scope: ProxyUse; label: string }) {
+  const { t } = useI18n();
+  const id = useId();
+  const choice = useAppProxyStore((state) => state[scope]);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const proxies = useSshProfilesStore((state) => state.proxies)
+    .filter((proxy) => isSshProxy(proxy) && proxy.kind !== "jump");
+  const selected = proxies.find((proxy) => choice === `proxy:${proxy.id}`);
+  const missing = choice.startsWith("proxy:") && !selected;
+  const credential = useCredentialsStore((state) => state.getCredential(selected?.credentialId));
+  const unlocked = useCredentialsStore((state) => state.status === "unlocked");
+  const problem = selected?.credentialId && (
+    !unlocked || !isProxyCredential(credential, true)
+      ? "SSH_PROXY_CREDENTIAL"
+      : proxyCredentialError(selected.kind, credential)
+  );
+  const error = saveFailed ? t("无法保存应用代理设置，原选择未改变。")
+    : choice === "proxy:" ? t("应用代理设置无法读取，请重新选择。")
+    : missing ? t("引用已失效，请重新选择。") : problem && sshProxyFailure(problem)?.summary;
+  return (
+    <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <Label htmlFor={id} className="text-sm">{label}</Label>
+        {error && <span role="alert" className="text-xs text-error-foreground">{error}</span>}
+      </div>
+      <Select value={choice} onValueChange={(value) => setSaveFailed(!saveProxyChoice(scope, value))}>
+        <SelectTrigger id={id} aria-invalid={!!error} className="h-8 w-52 max-w-full"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          {scope === "default"
+            ? <SelectItem value="system">{t("跟随系统")}</SelectItem>
+            : <SelectItem value="inherit">{t("跟随应用默认")}</SelectItem>}
+          <SelectItem value="direct">{t("直连")}</SelectItem>
+          {missing && <SelectItem value={choice} disabled>{t("代理不可用")}</SelectItem>}
+          {proxies.map((proxy) => (
+            <SelectItem key={proxy.id} value={`proxy:${proxy.id}`}>{proxy.name} · {proxy.kind === "http" ? "HTTP" : "SOCKS5"}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 export function ProxySettings() {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-col gap-6">
+      {(IS_UPDATE_SUPPORTED || IS_DESKTOP) && import.meta.env.MODE !== "demo" && (
+        <SettingsSection title={t("应用代理")}>
+          <AppProxyRow scope="default" label={t("应用默认代理")} />
+          {IS_UPDATE_SUPPORTED && <AppProxyRow scope="updates" label={t("检查更新与下载")} />}
+          {IS_DESKTOP && <AppProxyRow scope="ai" label={t("AI 请求")} />}
+          <p className="px-4 py-2.5 text-xs text-muted-foreground">{t("仅保存到本机。SSH 连接和 Git 同步不使用应用代理。")}</p>
+        </SettingsSection>
+      )}
+      <SavedProxies />
+    </div>
+  );
+}
+
+function SavedProxies() {
   const { t } = useI18n();
   const proxies = useSshProfilesStore((state) => state.proxies);
   const nodes = useSshProfilesStore((state) => state.nodes);
   const [editor, setEditor] = useState<SshProxy | "new">();
   const [deleting, setDeleting] = useState<SshProxy>();
   return (
-    <SettingsSection title={t("代理管理")}>
+    <SettingsSection title={t("已保存的代理")}>
       <div className="settings-row flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <p className="flex-1 text-ui text-muted-foreground">{t("SSH 默认直连，可在连接表单中单独选择代理。")}</p>
         <Button size="sm" onClick={() => setEditor("new")}><Plus className="size-4" />{t("新建代理")}</Button>
@@ -161,7 +223,7 @@ export function ProxySettings() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("删除代理“{name}”？", { name: deleting?.name })}</AlertDialogTitle>
-            <AlertDialogDescription>{t("引用此代理的连接需要重新选择代理或直连。已保存的凭据会保留。")}</AlertDialogDescription>
+            <AlertDialogDescription>{t("使用此代理的连接和应用设置需要重新选择。已保存的凭据会保留。")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>{t("取消")}</AlertDialogCancel>

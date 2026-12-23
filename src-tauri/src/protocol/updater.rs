@@ -1,287 +1,620 @@
-use futures::StreamExt;
-use reqwest::Client;
+use super::app_http::{AppRequest, AppRoute, TIMEOUT};
 use serde::Serialize;
-#[cfg(not(target_os = "android"))]
-use std::env;
-use std::fs::File;
-use std::io::Write;
-use std::path::PathBuf;
-use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, Runtime, State, Window};
-
-#[cfg(target_os = "android")]
 use sha2::{Digest, Sha256};
+use std::fs::File;
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager, State, Window};
+use tokio::{sync::watch, time::timeout};
+
+const WAIT: Duration = Duration::from_secs(30);
+const CANCELLED: &str = "APP_DOWNLOAD_CANCELLED";
+const INVALID_PACKAGE: &str = "APP_UPDATE_INVALID";
+const CHECKSUM: &str = "APP_APK_CHECKSUM";
+const RETRY: &str = "APP_UPDATE_RETRY";
+const EXPIRES: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+pub(crate) struct Package {
+    pub path: PathBuf,
+    digest: String,
+    _lease: File,
+}
+
+// Each job owns a unique file. Never clean up another running instance's file.
+impl Drop for Package {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
+}
 
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateDownloadStatus {
+    revision: u64,
     downloading: bool,
+    download_id: Option<String>,
+    #[serde(skip)]
+    cancel: Option<watch::Sender<bool>>,
     progress: Option<f64>,
     error: Option<String>,
     downloaded_url: Option<String>,
+    #[serde(skip)]
+    package: Option<Arc<Package>>,
+    #[cfg(target_os = "android")]
+    #[serde(skip)]
+    checksums: std::collections::HashMap<String, String>,
 }
 
 #[derive(Default)]
 pub struct UpdateDownloadState {
     status: Mutex<UpdateDownloadStatus>,
+    pub(crate) package_access: tokio::sync::Mutex<()>,
 }
 
-#[derive(Clone, Serialize)]
-struct ProgressPayload {
-    progress: f64,
+impl UpdateDownloadStatus {
+    fn invalidate(&mut self, window: &Window, code: &str) {
+        self.package = None;
+        self.downloaded_url = None;
+        self.error = Some(code.into());
+        self.publish(window);
+    }
+
+    fn publish(&mut self, window: &Window) {
+        self.revision += 1;
+        let _ = window.emit("update-download-status", &*self);
+    }
 }
 
-#[derive(Clone, Serialize)]
-struct ErrorPayload {
-    error: String,
-}
-
-#[derive(Clone, Serialize)]
-struct DownloadCompletePayload {
+#[cfg(target_os = "android")]
+#[tauri::command]
+pub fn record_update_checksum(
+    window: Window,
+    state: State<'_, UpdateDownloadState>,
     url: String,
+    sha256: String,
+) -> Result<(), String> {
+    if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(CHECKSUM.into());
+    }
+    // This must also run while the installer is awaiting permission.
+    let mut status = state.status.lock().map_err(|_| CHECKSUM)?;
+    let digest = sha256.to_ascii_lowercase();
+    if status.downloaded_url.as_ref() == Some(&url)
+        && status.package.as_ref().is_some_and(|p| p.digest != digest)
+    {
+        status.invalidate(&window, CHECKSUM);
+    }
+    status.checksums.insert(url, digest);
+    Ok(())
 }
 
 #[tauri::command]
 pub fn get_update_download_status(
+    window: Window,
     state: State<'_, UpdateDownloadState>,
 ) -> Result<UpdateDownloadStatus, String> {
-    state
+    let mut status = state
         .status
         .lock()
-        .map(|status| status.clone())
-        .map_err(|_| "Failed to read update download status".to_string())
+        .map_err(|_| "Failed to read update download status")?;
+    if let Some(package) = &status.package {
+        match std::fs::symlink_metadata(&package.path) {
+            Ok(meta) if meta.is_file() && meta.len() > 0 => {}
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                // A failed probe must not revoke readiness or delete the file.
+                let mut snapshot = status.clone();
+                snapshot.error = Some(RETRY.into());
+                return Ok(snapshot);
+            }
+            _ => status.invalidate(&window, INVALID_PACKAGE),
+        }
+    }
+    Ok(status.clone())
 }
 
-fn begin_download(state: &UpdateDownloadState) -> Result<(), String> {
+fn begin_download(
+    state: &UpdateDownloadState,
+    id: &str,
+    window: &Window,
+) -> Result<watch::Receiver<bool>, String> {
     let mut status = state
         .status
         .lock()
         .map_err(|_| "Failed to update download status".to_string())?;
 
     if status.downloading {
-        return Err("An update is already being downloaded".to_string());
+        return Err("APP_UPDATE_BUSY".into());
     }
 
+    let (tx, rx) = watch::channel(false);
+    status.download_id = Some(id.to_owned());
+    status.cancel = Some(tx);
     status.downloading = true;
     status.progress = Some(0.0);
     status.error = None;
     status.downloaded_url = None;
-    Ok(())
+    status.package = None;
+    status.publish(window);
+    Ok(rx)
 }
 
-fn set_download_progress(state: &UpdateDownloadState, progress: f64) {
+fn set_download_progress(state: &UpdateDownloadState, window: &Window, progress: f64) {
     if let Ok(mut status) = state.status.lock() {
+        // Publish only when the displayed tenth of a percent changes.
+        if status
+            .progress
+            .is_some_and(|last| (last * 10.0).round() == (progress * 10.0).round())
+        {
+            return;
+        }
         status.progress = Some(progress);
+        status.publish(window);
     }
 }
 
-fn set_download_error(state: &UpdateDownloadState, error: &str) {
-    if let Ok(mut status) = state.status.lock() {
-        status.downloading = false;
-        status.progress = None;
-        status.error = Some(error.to_string());
-        status.downloaded_url = None;
+#[tauri::command]
+pub fn cancel_update_download(
+    id: String,
+    state: State<'_, UpdateDownloadState>,
+) -> Result<bool, String> {
+    let status = state
+        .status
+        .lock()
+        .map_err(|_| "Failed to cancel update download")?;
+    if status.download_id.as_deref() == Some(&id) {
+        if let Some(tx) = &status.cancel {
+            tx.send_replace(true);
+            return Ok(true);
+        }
     }
+    Ok(false)
 }
 
-fn set_download_complete(state: &UpdateDownloadState, url: String) {
-    if let Ok(mut status) = state.status.lock() {
-        status.downloading = false;
-        status.progress = None;
-        status.error = None;
-        status.downloaded_url = Some(url);
+// Partial files are never visible at the path used by the installer.
+struct PartialDownload(PathBuf);
+impl Drop for PartialDownload {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_file(&self.0) {
+            if error.kind() != std::io::ErrorKind::NotFound {
+                log::warn!("Could not remove partial update: {error}");
+            }
+        }
     }
 }
 
 #[tauri::command]
 pub async fn download_update(
     url: String,
-    expected_sha256: Option<String>,
+    route: AppRoute,
     window: Window,
     state: State<'_, UpdateDownloadState>,
-) -> Result<(), String> {
-    begin_download(&state)?;
-
-    let result =
-        download_update_inner(&url, expected_sha256.as_deref(), window.clone(), &state).await;
-    if let Err(error) = &result {
-        set_download_error(&state, error);
-        let _ = window.emit(
-            "update-download-error",
-            ErrorPayload {
-                error: error.clone(),
-            },
-        );
+) -> Result<UpdateDownloadStatus, String> {
+    let _access = state
+        .package_access
+        .try_lock()
+        .map_err(|_| "APP_UPDATE_BUSY")?;
+    let id = uuid::Uuid::new_v4().to_string();
+    let dir = update_dir(window.app_handle())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let destination = dir.join(format!("LazyTerm_Update_{id}.{}", package_extension()?));
+    let mut cancel = begin_download(&state, &id, &window)?;
+    let partial = PartialDownload(destination.with_extension("part"));
+    let request = AppRequest::download(url.clone(), route);
+    let result = tokio::select! {
+        biased;
+        _ = cancel.changed() => Err(CANCELLED.to_string()),
+        result = download_update_inner(request, &window, &state, &partial) => result,
+    };
+    let mut status = state
+        .status
+        .lock()
+        .map_err(|_| "Failed to update download status")?;
+    let result = if *cancel.borrow() {
+        Err(CANCELLED.to_string())
     } else {
-        set_download_complete(&state, url.clone());
-        let _ = window.emit("update-progress", ProgressPayload { progress: 100.0 });
-        let _ = window.emit("update-download-complete", DownloadCompletePayload { url });
+        result.and_then(|(digest, lease)| {
+            #[cfg(target_os = "android")]
+            if status
+                .checksums
+                .get(&url)
+                .is_some_and(|expected| expected != &digest)
+            {
+                return Err(CHECKSUM.into());
+            }
+            std::fs::rename(&partial.0, &destination).map_err(|e| e.to_string())?;
+            Ok((digest, lease))
+        })
+    };
+    drop(partial);
+    status.downloading = false;
+    status.cancel = None;
+    status.progress = None;
+    match result {
+        Err(error) => status.error = Some(error),
+        Ok((digest, lease)) => {
+            status.downloaded_url = Some(url);
+            status.package = Some(Arc::new(Package {
+                path: destination,
+                digest,
+                _lease: lease,
+            }));
+        }
     }
-    result
+    status.publish(&window);
+    Ok(status.clone())
 }
 
 async fn download_update_inner(
-    url: &str,
-    expected_sha256: Option<&str>,
-    window: Window,
+    request: AppRequest,
+    window: &Window,
     state: &UpdateDownloadState,
-) -> Result<(), String> {
-    log::info!("Starting update download from: {}", url);
-    let client = Client::new();
-    let res = client.get(url).send().await.map_err(|e| e.to_string())?;
-
-    if !res.status().is_success() {
+    partial: &PartialDownload,
+) -> Result<(String, File), String> {
+    let mut reply = timeout(WAIT, request.send(window.app_handle(), true))
+        .await
+        .map_err(|_| TIMEOUT)??;
+    let res = &mut reply.response;
+    if res.status() == reqwest::StatusCode::PARTIAL_CONTENT
+        || res.headers().contains_key(reqwest::header::CONTENT_RANGE)
+    {
+        return Err("APP_DOWNLOAD_INCOMPLETE".into());
+    }
+    if res.status() != reqwest::StatusCode::OK {
         return Err(format!(
             "HTTP Error when downloading update: {}",
             res.status()
         ));
     }
 
-    let total_size = res.content_length().unwrap_or(0) as f64;
-
-    let temp_path = update_temp_path(window.app_handle())?;
+    if res
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .is_some_and(|mime| {
+            mime.trim().eq_ignore_ascii_case("text/html")
+                || mime.trim().eq_ignore_ascii_case("application/xhtml+xml")
+        })
+    {
+        return Err(INVALID_PACKAGE.into());
+    }
+    let total_size = res.content_length().or_else(|| {
+        res.headers()
+            .get(reqwest::header::CONTENT_LENGTH)?
+            .to_str()
+            .ok()?
+            .parse::<u64>()
+            .ok()
+    });
 
     let mut file =
-        File::create(&temp_path).map_err(|e| format!("Failed to create temp file: {}", e))?;
-    let mut downloaded: f64 = 0.0;
+        File::create_new(&partial.0).map_err(|e| format!("Failed to create temp file: {e}"))?;
+    #[cfg(unix)]
+    lock_update(&file).map_err(|_| RETRY)?;
+    let mut downloaded = 0_u64;
 
-    #[cfg(target_os = "android")]
     let mut hasher = Sha256::new();
 
-    #[cfg(not(target_os = "android"))]
-    let _ = expected_sha256;
-
-    let mut stream = res.bytes_stream();
-
-    // Default initial broadcast
-    let _ = window.emit("update-progress", ProgressPayload { progress: 0.0 });
-
-    while let Some(chunk) = stream.next().await {
-        let chunk = chunk.map_err(|e| format!("Network error stream: {}", e))?;
+    while let Some(chunk) = timeout(WAIT, res.chunk())
+        .await
+        .map_err(|_| TIMEOUT)?
+        .map_err(|_| reply.request_error)?
+    {
         file.write_all(&chunk)
             .map_err(|e| format!("Disk write error: {}", e))?;
 
-        #[cfg(target_os = "android")]
         hasher.update(&chunk);
 
-        downloaded += chunk.len() as f64;
-
-        if total_size > 0.0 {
-            let progress = (downloaded / total_size) * 100.0;
-            // Ensure bounds
-            let pct = progress.clamp(0.0, 100.0);
-            set_download_progress(state, pct);
-            let _ = window.emit("update-progress", ProgressPayload { progress: pct });
+        downloaded += chunk.len() as u64;
+        if let Some(size) = total_size.filter(|size| *size > 0) {
+            let progress = downloaded as f64 / size as f64 * 100.0;
+            set_download_progress(state, window, progress.min(100.0));
         }
+    }
+
+    if downloaded == 0 || total_size.is_some_and(|size| downloaded != size) {
+        return Err("APP_DOWNLOAD_INCOMPLETE".into());
     }
 
     // Explicitly flush and drop file handle so installer can execute safely
     file.flush().map_err(|e| e.to_string())?;
     drop(file);
 
-    #[cfg(target_os = "android")]
-    if let Some(expected) = expected_sha256 {
-        let normalized_expected = expected.trim().to_ascii_lowercase();
-        if normalized_expected.len() != 64
-            || !normalized_expected
-                .chars()
-                .all(|character| character.is_ascii_hexdigit())
-        {
-            let _ = std::fs::remove_file(&temp_path);
-            return Err("The expected APK SHA-256 checksum is invalid".to_string());
-        }
-
-        let actual = format!("{:x}", hasher.finalize());
-        if actual != normalized_expected {
-            let _ = std::fs::remove_file(&temp_path);
-            return Err(format!(
-                "APK SHA-256 checksum mismatch (expected {}, got {})",
-                normalized_expected, actual
-            ));
-        }
+    // A gateway can return an HTML login page with HTTP 200 and a generic MIME.
+    let mut prefix = [0; 512];
+    let mut input = File::open(&partial.0).map_err(|_| RETRY)?;
+    #[cfg(unix)]
+    lock_update(&input).map_err(|_| RETRY)?;
+    let n = downloaded.min(prefix.len() as u64) as usize;
+    input.read_exact(&mut prefix[..n]).map_err(|_| RETRY)?;
+    let bytes = &prefix[..n];
+    let text = bytes
+        .strip_prefix(&[0xef, 0xbb, 0xbf])
+        .unwrap_or(bytes)
+        .trim_ascii_start();
+    if text.starts_with(b"<")
+        || (cfg!(target_os = "windows") && !bytes.starts_with(b"MZ"))
+        || (cfg!(target_os = "android") && !bytes.starts_with(b"PK\x03\x04"))
+    {
+        return Err(INVALID_PACKAGE.into());
     }
 
-    log::info!("Update fully downloaded to {:?}", temp_path);
+    Ok((format!("{:x}", hasher.finalize()), input))
+}
 
+fn update_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    #[cfg(target_os = "android")]
+    let root = app.path().app_cache_dir().map_err(|e| e.to_string())?;
+    #[cfg(not(target_os = "android"))]
+    let root = std::env::temp_dir().join(&app.config().identifier);
+    Ok(root.join("updates"))
+}
+
+fn package_extension() -> Result<&'static str, String> {
+    if cfg!(target_os = "windows") {
+        Ok("exe")
+    } else if cfg!(target_os = "macos") {
+        Ok("dmg")
+    } else if cfg!(target_os = "android") {
+        Ok("apk")
+    } else {
+        Err("Unsupported OS for auto update".into())
+    }
+}
+
+#[cfg(unix)]
+fn lock_update(file: &File) -> std::io::Result<()> {
+    rustix::fs::flock(file, rustix::fs::FlockOperation::NonBlockingLockShared)?;
     Ok(())
 }
 
-pub(crate) fn update_temp_path<R: Runtime>(_app: &AppHandle<R>) -> Result<PathBuf, String> {
-    #[cfg(target_os = "android")]
+fn is_link(metadata: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
     {
-        let mut update_dir = _app
-            .path()
-            .app_cache_dir()
-            .map_err(|error| format!("Failed to resolve app cache directory: {}", error))?;
-        update_dir.push("updates");
-        std::fs::create_dir_all(&update_dir)
-            .map_err(|error| format!("Failed to create update cache directory: {}", error))?;
-        update_dir.push("LazyTerm_Update.apk");
-        return Ok(update_dir);
+        use std::os::windows::fs::MetadataExt;
+        // Also skip directory junctions and other reparse points.
+        metadata.file_attributes() & 0x400 != 0
+    }
+    #[cfg(not(windows))]
+    metadata.is_symlink()
+}
+
+fn expired(metadata: &std::fs::Metadata) -> bool {
+    metadata.is_file()
+        && !is_link(metadata)
+        && metadata
+            .modified()
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age >= EXPIRES)
+}
+
+fn cleanup_candidate(path: &Path, extension: &str) -> std::io::Result<()> {
+    let Some(ext) = path.extension().and_then(|s| s.to_str()) else {
+        return Ok(());
+    };
+    let Some(id) = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .and_then(|s| s.strip_prefix("LazyTerm_Update_"))
+    else {
+        return Ok(());
+    };
+    if (ext != "part" && ext != extension)
+        || !uuid::Uuid::parse_str(id).is_ok_and(|u| u.get_version_num() == 4 && u.to_string() == id)
+        || !expired(&std::fs::symlink_metadata(path)?)
+    {
+        return Ok(());
     }
 
-    #[cfg(not(target_os = "android"))]
-    let mut temp_path = env::temp_dir();
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Allow deletion, but refuse to open alongside any active reader or writer.
+        options.share_mode(0x4).custom_flags(0x00200000);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(
+            (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
+        );
+    }
+    let guard = options.open(path)?;
+    #[cfg(unix)]
+    rustix::fs::flock(&guard, rustix::fs::FlockOperation::NonBlockingLockExclusive)?;
+    if expired(&guard.metadata()?) && expired(&std::fs::symlink_metadata(path)?) {
+        std::fs::remove_file(path)?;
+    }
+    Ok(())
+}
 
-    #[cfg(not(target_os = "android"))]
-    let file_name = if cfg!(target_os = "windows") {
-        "LazyTerm_Update.exe"
-    } else if cfg!(target_os = "macos") {
-        "LazyTerm_Update.dmg"
-    } else {
-        return Err("Unsupported OS for auto update".to_string());
+// A successful desktop handoff exits without running Drop. Sweep only expired,
+// unlocked jobs in this app's directory. Never descend into child directories.
+pub fn cleanup_expired_updates(app: &AppHandle) {
+    let (Ok(dir), Ok(ext)) = (update_dir(app), package_extension()) else {
+        return;
     };
+    for p in [dir.parent(), Some(dir.as_path())].into_iter().flatten() {
+        if !std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && !is_link(&m)) {
+            return;
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let _ = cleanup_candidate(&entry.path(), ext);
+        }
+    }
+}
 
-    #[cfg(not(target_os = "android"))]
-    temp_path.push(file_name);
+impl UpdateDownloadState {
+    pub(crate) fn ready_package(&self, id: &str, url: &str) -> Result<Arc<Package>, String> {
+        let status = self.status.lock().map_err(|_| INVALID_PACKAGE)?;
+        if status.download_id.as_deref() == Some(id) {
+            if status.downloaded_url.as_deref() == Some(url) {
+                if let Some(package) = &status.package {
+                    return Ok(package.clone());
+                }
+            }
+            if status.error.as_deref() == Some(CHECKSUM) {
+                return Err(CHECKSUM.into());
+            }
+        }
+        Err(INVALID_PACKAGE.into())
+    }
 
-    #[cfg(not(target_os = "android"))]
-    Ok(temp_path)
+    pub(crate) fn reject_package(&self, window: &Window, id: &str) -> String {
+        if let Ok(mut status) = self.status.lock() {
+            if status.download_id.as_deref() == Some(id) {
+                if status.error.as_deref() == Some(CHECKSUM) {
+                    return CHECKSUM.into();
+                }
+                if status.package.is_some() {
+                    status.invalidate(window, INVALID_PACKAGE);
+                }
+            }
+        }
+        INVALID_PACKAGE.into()
+    }
+
+    pub(crate) async fn verify_package(
+        &self,
+        window: &Window,
+        id: &str,
+        url: &str,
+    ) -> Result<Arc<Package>, String> {
+        let package = self.ready_package(id, url)?;
+        let valid = tokio::task::spawn_blocking(move || -> std::io::Result<bool> {
+            if !std::fs::symlink_metadata(&package.path)?.is_file() {
+                return Ok(false);
+            }
+            let mut file = File::open(&package.path)?;
+            let mut hash = Sha256::new();
+            std::io::copy(&mut file, &mut hash)?;
+            Ok(format!("{:x}", hash.finalize()) == package.digest)
+        })
+        .await;
+        match valid {
+            Ok(Ok(true)) => {}
+            Ok(Ok(false)) => return Err(self.reject_package(window, id)),
+            Ok(Err(e)) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Err(self.reject_package(window, id))
+            }
+            _ => return Err(RETRY.into()),
+        }
+        // A manifest may have invalidated this package while hashing it.
+        self.ready_package(id, url)
+    }
+}
+
+#[cfg(target_os = "macos")]
+async fn open_disk_image(
+    state: &UpdateDownloadState,
+    window: &Window,
+    id: &str,
+    path: &Path,
+) -> Result<(), String> {
+    use std::io::{Seek, SeekFrom};
+    use std::process::Stdio;
+    use tokio::process::Command;
+
+    // Release DMGs use UDIF. Reject non-images before asking macOS to open them.
+    let mut file = File::open(path).map_err(|_| RETRY)?;
+    if file.metadata().map_err(|_| RETRY)?.len() < 512 {
+        return Err(state.reject_package(window, id));
+    }
+    file.seek(SeekFrom::End(-512)).map_err(|_| RETRY)?;
+    let mut signature = [0; 4];
+    file.read_exact(&mut signature).map_err(|_| RETRY)?;
+    if &signature != b"koly" {
+        return Err(state.reject_package(window, id));
+    }
+    let result = timeout(
+        Duration::from_secs(120),
+        Command::new("/usr/bin/hdiutil")
+            .arg("verify")
+            .arg(path)
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .map_err(|_| "APP_DMG_VERIFY")?
+    .map_err(|_| RETRY)?;
+    if !result.status.success() {
+        let error = String::from_utf8_lossy(&result.stderr).to_ascii_lowercase();
+        if [
+            "checksum mismatch",
+            "invalid checksum",
+            "image not recognized",
+            "corrupt image",
+            "no such file",
+        ]
+        .iter()
+        .any(|reason| error.contains(*reason))
+        {
+            return Err(state.reject_package(window, id));
+        }
+        return Err("APP_DMG_VERIFY".into());
+    }
+    let opened = timeout(
+        Duration::from_secs(30),
+        Command::new("/usr/bin/open")
+            .arg(path)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .status(),
+    )
+    .await
+    .map_err(|_| "APP_DMG_OPEN")?;
+    if !opened.is_ok_and(|status| status.success()) {
+        return Err("APP_DMG_OPEN".into());
+    }
+    Ok(())
 }
 
 #[cfg(not(target_os = "android"))]
 #[tauri::command]
-pub fn install_update<R: Runtime>(
-    app: AppHandle<R>,
+pub async fn install_update(
+    window: Window,
     state: State<'_, UpdateDownloadState>,
+    id: String,
+    url: String,
 ) -> Result<(), String> {
-    {
-        let status = state
-            .status
-            .lock()
-            .map_err(|_| "Failed to read update download status".to_string())?;
-
-        if status.downloading || status.downloaded_url.is_none() {
-            return Err("The update package has not been downloaded".to_string());
-        }
-    }
-
-    let temp_path = update_temp_path(&app)?;
-    let metadata = std::fs::metadata(&temp_path)
-        .map_err(|e| format!("Failed to find downloaded update package: {}", e))?;
-    if !metadata.is_file() || metadata.len() == 0 {
-        return Err("The downloaded update package is invalid".to_string());
-    }
+    let _access = state
+        .package_access
+        .try_lock()
+        .map_err(|_| "APP_UPDATE_BUSY")?;
+    let package = state.verify_package(&window, &id, &url).await?;
+    let temp_path = &package.path;
 
     log::info!("Starting update installer from {:?}", temp_path);
 
     // Launch installer
     #[cfg(target_os = "windows")]
-    crate::utils::create_hidden_command(&temp_path)
+    crate::utils::create_hidden_command(temp_path)
         .spawn()
-        .map_err(|e| format!("Failed to start installer: {}", e))?;
+        .map_err(|e| match e.raw_os_error() {
+            Some(2 | 3 | 193 | 216) => state.reject_package(&window, &id),
+            _ => format!("Failed to start installer: {e}"),
+        })?;
 
     #[cfg(target_os = "macos")]
-    std::process::Command::new("open")
-        .arg(&temp_path)
-        .spawn()
-        .map_err(|e| format!("Failed to start installer: {}", e))?;
+    open_disk_image(&state, &window, &id, temp_path).await?;
 
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     return Err("Unsupported OS for auto update".to_string());
 
     // Slight delay to ensure spawn finishes resolving
-    std::thread::sleep(std::time::Duration::from_millis(500));
+    tokio::time::sleep(Duration::from_millis(500)).await;
 
     log::info!("Exiting application for update...");
     std::process::exit(0);

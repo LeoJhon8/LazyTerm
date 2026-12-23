@@ -140,6 +140,18 @@ $env:LIBVNCSERVER_ROOT = "C:\dev\libvncserver\install"
 
 Close other serial applications, refresh the port list, and match every parameter to the device documentation. Serial participates in automatic reconnects, but a removed device or changed port name usually still requires a configuration update.
 
+## Update Proxy Unavailable
+
+Check **Update checks and downloads** under [App proxy](./features.md#app-proxy). If it inherits the default, check that selection too. Deleting a proxy, changing it to a jump host or restoring another proxy list can leave a broken reference. Select a replacement. For authenticated proxies, unlock the vault and verify the shared credential.
+
+If proxy preferences cannot be read, reselect the affected options. Verify the username and password for authentication failures. For an unreachable proxy, check the host, port and network. If Android cannot read the system proxy settings, check the current network’s proxy configuration or select a saved proxy.
+
+Automatic checks fail silently. Check manually from About. If a new version appears but the download fails, verify that the proxy also allows the redirected installer URL.
+
+If the package is missing or invalid, check whether the proxy returned a sign-in or error page, then download the update again. You can retry a timed-out Android system proxy lookup. LazyTerm will not switch to direct access automatically.
+
+If the package is temporarily unreadable, choose Update now to retry later. Android keeps the file and stops installation if it cannot read APK information. On macOS, sessions stay open if disk image verification or opening fails or times out. In either case, you can also download a fresh copy.
+
 ## AI Assistant Request Fails
 
 ### Causes
@@ -151,6 +163,7 @@ Close other serial applications, refresh the port list, and match every paramete
 
 ### Fix
 
+- Check **AI requests** in Settings → Proxies. For a local model, verify that the proxy can reach it or select Direct for AI.
 - Check the active AI profile's service URL, model and API key, and make sure the vault is unlocked.
 - The URL may point to the service root or `/v1`; LazyTerm appends `/chat/completions`.
 - Verify key permissions, model access, balance, and limits with the provider.

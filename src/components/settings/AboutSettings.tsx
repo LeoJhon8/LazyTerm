@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { CloudDownload, Download, RefreshCw } from "lucide-react";
@@ -19,14 +19,20 @@ import { IS_UPDATE_SUPPORTED } from "@/config/update-config";
 import { useI18n } from "@/i18n";
 import { notifyUpdateAvailable } from "@/hooks/useUpdateNotification";
 import { IS_ANDROID } from "@/lib/platform";
+import { appRequestError, resolveAppRoute } from "@/services/appProxy";
 import { checkForUpdate, getCurrentAppVersion } from "@/services/updateService";
 
 type UpdateDownloadStatus = {
+  revision: number;
   downloading: boolean;
+  downloadId: string | null;
   progress: number | null;
   error: string | null;
   downloadedUrl: string | null;
 };
+
+// A reopened About page can cancel the preceding instance's pending auto-install.
+let cancelledDownloadId: string | null = null;
 
 /** 关于与更新设置 */
 export function AboutSettings() {
@@ -35,64 +41,67 @@ export function AboutSettings() {
   const [updateStatus, setUpdateStatus] = useState<Feedback | null>(null);
   const [isChecking, setIsChecking] = useState(false);
   const [latestUpdateUrl, setLatestUpdateUrl] = useState<string | null>(null);
-  const [latestUpdateSha256, setLatestUpdateSha256] = useState<string | null>(null);
-  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
-  const [downloadedUpdateUrl, setDownloadedUpdateUrl] = useState<string | null>(null);
+  const [download, setDownload] = useState<UpdateDownloadStatus | null>(null);
+  const current = useRef<UpdateDownloadStatus | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [isUpdateConfirmationOpen, setIsUpdateConfirmationOpen] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
+  const [retryDownloadId, setRetryDownloadId] = useState<string | null>(null);
+
+  const downloadId = download?.downloading ? download.downloadId : null;
+  const downloadProgress = download?.progress ?? (starting ? 0 : null);
+  const isUpdateDownloaded = latestUpdateUrl !== null && download?.downloadedUrl === latestUpdateUrl;
+
+  const applyStatus = useCallback((status: UpdateDownloadStatus, restoring = false) => {
+    // Events, the initial snapshot and IPC replies can arrive out of order.
+    if (status.revision <= (current.current?.revision ?? 0)) return;
+    const previous = current.current;
+    current.current = status;
+    setDownload(status);
+    setStarting(false);
+    if (!status.downloading || previous?.downloadId !== status.downloadId) setCancelling(false);
+    if (status.error === "APP_UPDATE_RETRY") {
+      setUpdateStatus({ type: "error", text: appRequestError(status.error) });
+    } else if (status.error) {
+      setUpdateStatus(status.error === "APP_DOWNLOAD_CANCELLED"
+        ? { type: "info", text: t("已取消下载") }
+        : { type: "error", text: t("下载更新包失败：{error}", { error: appRequestError(status.error) }) });
+    } else if (status.downloadedUrl && !restoring) {
+      setUpdateStatus({ type: "success", text: t("更新包已下载，可随时安装。") });
+    }
+  }, [t]);
+
+  const cancelDownload = async () => {
+    if (!downloadId || cancelling) return;
+    // Record the click before IPC, even if completion is already on its way.
+    cancelledDownloadId = downloadId;
+    setCancelling(true);
+    try {
+      const accepted = await invoke<boolean>("cancel_update_download", { id: downloadId });
+      if (!accepted) {
+        applyStatus(await invoke<UpdateDownloadStatus>("get_update_download_status"));
+      }
+    } catch {
+      if (current.current?.downloadId !== downloadId || !current.current.downloading) return;
+      setCancelling(false);
+      setUpdateStatus({ type: "error", text: t("无法取消下载，请重试。") });
+    }
+  };
 
   useEffect(() => {
     getCurrentAppVersion().then(setVersion);
     let disposed = false;
-    let receivedDownloadEvent = false;
     let stopListening: (() => void) | undefined;
 
     void (async () => {
-      const [stopProgressListener, stopErrorListener, stopCompleteListener] = await Promise.all([
-        listen<{ progress: number }>("update-progress", (event) => {
-          if (!disposed) {
-            receivedDownloadEvent = true;
-            setDownloadProgress(event.payload.progress);
-          }
-        }),
-        listen<{ error: string }>("update-download-error", (event) => {
-          if (!disposed) {
-            receivedDownloadEvent = true;
-            setDownloadProgress(null);
-            setUpdateStatus({ type: "error", text: t("下载更新包失败：{error}", { error: event.payload.error }) });
-          }
-        }),
-        listen<{ url: string }>("update-download-complete", (event) => {
-          if (!disposed) {
-            receivedDownloadEvent = true;
-            setDownloadedUpdateUrl(event.payload.url);
-            setDownloadProgress(null);
-            setUpdateStatus({ type: "success", text: t("更新包已下载，可随时安装。") });
-          }
-        }),
-      ]);
-
-      if (disposed) {
-        stopProgressListener();
-        stopErrorListener();
-        stopCompleteListener();
-        return;
-      }
-      stopListening = () => {
-        stopProgressListener();
-        stopErrorListener();
-        stopCompleteListener();
-      };
-
+      const stop = await listen<UpdateDownloadStatus>("update-download-status", (event) => {
+        if (!disposed) applyStatus(event.payload);
+      });
+      if (disposed) return stop();
+      stopListening = stop;
       const status = await invoke<UpdateDownloadStatus>("get_update_download_status");
-      if (disposed || receivedDownloadEvent) return;
-
-      if (status.downloading) {
-        setDownloadProgress((current) => Math.max(current ?? 0, status.progress ?? 0));
-      } else if (status.error) {
-        setUpdateStatus({ type: "error", text: t("下载更新包失败：{error}", { error: status.error }) });
-      }
-      setDownloadedUpdateUrl(status.downloadedUrl);
+      if (!disposed) applyStatus(status, true);
     })().catch((err) => {
       console.error("Failed to restore update download status", err);
     });
@@ -101,17 +110,15 @@ export function AboutSettings() {
       disposed = true;
       stopListening?.();
     };
-  }, [t]);
+  }, [applyStatus]);
 
   const displayedVersion = version === undefined ? t("加载中...") : (version ?? t("未知"));
-  const isUpdateDownloaded = latestUpdateUrl !== null && latestUpdateUrl === downloadedUpdateUrl;
 
   const checkUpdate = async () => {
+    const previous = current.current;
     setIsChecking(true);
     setUpdateStatus({ type: "info", text: t("正在检查更新...") });
     setLatestUpdateUrl(null);
-    setLatestUpdateSha256(null);
-    setDownloadProgress(null);
 
     try {
       const result = await checkForUpdate();
@@ -122,19 +129,30 @@ export function AboutSettings() {
       }
 
       if (result.status === "available") {
-        setUpdateStatus({
-          type: downloadedUpdateUrl === result.downloadUrl ? "success" : "info",
-          text: downloadedUpdateUrl === result.downloadUrl
-            ? t("更新包已下载，可随时安装。")
-            : t("发现新版本：{version}！", { version: result.latestVersion }),
-        });
+        let accessError = false;
+        if (current.current?.downloadedUrl === result.downloadUrl) {
+          // The OS can evict the cached file while About remains open.
+          const snapshot = await invoke<UpdateDownloadStatus>("get_update_download_status");
+          accessError = snapshot.error === "APP_UPDATE_RETRY";
+          applyStatus(snapshot, true);
+        }
+        const cached = current.current;
+        if (accessError) {
+          setUpdateStatus({ type: "error", text: appRequestError("APP_UPDATE_RETRY") });
+        } else if (cached?.downloadedUrl === result.downloadUrl) {
+          setUpdateStatus({ type: "success", text: t("更新包已下载，可随时安装。") });
+        } else if (previous?.downloadedUrl === result.downloadUrl
+          && (cached?.error === "APP_APK_CHECKSUM" || cached?.error === "APP_UPDATE_INVALID")) {
+          setUpdateStatus({ type: "error", text: appRequestError(cached.error) });
+        } else {
+          setUpdateStatus({ type: "info", text: t("发现新版本：{version}！", { version: result.latestVersion }) });
+        }
         setLatestUpdateUrl(result.downloadUrl);
-        setLatestUpdateSha256(result.sha256 ?? null);
         notifyUpdateAvailable(result);
         return;
       }
 
-        setUpdateStatus({ type: "success", text: t("已是最新版本（{version}）", { version: displayedVersion }) });
+      setUpdateStatus({ type: "success", text: t("已是最新版本（{version}）", { version: displayedVersion }) });
     } catch (err: unknown) {
       setUpdateStatus({ type: "error", text: t("检查更新失败：{error}", { error: err instanceof Error ? err.message : String(err) }) });
     } finally {
@@ -142,45 +160,52 @@ export function AboutSettings() {
     }
   };
 
-  const downloadUpdate = async (): Promise<boolean> => {
+  const downloadUpdate = async (): Promise<UpdateDownloadStatus | null> => {
     const url = latestUpdateUrl;
-    if (!url) return false;
+    if (!url) return null;
 
-    setDownloadProgress(0);
+    setStarting(true);
+    setCancelling(false);
     setUpdateStatus({ type: "info", text: t("正在下载更新包...") });
-
     try {
-      await invoke("download_update", {
+      const status = await invoke<UpdateDownloadStatus>("download_update", {
         url,
-        expectedSha256: latestUpdateSha256,
+        route: resolveAppRoute("updates"),
       });
-      setDownloadedUpdateUrl(url);
-      setDownloadProgress(null);
-      setUpdateStatus({ type: "success", text: t("更新包已下载，可随时安装。") });
-      return true;
+      applyStatus(status);
+      if (status.revision !== current.current?.revision || status.downloadedUrl !== url) return null;
+      return status;
     } catch (err) {
-      setDownloadProgress(null);
-      setUpdateStatus({ type: "error", text: t("下载更新包失败：{error}", { error: String(err) }) });
-      return false;
+      setStarting(false);
+      setUpdateStatus({ type: "error", text: t("下载更新包失败：{error}", { error: appRequestError(err) }) });
+      return null;
     }
   };
 
   const startUpdate = async () => {
+    const url = latestUpdateUrl;
+    if (!url) return;
     setIsInstalling(true);
-
-    if (!isUpdateDownloaded && !(await downloadUpdate())) {
-      setIsInstalling(false);
-      return;
-    }
-
+    let installingId: string | null = null;
     try {
-      await invoke(IS_ANDROID ? "install_android_update" : "install_update");
-      if (IS_ANDROID) {
-        setUpdateStatus({ type: "success", text: t("已打开 Android 系统安装界面。") });
-        setIsInstalling(false);
-      }
+      const ready = isUpdateDownloaded ? download : await downloadUpdate();
+      if (!ready?.downloadId || (!isUpdateDownloaded && ready.downloadId === cancelledDownloadId)) return;
+      installingId = ready.downloadId;
+      await invoke(IS_ANDROID ? "install_android_update" : "install_update", {
+        id: ready.downloadId,
+        url,
+      });
+      if (IS_ANDROID) setUpdateStatus({ type: "success", text: t("已打开 Android 系统安装界面。") });
     } catch (err) {
-      setUpdateStatus({ type: "error", text: t("安装更新失败：{error}", { error: String(err) }) });
+      if (err === "APP_DMG_VERIFY" || err === "APP_DMG_OPEN" || (IS_ANDROID && err === "APP_UPDATE_RETRY")) {
+        setRetryDownloadId(installingId);
+      }
+      if (err === "APP_UPDATE_INVALID" || err === "APP_APK_CHECKSUM") {
+        const status = await invoke<UpdateDownloadStatus>("get_update_download_status").catch(() => null);
+        if (status) applyStatus(status);
+      }
+      setUpdateStatus({ type: "error", text: t("安装更新失败：{error}", { error: appRequestError(err) }) });
+    } finally {
       setIsInstalling(false);
     }
   };
@@ -213,7 +238,7 @@ export function AboutSettings() {
                     {updateStatus && <FeedbackText className="leading-relaxed" result={updateStatus} />}
                     {latestUpdateUrl && downloadProgress === null && (
                       <div className="flex flex-wrap gap-2">
-                        {!isUpdateDownloaded && (
+                        {(!isUpdateDownloaded || (retryDownloadId && retryDownloadId === download?.downloadId)) && (
                           <Button
                             size="sm"
                             variant="outline"
@@ -240,6 +265,9 @@ export function AboutSettings() {
                         <div className="settings-row flex flex-wrap items-center justify-between gap-3 text-xs font-medium">
                           <span className="animate-pulse">{t("正在下载更新包...")}</span>
                           <span className="font-mono">{downloadProgress.toFixed(1)}%</span>
+                          <Button variant="outline" size="sm" disabled={!downloadId || cancelling} onClick={() => void cancelDownload()}>
+                            {t(cancelling ? "正在取消下载…" : "取消下载")}
+                          </Button>
                         </div>
                         <div className="w-full bg-background/50 h-1.5 rounded-full overflow-hidden">
                           <div

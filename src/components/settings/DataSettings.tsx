@@ -132,7 +132,7 @@ export function DataSettings() {
     useQuickCommandsStore.setState({ commands: [] });
     await useCredentialsStore.getState().clearVault();
     setSelectedImportFile(null);
-    showFeedback("clear", t("会话配置、SSH 代理、快捷命令和凭据已清空。"));
+    showFeedback("clear", t("会话配置、代理列表、快捷命令和凭据已清空。"));
     setClearConfirmOpen(false);
   };
 
@@ -312,7 +312,7 @@ export function DataSettings() {
           <AlertDialogHeader>
             <AlertDialogTitle>{t("恢复数据")}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t("备份中包含的会话配置、SSH 代理、快捷命令和凭据将覆盖对应的本地数据。")}
+              {t("备份中包含的会话配置、代理列表、快捷命令和凭据将覆盖对应的本地数据。")}
               {gitRepoPath && t("恢复后还会更新 {path} 中的配置文件。", { path: gitRepoPath })}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -339,7 +339,7 @@ export function DataSettings() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t("清空配置和凭据")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("将清空所有会话配置、SSH 代理、快捷命令和凭据。此操作不可恢复。")}</AlertDialogDescription>
+            <AlertDialogDescription>{t("将清空所有会话配置、代理列表、快捷命令和凭据。此操作不可恢复。")}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => setClearConfirmOpen(false)}>{t("取消")}</AlertDialogCancel>

@@ -64,6 +64,8 @@ pub use terminal::*;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub use vnc::*;
 #[cfg(not(target_os = "ios"))]
+pub mod app_http;
+#[cfg(not(target_os = "ios"))]
 pub mod updater;
 #[cfg(not(target_os = "ios"))]
 pub use updater::*;

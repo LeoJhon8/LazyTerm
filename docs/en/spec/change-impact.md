@@ -196,6 +196,10 @@ For every basic interaction, trace the state from its source to every presentati
 
 ## LINK-13
 
+For the [app proxy](./platform.md#plat-03), check proxy management, device preferences, vault, manual and automatic checks, fallback manifests, native downloads, AI chat and takeover. Verify system and direct modes, overrides, corrupt preferences, long credentials, IPv6, Android system selection, vault unlock, proxy error classification, cancellation and timeout cleanup. SSH and Git remain independent.
+
+Under [REL-01](./platform.md#rel-01), check partial responses, cancellation and installation after reopening About, file isolation and cleanup across instances, separate recovery for unreadable and damaged files, DMG verification and opening timeouts, APK parsing failures and checksums received during authorization. Under [PLAT-03](./platform.md#plat-03) and [AI-01](./ai.md#ai-01), check concurrent PAC lookups after cancellation, timeouts, late callbacks, background cookie persistence, slow readers and resource release on stream completion, abort and page reload in each proxy mode.
+
 **Updates, releases, brand and documentation**　[REL-01 and REL-02](./platform.md#rel-01) · [Release process](../developer/release-process.md)
 
 | Trigger | Review together | Differences and expected outcomes |

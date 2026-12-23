@@ -1,5 +1,8 @@
 import { appStorage } from '@/services/appStorage';
 import { useEffect } from "react";
+import { useAppProxyStore } from "@/store/app-proxy";
+import { useCredentialsStore } from "@/store/credentials";
+import { useSshProfilesStore } from "@/store/ssh-profiles";
 import { IS_UPDATE_SUPPORTED } from "@/config/update-config";
 import {
   checkForUpdate,
@@ -45,18 +48,24 @@ export function useUpdateNotification() {
       return;
     }
 
-    const timer = window.setTimeout(async () => {
-      const lastCheckAt = Number(appStorage.getItem(LAST_UPDATE_CHECK_AT_KEY) ?? "0");
-      const now = Date.now();
-
-      if (Number.isFinite(lastCheckAt) && now - lastCheckAt < UPDATE_CHECK_INTERVAL_MS) {
+    let waiting = false;
+    let disposed = false;
+    const run = async () => {
+      if (disposed || !waiting) return;
+      const prefs = useAppProxyStore.getState();
+      const choice = prefs.updates === "inherit" ? prefs.default : prefs.updates;
+      const proxy = useSshProfilesStore.getState().proxies.find((p) => choice === `proxy:${p.id}`);
+      if (proxy && proxy.kind !== "jump" && proxy.credentialId && useCredentialsStore.getState().status !== "unlocked") {
         return;
       }
-
-      appStorage.setItem(LAST_UPDATE_CHECK_AT_KEY, String(now));
-
+      waiting = false;
+      unsubscribe();
       try {
-        const result = await checkForUpdate();
+        const lastCheckAt = Number(appStorage.getItem(LAST_UPDATE_CHECK_AT_KEY) ?? "0");
+        if (Number.isFinite(lastCheckAt) && Date.now() - lastCheckAt < UPDATE_CHECK_INTERVAL_MS) return;
+        const result = await checkForUpdate(() => {
+          appStorage.setItem(LAST_UPDATE_CHECK_AT_KEY, String(Date.now()));
+        });
 
         if (result.status !== "available") {
           return;
@@ -72,9 +81,18 @@ export function useUpdateNotification() {
       } catch {
         // 启动检查保持静默，避免网络异常打断正常使用。
       }
+    };
+    const subscriptions: Array<() => void> = [];
+    const unsubscribe = () => subscriptions.splice(0).forEach((stop) => stop());
+    const timer = window.setTimeout(() => {
+      waiting = true;
+      subscriptions.push(useCredentialsStore.subscribe(run), useAppProxyStore.subscribe(run), useSshProfilesStore.subscribe(run));
+      void run();
     }, STARTUP_UPDATE_CHECK_DELAY_MS);
 
     return () => {
+      disposed = true;
+      unsubscribe();
       window.clearTimeout(timer);
     };
   }, []);

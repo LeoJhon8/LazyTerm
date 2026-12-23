@@ -2,7 +2,7 @@
 
 > [简体中文](../../spec/platform.md) | **English** · [SPEC index](../../../SPEC_EN.md) · [Connections](./connections.md) · [Remote desktops](./remote-desktop.md) · [Mobile impact](./change-impact.md#link-11) · [Native impact](./change-impact.md#link-12) · [Release impact](./change-impact.md#link-13)
 
-[Availability](#plat-01) · [Android](#plat-02) · [Updates](#rel-01) · [Releases and mirroring](#rel-02)
+[Availability](#plat-01) · [Android](#plat-02) · [App proxy](#plat-03) · [Updates](#rel-01) · [Releases and mirroring](#rel-02)
 
 ## PLAT-01
 
@@ -27,14 +27,40 @@
 
 With background service enabled, count connecting, authenticating, connected and reconnecting SSH sessions for the foreground service. Report zero when disabled. Background interruptions, recovery and final failures can trigger system notifications. The service, remote tmux and automatic reconnect are independent. Replay the logo animation once on returning home from the background and keep it still with reduced motion.
 
+## PLAT-03
+
+**App proxy.** Settings → Proxies offers a default of Follow system (desktop client defaults or the Android system proxy selector for each URL), Direct or a saved SOCKS5 or HTTP proxy. Update checks and downloads share one override. AI requests have their own override. Both inherit the app default unless set to Direct or a saved proxy. Show only supported uses per PLAT-01. Exclude SSH jump hosts and preserve routing for SSH, other connections and Git sync.
+
+- Direct bypasses system and environment proxies in the HTTP client. Reuse [SSH-04](./connections.md#ssh-04) endpoints, credential references and validation. SOCKS5 resolves targets remotely. HTTP proxies use CONNECT for HTTPS. Never fall back to system settings or direct access for a broken reference, unsupported type, unavailable credential or failed proxy. Keep invalid selections visible for correction. Never log secrets.
+- Resolve the selection at the start of each check, download or AI request. Keep in-flight requests, redirects, fallback sources and checksums within a check on the same route. Store selections locally per [DATA-01](./data.md#data-01).
+- Use defaults only when no preference record exists. Block affected requests on storage, parsing, schema or version errors and prompt for reselection. Apply changes after a successful save. On Android, follow the system decision for each target and redirect. Never silently bypass a selector failure.
+- Distinguish proxy authentication rejection (including CONNECT 407), unreachable proxy, timeout and destination failure. SOCKS5 supports 1–255 UTF-8 bytes per username and password independently. Send IPv6 literals as IPv6 addresses and let the proxy resolve domain names. Preserve TLS verification, AI streaming and cancellation. Never forward service credentials across origins on redirect.
+- If an Android system proxy lookup outlives cancellation or timeout, safely discard the late result without resuming the request. Bound native HTTP buffering and preserve order and all data for slow readers. Stopping or timing out must also release requests waiting for the consumer.
+- Give Android system proxy lookups their own deadline and deliver exactly one result. On cancellation, unbind by lookup ID and release capacity promptly. Late replies must not affect new lookups. If canceled PAC calls still occupy workers, wait for capacity within the original deadline. Busy workers alone must not cause immediate failure. Stalled calls must not permanently exhaust capacity.
+- On reload or unload, release the previous page's update checks and AI requests in system, direct and explicit proxy modes, including requests waiting for headers or a reader. Preserve independent installer downloads, other pages' resources and each route's redirect policy. Apply cookies in memory immediately and persist updates in order in the background. Disk writes must not block other requests from reading cookies.
+- Use the same error classification for update checks, downloads and AI requests. Never attribute a direct request failure, including a download redirect limit, to a proxy. Retain specific proxy handshake errors.
+- **Acceptance**　With default A and AI set to Direct, updates use A and AI bypasses system proxies. Deleting A causes a manual check or new download to report an invalid selection. Automatic checks stay silent and AI remains direct.
+
 ## REL-01
 
-**Update discovery.** On supported platforms, check 30 seconds after startup unless the last automatic check was less than 24 hours ago. Save the timestamp before the request and keep failures silent. Avoid repeated automatic reminders for the same version. The About page supports manual checks, downloads and installation.
+**Update discovery.** Automatic and manual checks, checksums and installer downloads share the [PLAT-03](#plat-03) update selection. On supported platforms, check 30 seconds after startup unless the last automatic check was less than 24 hours ago. If an authenticated proxy needs the vault, defer the automatic check until it is available without consuming the 24-hour interval. Reevaluate if selections change. Record the timestamp immediately before querying and keep failures silent. Avoid repeated automatic reminders for the same version. The About page supports manual checks, downloads and installation.
 
 1. Automatic and manual checks query the latest GitHub Release and the Gitee Release page concurrently. Each request has a five-second timeout including the response body. If the GitHub API query fails, try the latest release's `SHA256SUMS.txt` from the same repository. Accept only [REL-02](#rel-02) filenames for the platform and architecture and pin the download URL to the corresponding version tag.
 2. A matching installer listed by GitHub qualifies for comparison without probing its download URL. Report download failures when the user starts a download or update. Compare the three numeric components, prefer GitHub on ties and offer only versions newer than the installed one.
 3. A failed Gitee query does not invalidate a GitHub result. If GitHub cannot confirm a matching version, offer a newer Gitee installer when available. Otherwise, manual checks report that the latest version could not be confirmed and automatic checks stay silent. An outdated mirror alone cannot establish that the app is up to date.
 4. For Android GitHub assets, validate a matching SHA-256 digest when available and fail on mismatch. Hand installation to the system installer. This optional check does not cover every platform and source.
+
+**Downloads and cancellation.** Allow 30 seconds for connection and response headers and 30 seconds without body data. Do not cap total time while data keeps arriving. Let users cancel downloads from About, including after reopening and when updating immediately. Cancellation and timeout must close the request, discard partial files, release the download slot and allow retry without installing. Show neutral cancellation feedback and an error on timeout. Install only completed packages after applicable checks.
+
+**Integrity and installation.** Require HTTP 200 for full downloads. Reject partial responses, empty files and mismatches with a known length. Associate the actual Android digest with the download URL. When a later check obtains SHA-256 for that URL, verify the cached file before installation too. Block installation and allow another download if verification fails.
+
+- Isolate desktop packages by app identifier and download ID. Start only the recorded file for that job so concurrent Dev and installed copies cannot overwrite each other. Reject HTML error pages. Clear readiness for missing, damaged or invalid packages and allow another download. Keep valid files on permission denial or installer cancellation.
+- Preserve the file and prompt for retry on temporary locks, permission errors, I/O failures and system query errors. If Android cannot retrieve APK information, block installation, keep the file and allow retry or download. Confirmed package name, version or signature mismatches still invalidate the package.
+- On macOS, verify the DMG and exit only when verification and the system open command both succeed. Limit each command separately. On timeout, stop the command and release the installation lock. Preserve sessions on failure and allow retry or download. Confirmed invalid files require a new download.
+- At startup, clean up only job packages and partial files last modified at least seven days ago in this app's update directory. Skip active files, links, unrelated files and files with uncertain ownership or access. Cleanup failures must not block startup.
+- Android stores known checksums by URL in native memory for the current run. Register each checksum as soon as a manual or automatic check obtains it. Before handing off to the installer, include checksums received during the permission prompt. Block mismatches and retain package name, version and signature checks.
+
+**Cancellation at completion.** Distinguish an accepted cancellation from a finished job. A cancel click during download must stop Update now from automatically installing. If completion won the race, retain the verified file for a new explicit installation. A previous job's cancellation or completion must not affect a new download.
 
 **Acceptance example**　In TUN mode, if GitHub lists a newer version and Gitee lists an older one than the installed version, offer the GitHub update even when the download host is temporarily unreachable. If both the API and fallback manifest fail, the same Gitee result leaves the latest version unconfirmed.
 
@@ -48,4 +74,4 @@ Keep `LazyTerm`, the three-component version and platform architecture in instal
 
 **Acceptance example**　Even when GitHub is reachable, select a valid newer Gitee package. Choose GitHub for equal versions. Linux skips automatic checks.
 
-**Implementation**　[`platform.ts`](../../../src/lib/platform.ts) · [`useAndroidSshBackground.ts`](../../../src/hooks/useAndroidSshBackground.ts) · [`useUpdateNotification.ts`](../../../src/hooks/useUpdateNotification.ts) · [`update-config.ts`](../../../src/config/update-config.ts) · [`updateService.ts`](../../../src/services/updateService.ts) · [`updater.rs`](../../../src-tauri/src/protocol/updater.rs) · [`update-version.js`](../../../scripts/update-version.js) · [`release.yml`](../../../.github/workflows/release.yml) · [`mirror-gitee.yml`](../../../.github/workflows/mirror-gitee.yml)
+**Implementation**　[`platform.ts`](../../../src/lib/platform.ts) · [`useAndroidSshBackground.ts`](../../../src/hooks/useAndroidSshBackground.ts) · [`useUpdateNotification.ts`](../../../src/hooks/useUpdateNotification.ts) · [`update-config.ts`](../../../src/config/update-config.ts) · [`updateService.ts`](../../../src/services/updateService.ts) · [`app_http.rs`](../../../src-tauri/src/protocol/app_http.rs) · [`updater.rs`](../../../src-tauri/src/protocol/updater.rs) · [`update-version.js`](../../../scripts/update-version.js) · [`release.yml`](../../../.github/workflows/release.yml) · [`mirror-gitee.yml`](../../../.github/workflows/mirror-gitee.yml)

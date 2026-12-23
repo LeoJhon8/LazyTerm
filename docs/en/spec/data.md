@@ -31,7 +31,8 @@ Serialize vault writes. Publish updated state after successful persistence. Migr
 
 | Data | Key or scope | JSON backup v1.0 | Git |
 | --- | --- | --- | --- |
-| SSH proxies ([SSH-04](./connections.md#ssh-04), configuration and references only) | `proxies` in `terminal-sessions-v10` | `sshProxies` | Yes |
+| App proxy preferences ([PLAT-03](./platform.md#plat-03), modes or proxy IDs only) | `lazy-term-app-proxy` | No | No |
+| Shared proxy list ([SSH-04](./connections.md#ssh-04), configuration and references only) | `proxies` in `terminal-sessions-v10` | `sshProxies` | Yes |
 | Session tree and templates | `terminal-sessions-v10` | `sshProfiles` | Yes |
 | Quick commands | `lazy-term-quick-commands` | `quickCommands` | Yes |
 | Vault document including encrypted API keys | `lazy-term-credentials` | `credentialVault` | Yes |
@@ -44,7 +45,7 @@ Define ownership, default, migration, validation and missing-value handling for 
 
 Legacy `ai-cli` sessions and template entries [migrate to interactive local terminals](../../../src/lib/local-terminal-migration.ts) with their working directory and startup command. Apply the [CONN-04](./connections.md#conn-04) exit policy.
 
-Legacy installations start with no proxies. Missing imports preserve local proxies. An explicit empty list or clearing data removes them. Validate type, unique IDs, host, port and reference format. Reject inline proxy secrets. Keep unresolved references and block connection per SSH-04.
+Legacy installations start with no proxies. Missing imports preserve local proxies. An explicit empty list or clearing data removes them. Validate type, unique IDs, host, port and reference format. Reject inline proxy secrets. Keep unresolved references and block affected requests per SSH-04 and PLAT-03. Legacy installations without a preferences key follow system settings with both uses inheriting the app default. Block requests on damaged preferences per PLAT-03.
 
 ## DATA-02
 

@@ -83,6 +83,7 @@ It is designed for managing multiple hosts, mixing text terminals with remote de
 
 ### Remote Access and Transfers
 
+- **[App proxy](./docs/en/user/features.md#app-proxy)** Choose SOCKS5, HTTP or direct access separately for updates and AI, or inherit the app default.
 - **[SSH proxies](./docs/en/user/features.md#ssh-proxies)** Choose SOCKS5, HTTP CONNECT or one SSH jump host per connection. Reconnects, tmux and desktop SFTP use the same selection.
 - **Android SSH for physical devices**: supports ARM64 Android devices with SSH profiles, multiple terminal tabs, command history, quick commands, themes, mobile keys, background continuity, and in-app updates.
 - **Two RDP paths**: FreeRDP renders into a WebView canvas, while Windows can optionally use the native MsTscAx host.

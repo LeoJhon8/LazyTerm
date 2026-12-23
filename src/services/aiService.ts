@@ -1,4 +1,4 @@
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { appFetch, resolveAppRoute } from "./appProxy";
 
 export const LAZY_TERM_AI_SYSTEM_PROMPT = `你是 LazyTerm 中的通用 AI 助手。
 
@@ -59,18 +59,19 @@ function readChunk(body: OpenAiResponseBody): string {
     ?? "";
 }
 
-function parseSseLine(line: string): string {
+function parseSseLine(line: string): string | null {
   const trimmed = line.trim();
   if (!trimmed.startsWith("data:")) return "";
   const data = trimmed.slice(5).trim();
-  if (!data || data === "[DONE]") return "";
+  if (data === "[DONE]") return null;
+  if (!data) return "";
   const body = JSON.parse(data) as OpenAiResponseBody;
   if (body.error?.message) throw new Error(body.error.message);
   return readChunk(body);
 }
 
 export async function streamAiCompletion(request: AiCompletionRequest): Promise<void> {
-  const response = await tauriFetch(getChatCompletionsUrl(request.baseUrl), {
+  const response = await appFetch(resolveAppRoute("ai"), getChatCompletionsUrl(request.baseUrl), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -104,16 +105,28 @@ export async function streamAiCompletion(request: AiCompletionRequest): Promise<
   const decoder = new TextDecoder();
   let buffer = "";
 
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split(/\r?\n/);
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      const content = parseSseLine(line);
-      if (content) request.onDelta(content);
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r\n|[\r\n]/);
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        const content = parseSseLine(line);
+        if (content === null) {
+          // Some gateways keep the transport open after completing the SSE reply.
+          void reader.cancel().catch(() => undefined);
+          return;
+        }
+        if (content) request.onDelta(content);
+      }
     }
+  } catch (error) {
+    await reader.cancel().catch(() => undefined);
+    throw error;
+  } finally {
+    reader.releaseLock();
   }
 
   buffer += decoder.decode();

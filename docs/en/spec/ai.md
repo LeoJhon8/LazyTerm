@@ -6,9 +6,10 @@
 
 ## AI-01
 
-**Service profiles and chat.** Desktop uses the active OpenAI-compatible service profile. Support streaming, stopping, regeneration and Markdown. Report failed requests without silently switching services.
+**Service profiles and chat.** Chat, regeneration and takeover model calls use the AI selection from [PLAT-03](./platform.md#plat-03). Desktop uses the active OpenAI-compatible service profile. Support streaming, stopping, regeneration and Markdown. Report failed requests without silently switching services.
 
 - Enter a name, HTTP or HTTPS URL, model and API key in [AI settings](../../../src/components/settings/AiSettings.tsx). Saving requires an unlocked vault. Store the key in the vault and its reference in the profile. Leave the key field blank during editing to keep the saved key.
+- For chat, regeneration and takeover, finish on the SSE line `data: [DONE]`. Keep prior content, release the response immediately and ignore subsequent data. An ordinary end of response also remains valid.
 - The first profile becomes active. Removing the active profile selects the first remaining one. Removing the last profile removes the assistant from the sidebars. Keep chats and attempt to delete the associated key if no other AI profile references it.
 - Start a new topic per question by default. Do not automatically collect terminal output, local files or web pages. Linked context includes only history from the current topic.
 - Store messages and the current topic locally. Restart with context linking off and mark unfinished streams interrupted. Collapsing the assistant or switching panels preserves drafts, choices and scroll positions without stopping generation or session control.

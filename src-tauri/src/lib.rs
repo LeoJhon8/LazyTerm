@@ -74,11 +74,26 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_http::init());
+        .plugin(tauri_plugin_opener::init());
+
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_http::init());
 
     #[cfg(not(target_os = "ios"))]
-    let builder = builder.manage(protocol::UpdateDownloadState::default());
+    let builder = builder
+        .manage(protocol::UpdateDownloadState::default())
+        .setup(|app| {
+            use tauri::Manager;
+            app.manage(protocol::app_http::AppCookies::load(app.path().app_cache_dir()?)?);
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn_blocking(move || protocol::cleanup_expired_updates(&handle));
+            Ok(())
+        })
+        .on_page_load(|webview, payload| {
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                protocol::app_http::cancel_page_requests(webview);
+            }
+        });
 
     #[cfg(target_os = "android")]
     let builder = builder
@@ -113,8 +128,13 @@ pub fn run() {
         protocol::kill_ssh_tmux_session,
         protocol::set_ssh_background_mode,
         protocol::close_ssh_session,
+        protocol::app_http::start_app_request,
+        protocol::app_http::read_app_response,
+        protocol::app_http::cancel_app_request,
         protocol::get_update_download_status,
+        protocol::cancel_update_download,
         protocol::download_update,
+        protocol::record_update_checksum,
         android_updater::get_android_arch,
         android_updater::install_android_update,
         android_ssh_background::set_android_ssh_session_count,
@@ -191,7 +211,11 @@ pub fn run() {
         protocol::close_ssh_session,
         protocol::close_rdp_session,
         protocol::close_vnc_session,
+        protocol::app_http::start_app_request,
+        protocol::app_http::read_app_response,
+        protocol::app_http::cancel_app_request,
         protocol::get_update_download_status,
+        protocol::cancel_update_download,
         protocol::download_update,
         protocol::install_update,
         protocol::git_check_repo,

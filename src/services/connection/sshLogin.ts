@@ -2,6 +2,7 @@ import { readTextFile } from "@tauri-apps/plugin-fs";
 import { tCurrent } from "@/i18n";
 import { isReusableCredential } from "@/lib/credential-vault";
 import { IS_ANDROID } from "@/lib/platform";
+import { resolveProxyAuth } from "./proxyAuth";
 import { createConnectionFailure } from "@/services/connection/connectionErrors";
 import { resolveSshCredential, useCredentialsStore } from "@/store/credentials";
 import { useSettingsStore } from "@/store/settings";
@@ -78,17 +79,7 @@ export async function prepareSshProxy(target: SSHConfig, signal: AbortSignal, te
     };
   }
 
-  let auth;
-  if (proxy.credentialId) {
-    const vault = useCredentialsStore.getState();
-    const credential = vault.getCredential(proxy.credentialId);
-    if (vault.status !== "unlocked" || !credential || !isProxyCredential(credential, true)) {
-      throw new Error("SSH_PROXY_CREDENTIAL");
-    }
-    const error = proxyCredentialError(proxy.kind, credential);
-    if (error) throw new Error(error);
-    auth = { username: credential.username, password: credential.password };
-  }
+  const auth = resolveProxyAuth(proxy);
   return { proxy_route: sshRouteKey(proxy, proxy, auth?.username), proxy: { kind, host: proxy.host, port: proxy.port, auth } };
 }
 

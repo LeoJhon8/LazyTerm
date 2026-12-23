@@ -122,7 +122,7 @@ open() / close() / onConnectionState() / applyQualityPolicy?()
 
 `ConnectorFactory` 是会话类型到实现的唯一工厂入口。它还负责解析凭据引用，并在 Windows 上按设置选择 FreeRDP 或 MsTscAx；非 Windows 平台强制使用 FreeRDP。
 
-SFTP、应用更新、Git 同步和 AI 对话不是持续渲染的 `SessionConnector`。它们作为命令式应用服务，通过 Tauri command 或 Tauri HTTP 插件执行。
+SFTP、应用更新、Git 同步和 AI 对话由应用服务通过 Tauri 命令执行，各自管理任务生命周期。
 
 ### 连接状态模型
 
@@ -278,7 +278,8 @@ ssh_proxy.rs         # SOCKS5、HTTP CONNECT 与单级 SSH direct-tcpip 通道
 | tmux 远端会话缓存与标签 | `ssh-tmux-sessions.ts`、`tmux-session-tags.ts` | localStorage | 否 |
 | 通知、设置弹窗状态 | `notifications.ts`、`settings-dialog.ts` | 仅本次运行 | 否 |
 | 终端与界面设置 | `settings.ts` | localStorage | 是 |
-| 会话树、SSH 代理与工作区模板 | `ssh-profiles.ts` | localStorage | 是 |
+| 应用代理偏好 | `app-proxy.ts` | localStorage | 否 |
+| 会话树、共享代理列表与工作区模板 | `ssh-profiles.ts` | localStorage | 是 |
 | 快捷命令 | `quick-commands.ts` | localStorage | 是 |
 | 插槽模块布局 | `slot-config.ts` | localStorage | 是 |
 | 凭据保险库密文 | `credentials.ts` | localStorage | 是 |
@@ -286,6 +287,12 @@ ssh_proxy.rs         # SOCKS5、HTTP CONNECT 与单级 SSH direct-tcpip 通道
 | 连接类型顺序 | `connection-type-order.ts` | localStorage | 否 |
 | AI 配置与对话 | `ai.ts` | localStorage | 否 |
 | Git 仓库路径与同步时间 | `git-sync.ts` | localStorage | 否 |
+
+`services/appProxy.ts` 按用途解析本机选择，通过 `connection/proxyAuth.ts` 复用 SSH 的凭据校验。本机偏好读取异常时阻止受影响请求。所有代理模式的更新检查与 AI 请求都使用 `protocol/app_http.rs` 的可取消资源。前端通过 `read_app_response` 按需读取，Rust 用单槽队列传递最多 64 KiB 的数据块。直连与桌面系统默认请求沿用 reqwest 的重定向行为和原有 `.cookies` 格式。单个后台任务合并保存通知，锁内只取快照，锁外序列化并写盘。更新检查、下载和 AI 请求按当前请求实际使用的路径区分普通失败和代理失败。指定代理复用 `ssh_proxy.rs` 的 SOCKS5 和 CONNECT 握手，经隧道访问 HTTPS 时校验目标证书。代理凭据仅随本次请求使用。
+
+页面卸载通过 `pagehide` 取消活动请求，原生端在 WebView 开始加载新页面时回收该 WebView 的剩余 HTTP 请求。独立的安装包下载不受影响。对话和接管收到 SSE `[DONE]` 时取消后续读取。Android 在私有进程 `ProxyLookupService` 中按 URL 查询系统代理，检查和下载查询上限分别为 5 秒和 30 秒。取消时 Rust 按查询 ID 通知 Kotlin 解绑并中断任务，独立接收迟到回调。4 个线程都忙时，新查询在原时限内排队。最后一个调用方解绑后仍有阻塞查询，或全部线程都在执行已取消的查询时，仅结束查询进程。仍绑定的查询随服务重连，截止时间不变。
+
+`protocol/updater.rs` 按下载 ID 处理取消与安装，状态快照和事件共用递增序号。建连和正文空闲分别计时，整包响应必须为 HTTP 200。按应用标识和任务 ID 隔离文件，安装前重读文件校验。启动时只清理当前更新目录内满 7 天、文件名符合任务格式且未被占用的安装包和分片。Windows 通过文件共享模式检查占用，Unix 使用非阻塞文件锁。macOS 先检查 DMG 的 UDIF 尾部并运行 `hdiutil verify`，再确认 `open` 成功后退出。校验和打开命令分别限时 120 秒和 30 秒，超时终止命令并释放安装锁。Android 通过 `record_update_checksum` 按 URL 登记 SHA-256，授权返回后再次核对。明确失效时撤销可安装状态，暂时不可读、未取得 APK 信息、拒绝授权或取消安装时保留文件。启动检查在发出查询前记录时间，所选代理需要凭据时订阅保险库解锁与选择变更。
 
 配置保存在 `localStorage`。选择目录时不写文件。执行同步时，`src/services/gitConfig.ts` 将白名单内的配置打包为 `lazy-term-config.json`。拉取后先校验配置包，再写入本地存储。
 

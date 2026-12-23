@@ -1,6 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
-import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { appFetch, AppProxyError, resolveAppRoute, type AppRoute } from "./appProxy";
 import {
   compareVersions,
   GITEE_DOWNLOAD_BASE_URL,
@@ -155,15 +155,15 @@ class UpdateSourceError extends Error {}
 
 function sourceErrorMessage(error: unknown): string {
   // 原始网络或解析异常可能包含重定向签名参数或响应正文。
-  return error instanceof UpdateSourceError ? error.message : tCurrent("请求失败");
+  return error instanceof UpdateSourceError || error instanceof AppProxyError ? error.message : tCurrent("请求失败");
 }
 
-async function fetchUpdateText(url: string, accept: string): Promise<string> {
+async function fetchUpdateText(route: AppRoute, url: string, accept: string): Promise<string> {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), UPDATE_SOURCE_TIMEOUT_MS);
 
   try {
-    const response = await tauriFetch(url, {
+    const response = await appFetch(route, url, {
       headers: { Accept: accept },
       connectTimeout: UPDATE_SOURCE_TIMEOUT_MS,
       maxRedirections: 5,
@@ -189,7 +189,7 @@ function* parseChecksums(text: string) {
   }
 }
 
-async function attachGitHubChecksum(release: GitHubRelease, installer: Installer): Promise<Installer> {
+async function attachGitHubChecksum(route: AppRoute, release: GitHubRelease, installer: Installer): Promise<Installer> {
   if (!IS_ANDROID || !installer.assetName || !Array.isArray(release.assets)) {
     return installer;
   }
@@ -204,7 +204,7 @@ async function attachGitHubChecksum(release: GitHubRelease, installer: Installer
   }
 
   try {
-    const text = await fetchUpdateText(checksumAsset.browser_download_url, "text/plain");
+    const text = await fetchUpdateText(route, checksumAsset.browser_download_url, "text/plain");
     const expectedName = installer.assetName.toLowerCase();
     for (const [name, sha256] of parseChecksums(text)) {
       if (name.toLowerCase() === expectedName) return { ...installer, sha256 };
@@ -215,8 +215,8 @@ async function attachGitHubChecksum(release: GitHubRelease, installer: Installer
   return installer;
 }
 
-async function getGitHubManifestInstaller(androidArchitecture?: string): Promise<Installer> {
-  const text = await fetchUpdateText(`${GITHUB_RELEASES_URL}/latest/download/SHA256SUMS.txt`, "text/plain");
+async function getGitHubManifestInstaller(route: AppRoute, androidArchitecture?: string): Promise<Installer> {
+  const text = await fetchUpdateText(route, `${GITHUB_RELEASES_URL}/latest/download/SHA256SUMS.txt`, "text/plain");
   for (const [assetName, sha256] of parseChecksums(text)) {
     const version = GITHUB_MANIFEST_INSTALLER_REGEX.exec(assetName)?.[1];
     if (!version || (IS_ANDROID && !androidAssetMatchesArchitecture(assetName, androidArchitecture))) {
@@ -234,16 +234,16 @@ async function getGitHubManifestInstaller(androidArchitecture?: string): Promise
   throw new UpdateSourceError(tCurrent("未找到有效的安装包"));
 }
 
-async function getGitHubInstaller(androidArchitecture?: string): Promise<Installer> {
+async function getGitHubInstaller(route: AppRoute, androidArchitecture?: string): Promise<Installer> {
   try {
-    const text = await fetchUpdateText(GITHUB_RELEASES_API_URL, "application/vnd.github+json");
+    const text = await fetchUpdateText(route, GITHUB_RELEASES_API_URL, "application/vnd.github+json");
     const release = JSON.parse(text) as GitHubRelease;
     const installer = findGitHubInstaller(release, androidArchitecture);
     if (!installer) throw new UpdateSourceError(tCurrent("未找到有效的安装包"));
-    return attachGitHubChecksum(release, installer);
+    return attachGitHubChecksum(route, release, installer);
   } catch (apiError) {
     try {
-      return await getGitHubManifestInstaller(androidArchitecture);
+      return await getGitHubManifestInstaller(route, androidArchitecture);
     } catch (manifestError) {
       throw new UpdateSourceError(
         `GitHub API: ${sourceErrorMessage(apiError)}, SHA256SUMS.txt: ${sourceErrorMessage(manifestError)}`,
@@ -252,17 +252,23 @@ async function getGitHubInstaller(androidArchitecture?: string): Promise<Install
   }
 }
 
-async function getGiteeInstaller(androidArchitecture?: string): Promise<Installer> {
-  const text = await fetchUpdateText(GITEE_UPDATE_SERVER_URL, "text/html");
+async function getGiteeInstaller(route: AppRoute, androidArchitecture?: string): Promise<Installer> {
+  const text = await fetchUpdateText(route, GITEE_UPDATE_SERVER_URL, "text/html");
   const installer = findLatestInstaller(text, androidArchitecture);
   if (!installer) throw new UpdateSourceError(tCurrent("未找到有效的安装包"));
   return installer;
 }
 
-async function getLatestInstaller(currentVersion: string, androidArchitecture?: string): Promise<Installer> {
+async function getLatestInstaller(route: AppRoute, currentVersion: string, androidArchitecture?: string): Promise<Installer> {
   const [github, gitee] = await Promise.allSettled([
-    getGitHubInstaller(androidArchitecture),
-    getGiteeInstaller(androidArchitecture),
+    getGitHubInstaller(route, androidArchitecture).then(async (installer) => {
+      // Publish immediately, even while a slower mirror or permission prompt is pending.
+      if (IS_ANDROID && installer.sha256) {
+        await invoke("record_update_checksum", { url: installer.downloadUrl, sha256: installer.sha256 });
+      }
+      return installer;
+    }),
+    getGiteeInstaller(route, androidArchitecture),
   ]);
 
   if (github.status === "fulfilled") {
@@ -282,7 +288,7 @@ async function getLatestInstaller(currentVersion: string, androidArchitecture?: 
   throw new Error(`${message} ${sourceErrorMessage(github.reason)}, Gitee: ${sourceErrorMessage(gitee.reason)}`);
 }
 
-export async function checkForUpdate(): Promise<UpdateCheckResult> {
+export async function checkForUpdate(onQueryStart?: () => void): Promise<UpdateCheckResult> {
   const currentVersion = await getCurrentAppVersion();
 
   if (!IS_UPDATE_SUPPORTED) {
@@ -295,7 +301,9 @@ export async function checkForUpdate(): Promise<UpdateCheckResult> {
   const resolvedCurrentVersion = currentVersion ?? "0.0.0";
   const androidArchitecture = await resolveAndroidArchitecture();
 
-  const latestInstaller = await getLatestInstaller(resolvedCurrentVersion, androidArchitecture);
+  const route = resolveAppRoute("updates");
+  onQueryStart?.();
+  const latestInstaller = await getLatestInstaller(route, resolvedCurrentVersion, androidArchitecture);
 
   if (compareVersions(latestInstaller.version, resolvedCurrentVersion) > 0) {
     return {

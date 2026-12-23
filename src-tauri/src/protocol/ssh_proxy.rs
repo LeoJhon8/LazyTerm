@@ -14,8 +14,8 @@ pub(super) type Tunnel = Box<dyn ProxyStream>;
 const INVALID: &str = "SSH_PROXY_INVALID";
 pub(super) const AUTH: &str = "SSH_PROXY_AUTH";
 pub(super) const PROTOCOL: &str = "SSH_PROXY_PROTOCOL";
-const FORWARD: &str = "SSH_PROXY_FORWARD";
-const TARGET: &str = "SSH_PROXY_TARGET";
+pub(super) const FORWARD: &str = "SSH_PROXY_FORWARD";
+pub(super) const TARGET: &str = "SSH_PROXY_TARGET";
 pub(super) const UNREACHABLE: &str = "SSH_PROXY_UNREACHABLE";
 
 fn host_name(host: &str) -> Result<&str, String> {
@@ -115,7 +115,7 @@ fn io_error(error: std::io::Error) -> String {
     format!("{UNREACHABLE}: {error}")
 }
 
-async fn socks5(
+pub(super) async fn socks5(
     stream: &mut TcpStream,
     host: &str,
     port: u16,
@@ -190,7 +190,7 @@ async fn socks5(
     Ok(())
 }
 
-async fn http_connect(
+pub(super) async fn http_connect(
     mut stream: TcpStream,
     host: &str,
     port: u16,

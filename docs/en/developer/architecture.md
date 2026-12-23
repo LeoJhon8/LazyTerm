@@ -122,7 +122,7 @@ Terminal protocols extend this as `ITerminalConnector` with `onData`, `write`, a
 
 `ConnectorFactory` is the single factory entry point from session type to implementation. It resolves credential references and selects FreeRDP or MsTscAx according to settings on Windows; non-Windows platforms force FreeRDP.
 
-SFTP, application updates, Git sync, and AI conversations are not continuously rendered `SessionConnector` objects. They are command-style application services using Tauri commands or the Tauri HTTP plugin.
+Application services run SFTP, updates, Git sync and AI conversations through Tauri commands and manage each task's lifecycle.
 
 ### Connection State Model
 
@@ -278,7 +278,8 @@ ssh_proxy.rs         # SOCKS5, HTTP CONNECT and single-hop SSH direct-tcpip tunn
 | tmux session cache and tags | `ssh-tmux-sessions.ts`, `tmux-session-tags.ts` | localStorage | No |
 | Notifications and settings-dialog state | `notifications.ts`, `settings-dialog.ts` | Current process only | No |
 | Terminal and UI settings | `settings.ts` | localStorage | Yes |
-| Session tree, SSH proxies and workspace templates | `ssh-profiles.ts` | localStorage | Yes |
+| App proxy preferences | `app-proxy.ts` | localStorage | No |
+| Session tree, shared proxies and workspace templates | `ssh-profiles.ts` | localStorage | Yes |
 | Quick commands | `quick-commands.ts` | localStorage | Yes |
 | Slot layout | `slot-config.ts` | localStorage | Yes |
 | Encrypted credential vault | `credentials.ts` | localStorage | Yes |
@@ -286,6 +287,12 @@ ssh_proxy.rs         # SOCKS5, HTTP CONNECT and single-hop SSH direct-tcpip tunn
 | Connection-type ordering | `connection-type-order.ts` | localStorage | No |
 | AI configuration and conversation | `ai.ts` | localStorage | No |
 | Git path and last sync time | `git-sync.ts` | localStorage | No |
+
+`services/appProxy.ts` resolves preferences per use and shares SSH credential checks through `connection/proxyAuth.ts`. Unreadable preferences block affected requests. Update checks and AI calls in all proxy modes use cancellable resources in `protocol/app_http.rs`. The frontend calls `read_app_response` on demand. Rust queues one chunk of up to 64 KiB. Direct and desktop system requests retain reqwest redirect behavior and the existing `.cookies` format. A single background writer coalesces notifications, takes a snapshot under the lock and releases it before serialization and disk I/O. Update checks, downloads and AI requests distinguish ordinary and proxy failures by the route in use. Explicit proxies reuse SOCKS5 and CONNECT from `ssh_proxy.rs` and verify destination certificates for HTTPS. Proxy credentials stay within the request.
+
+The page cancels active requests on `pagehide`. When navigation starts, native code releases remaining app HTTP requests for that WebView. Installer downloads remain independent. Chat and takeover cancel further reads at SSE `[DONE]`. Android uses `ProxyLookupService` in a private process for each URL, with limits of five seconds for checks and thirty for downloads. Rust cancels by lookup ID so Kotlin can unbind and interrupt the job. A separate task drains late callbacks. When all four workers are busy, new requests queue within their original deadlines. Only the lookup process exits if a call remains blocked after the last client unbinds or all workers are stuck in canceled calls. Bound clients reconnect without extending their deadlines.
+
+`protocol/updater.rs` scopes cancellation and installation by download ID. Events and snapshots share a monotonically increasing revision. The downloader tracks connection and idle time separately and requires HTTP 200. Files are isolated by app identifier and job ID. The updater hashes the file again before installation. Startup cleanup considers only unlocked job packages and partial files at least seven days old in this app's update directory. Windows uses file sharing modes and Unix uses nonblocking file locks. macOS checks the UDIF trailer and runs `hdiutil verify` before waiting for `open` to succeed. The commands have separate limits of 120 seconds for verification and 30 seconds for opening. A timeout stops the command and releases the installation lock. Android publishes SHA-256 values by URL through `record_update_checksum` and checks again after permission is granted. Invalid packages lose readiness. Temporary read failures, missing APK metadata, permission denial and installer cancellation preserve the file. Automatic checks record the timestamp before querying. When a proxy requires a credential, the scheduler listens for vault unlock and changes in selection.
 
 `localStorage` is the primary store. `src/services/gitConfig.ts` bundles the allowed keys into `lazy-term-config.json` when the user syncs. Selecting a directory leaves the file untouched. A pull validates the bundle before updating local storage.
 
