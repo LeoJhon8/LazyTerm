@@ -67,6 +67,8 @@ pub struct SshConnectConfig {
     pub tmux_attach_only: bool,
     #[serde(default)]
     pub tmux_detach_other_clients: bool,
+    pub agent_session: Option<String>,
+    pub agent_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -92,6 +94,7 @@ pub struct SshTmuxSessionInfo {
 pub struct SshSessionOpenResult {
     pub session_id: String,
     pub tmux_session_restored: bool,
+    pub agent_session_id: Option<String>,
 }
 
 /// SSH 控制消息
@@ -106,7 +109,10 @@ pub struct SshTerminalSession {
     pub control_tx: mpsc::UnboundedSender<SshControlMsg>,
     pub background_mode_tx: watch::Sender<bool>,
     pub handle: Arc<russh::client::Handle<crate::protocol::ssh_auth::SshClientHandler>>,
+    #[cfg(not(target_os = "ios"))]
+    pub agent_installer: Arc<crate::protocol::AgentInstaller>,
     pub client_session_key: String,
+    pub tmux_target_prefix: String,
     pub tmux_session_key: Option<String>,
     pub tmux_session_name: Option<String>,
 }

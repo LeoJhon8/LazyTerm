@@ -58,6 +58,8 @@ Gitee 镜像仓库保持为 `LeoJohn8/LazyTerm` 时，在 GitHub 仓库中配置
 
 ## 准备版本
 
+[Linux Agent](./linux-agent.md) 与客户端同仓管理，版本独立。客户端常规发布沿用已交付的 Agent。稳定后优先兼容旧版本，仅在必要修复、兼容或能力变化时升级。发布新的 Agent 时先调整 `agent/Cargo.toml` 的三段版本并同步 `agent/Cargo.lock`，再运行 `.\scripts\package-linux-agent.ps1`，将三种架构的 `src-tauri/native/linux-agent/` 文件、`VERSION` 及校验清单与源码一并交付。桌面与 Android 编译时直接内置这些文件。独立压缩包由手动工作流提供，应用升级不触发远端安装。
+
 在干净的 `main` 分支执行：
 
 ```powershell

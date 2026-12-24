@@ -1,3 +1,4 @@
+import { backgroundTooltipLines } from "@/lib/ssh-background";
 import { HoverTooltip } from "@/components/ui/tooltip";
 import { type TerminalSession } from "@/store/tabs";
 import { useTmuxTabTags } from "@/hooks/useTmuxTabTags";
@@ -95,9 +96,6 @@ export function SortableTab({
   sessionType,
   sessionId,
   backgroundModeEnabled,
-  tmuxPersistenceEnabled,
-  tmuxPersistenceActive,
-  tmuxSessionName,
   tabSessions,
   connectionPhase,
   onSwitch,
@@ -126,9 +124,6 @@ export function SortableTab({
   sessionType?: TerminalSession["type"];
   sessionId?: string;
   backgroundModeEnabled?: boolean;
-  tmuxPersistenceEnabled?: boolean;
-  tmuxPersistenceActive?: boolean;
-  tmuxSessionName?: string;
   tabSessions: TerminalSession[];
   connectionPhase?: SessionConnectionPhase;
   onSwitch: (id: string) => void;
@@ -207,16 +202,8 @@ export function SortableTab({
     }));
   };
 
-  const tmuxPending = backgroundModeEnabled && tmuxPersistenceEnabled && !tmuxPersistenceActive;
-  const backgroundStatus = tmuxPersistenceActive
-    ? t("tmux 可恢复会话已连接")
-    : tmuxPending
-      ? t("tmux 可恢复模式将在重连后生效")
-      : backgroundModeEnabled
-        ? t("后台模式已开启")
-        : null;
-  const tmuxSessionStatus = tmuxSessionName ? `tmux: ${tmuxSessionName}` : null;
-  const tabTooltip = [title, connectionPhase && t(connectionPhases[connectionPhase].label), pinned && t("已固定"), backgroundStatus, tmuxSessionStatus, ...tmuxTagLines].filter(Boolean).join("\n");
+  const tabTooltip = [title, connectionPhase && t(connectionPhases[connectionPhase].label),
+    pinned && t("已固定"), ...backgroundTooltipLines(tabSessions), ...tmuxTagLines].filter(Boolean).join("\n");
 
   return (
     <div

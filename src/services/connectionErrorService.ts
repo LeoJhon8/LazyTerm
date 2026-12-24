@@ -151,6 +151,17 @@ function buildRdpErrorPresentation(failure: ConnectionFailure): ConnectionErrorP
 }
 
 function buildSshErrorPresentation(failure: ConnectionFailure): ConnectionErrorPresentation {
+  if (failure.technicalDetails.startsWith("SSH_AGENT_")) {
+    const messages: Record<string, string> = {
+      SSH_AGENT_BUSY: tCurrent("后台会话已被占用，请先在原终端分离。"),
+      SSH_AGENT_TARGET_CHANGED: tCurrent("后台会话的 SSH 用户或代理路径已变化。"),
+      SSH_AGENT_NAME_TAKEN: tCurrent("同名后台会话已存在，请恢复已有会话或更换名称。"),
+      SSH_AGENT_CONTROL_UNAVAILABLE: tCurrent("无法接管此会话。请在原终端按 Ctrl+] 分离，再按原 ID 恢复。"),
+      SSH_AGENT_UPDATE_REQUIRED: tCurrent("当前 Agent 不支持此操作，请在后台模式中更新后重试。"),
+    };
+    const summary = messages[failure.technicalDetails] ?? tCurrent("无法确认后台会话，请检查远端 Agent 版本并刷新列表。");
+    return { summary, guidance: [], technicalDetails: failure.technicalDetails, failure };
+  }
   const proxy = sshProxyFailure(failure.technicalDetails);
   if (proxy) return { summary: proxy.summary, guidance: [], technicalDetails: failure.technicalDetails, failure };
   if (failure.code === "HOST_KEY_CHANGED") {

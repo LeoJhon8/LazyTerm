@@ -72,6 +72,8 @@
 
 安装包文件名保留 `LazyTerm`、三段版本号和平台架构，具体格式见[发布流程](../developer/release-process.md)。Windows 安装、卸载向导与快捷方式沿用斜切品牌标志。Android 正式包使用固定发布密钥，签名材料不进入仓库。
 
+**内置 Agent。** 正式桌面与 Android 客户端按 [SSH-05](./connections.md#ssh-05) 内置 Linux ARM64、ARMv7 硬浮点和 x86_64 三份可执行文件，独立包提供版本、架构、来源与 SHA-256。以 `agent/Cargo.toml` 的独立三段版本为准，三种架构、内置版本清单和独立包一致。同仓发布，客户端发版不联动递增。稳定后以必要修复、兼容与明确的能力变化为升级理由，优先向后兼容。任一内置文件缺失不得交付不完整的客户端。手动打包工作流不发布 Release。Demo、iOS 不提供部署能力。
+
 **验收示例**　即使 GitHub 可达，若 Gitee 有更新的有效安装包，应用选择 Gitee。两者版本相同则选 GitHub。Linux 不触发自动检查。
 
 **实现入口**　[`platform.ts`](../../src/lib/platform.ts) · [`useAndroidSshBackground.ts`](../../src/hooks/useAndroidSshBackground.ts) · [`useUpdateNotification.ts`](../../src/hooks/useUpdateNotification.ts) · [`update-config.ts`](../../src/config/update-config.ts) · [`updateService.ts`](../../src/services/updateService.ts) · [`app_http.rs`](../../src-tauri/src/protocol/app_http.rs) · [`updater.rs`](../../src-tauri/src/protocol/updater.rs) · [`update-version.js`](../../scripts/update-version.js) · [`release.yml`](../../.github/workflows/release.yml) · [`mirror-gitee.yml`](../../.github/workflows/mirror-gitee.yml)

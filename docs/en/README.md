@@ -37,6 +37,8 @@ The [SPEC index](../../SPEC_EN.md) defines product rules and the change sequence
 | Document | Contents |
 | --- | --- |
 | [Architecture design](./developer/architecture.md) | Workspace/session models, connection orchestration, Tauri IPC, Rust backend, and persistence |
+| [Linux Agent](./developer/linux-agent.md) | Background session listing and naming, CLI, bundled installation and ARM64, ARMv7 and x86_64 packaging under [SSH-05](./spec/connections.md#ssh-05) |
+| [SSH sharing, collaboration and handoff (proposal)](./developer/ssh-session-collaboration.md) | Agent-first delivery plan, history, gateway and independent handoff |
 | [Windows development setup](./developer/development-setup-windows.md) | Toolchains, native dependencies, environment variables, and setup scripts |
 | [iOS development guide](../developer/ios.md) (Chinese) | Device and simulator builds, signing, and debugging |
 | [Development workflow](./developer/development-workflow.md) | Daily commands, verification rules, protocol extensions, and bilingual documentation |

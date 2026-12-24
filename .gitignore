@@ -23,6 +23,7 @@ dist-ssr
 *.sln
 *.sw?
 src-tauri/target
+agent/target/
 
 # Android signing material and local APK copies
 src-tauri/keystore/

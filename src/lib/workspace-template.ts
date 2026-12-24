@@ -264,15 +264,18 @@ export async function captureWorkspaceTemplate(
   return { ...layout, sessions };
 }
 
-function toSessionData(session: WorkspaceTemplateSession): NewTerminalSession {
+function toSessionData(session: WorkspaceTemplateSession, pinned: boolean): NewTerminalSession {
   return {
     title: session.title,
     type: session.type,
     cwd: session.cwd,
     host: session.host,
     config: cloneValue(session.config),
-    ...(session.type === "ssh" && session.sshBackgroundModeEnabled ? { sshBackgroundModeEnabled: true } : {}),
-    ...(session.type === "ssh" && session.sshTmux ? {
+    ...(pinned && session.type === "ssh" && session.sshBackgroundModeEnabled && !session.sshTmux
+      && session.sshAgent && /^[0-9a-f]{16}$/.test(session.sshAgent.id) && typeof session.sshAgent.target === "string"
+      ? { sshBackgroundModeEnabled: true, sshAgent: { ...session.sshAgent } } : {}),
+    ...(session.type === "ssh" && session.sshTmux?.sessionName ? {
+      sshBackgroundModeEnabled: session.sshBackgroundModeEnabled === true,
       sshTmuxPersistenceEnabled: true,
       sshTmuxSessionName: session.sshTmux.sessionName,
       sshTmuxAttachOnly: session.sshTmux.attachOnly,
@@ -317,7 +320,7 @@ export function launchWorkspaceTemplate(
   try {
     for (const session of sessions) {
       const sessionId = tabsStore.addSession(
-        toSessionData(session),
+        toSessionData(session, tab?.pinned === true),
       );
       createdSessionIds.push(sessionId);
       sessionIdByKey.set(session.key, sessionId);

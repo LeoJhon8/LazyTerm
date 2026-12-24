@@ -1,9 +1,14 @@
+import { isValidAgentName } from "@/components/dialogs/AgentSessionNameField";
+import { backgroundLabel, getBackgroundSession, type BackgroundProvider } from "@/lib/ssh-background";
 import { HoverTooltip } from "@/components/ui/tooltip";
 import { useEffect, useRef, useState } from "react";
-import { History, LoaderCircle, Plus, Radio, Server, Tag, Trash2 } from "lucide-react";
+import { Info, LoaderCircle, Pencil, Radio, RefreshCw, Server, Tag, Trash2, Unplug } from "lucide-react";
 import type { MouseEvent } from "react";
 
+import { BackgroundProviderChoices } from "@/components/dialogs/BackgroundProviderChoices";
+import { BackgroundRenameDialog, type RenameTarget } from "@/components/dialogs/SshTmuxSessionDialog";
 import { TmuxSessionTagsDialog } from "@/components/dialogs/TmuxSessionTagsDialog";
+import { AgentInstallControl } from "./AgentInstallControl";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,33 +20,33 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { ContextMenuItem, ContextMenuLabel } from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
 import { useI18n } from "@/i18n";
-import { IS_SSH_BACKGROUND_MODE_SUPPORTED } from "@/lib/platform";
+import { IS_MOBILE, IS_SSH_BACKGROUND_MODE_SUPPORTED } from "@/lib/platform";
 import { isValidTmuxSessionName, TMUX_SESSION_NAME_MAX_LENGTH } from "@/lib/ssh-tmux";
 import { cn } from "@/lib/utils";
 import { useTabsStore, type TerminalSession } from "@/store/tabs";
 import { useSettingsStore } from "@/store/settings";
 import {
-  getConnectedTmuxTagTarget,
+  getAgentTagTarget,
+  getConnectedBackgroundTagTarget,
   getTmuxSessionTagsKey,
-  isConnectedTmuxSession,
-  loadConnectedTmuxTagTarget,
+  isConnectedBackgroundSession,
+  loadConnectedBackgroundTagTarget,
   useTmuxSessionTagsStore,
   type TmuxSessionTagTarget,
 } from "@/store/tmux-session-tags";
 import { getErrorMessage } from "@/lib/errorUtils";
 import { getSshRouteKey } from "@/services/connection/sshLogin";
-import { getSshTmuxErrorPresentation, type SshTmuxErrorPresentation } from "@/services/connection/sshTmuxSessions";
-import type { SshTmuxSessionInfo } from "@/types/terminal";
+import { getSshTmuxErrorPresentation, renameBackgroundSession, type SshTmuxErrorPresentation } from "@/services/connection/sshTmuxSessions";
+import type { SshAgentSessionInfo, SshTmuxSessionInfo } from "@/types/terminal";
 
 const NEW_TMUX_SESSION = null;
 
-type TmuxCheckState =
-  | { status: "idle" | "checking" }
-  | { status: "available"; version?: string; sessions: SshTmuxSessionInfo[] }
+type BackgroundCheckState =
+  | { status: "checking" }
+  | { status: "available"; version?: string | null; bundledVersion?: string; sessions: (SshTmuxSessionInfo | SshAgentSessionInfo)[] }
   | { status: "unavailable" }
   | { status: "failed"; error: string };
 
@@ -79,7 +84,7 @@ function isTmuxSessionUsedByAnotherTab(
 }
 
 function formatTmuxTimestamp(timestamp: number, locale: string): string {
-  if (!Number.isFinite(timestamp) || timestamp <= 0) return "—";
+  if (!Number.isFinite(timestamp) || timestamp <= 0 || timestamp > 8.64e12) return "—";
   return new Intl.DateTimeFormat(locale, {
     dateStyle: "short",
     timeStyle: "short",
@@ -108,8 +113,8 @@ export function SshBackgroundModeMenuItem({
     ? session.connector
     : null;
   const enabled = session?.sshBackgroundModeEnabled === true;
-  const tmuxActive = session?.sshTmuxPersistenceActive === true;
   const connected = connector?.isConnected === true;
+  const activeAgent = connector?.getActiveAgentId?.();
 
   if (!IS_SSH_BACKGROUND_MODE_SUPPORTED || !session || !connector) {
     return null;
@@ -122,6 +127,7 @@ export function SshBackgroundModeMenuItem({
       updateSession(session.id, {
         sshBackgroundModeEnabled: false,
         sshTmuxPersistenceEnabled: false,
+        sshAgent: undefined,
       });
       return;
     }
@@ -130,10 +136,9 @@ export function SshBackgroundModeMenuItem({
     }
   };
 
+  const background = getBackgroundSession(session);
   const label = enabled
-    ? tmuxActive
-      ? t("关闭后台模式（仍留在 tmux 中）")
-      : t("关闭此会话的后台模式")
+    ? background?.active ? t("关闭后台模式（保留后台会话）") : t("关闭此会话的后台模式")
     : t("开启此会话的后台模式");
 
   return (
@@ -146,30 +151,37 @@ export function SshBackgroundModeMenuItem({
         <Radio className={enabled ? "mr-2 h-3.5 w-3.5 text-success" : "mr-2 h-3.5 w-3.5"} />
         {label}
       </ContextMenuItem>
-      {tmuxActive && (
+      {background?.active && (
         <>
           <ContextMenuLabel className="flex max-w-72 items-center gap-2 py-1 text-xs font-normal text-muted-foreground">
             <Server className="h-3.5 w-3.5 shrink-0" />
-            <span className="shrink-0">tmux</span>
-            <HoverTooltip content={session.sshTmuxSessionName}>
-              <span className="truncate font-mono text-foreground">
-                {session.sshTmuxSessionName}
-              </span>
+            <HoverTooltip content={backgroundLabel(background)}>
+              <span className="truncate font-mono text-foreground">{backgroundLabel(background)}</span>
             </HoverTooltip>
           </ContextMenuLabel>
           {!enabled && (
             <ContextMenuLabel className="max-w-72 py-1 text-xs font-normal text-muted-foreground">
-              {t("后台模式已关闭，当前终端仍在 tmux 中，远端任务继续运行。")}
+              {t("后台模式已关闭，当前终端仍在后台会话中，远端任务继续运行。")}
             </ContextMenuLabel>
           )}
-          {session.sshTmuxSessionName && connector.checkTmuxCapability && (
+        </>
+      )}
+      {activeAgent && (
+        <ContextMenuItem className="py-1 text-xs" onSelect={() => connector.detachAgent?.()}>
+          <Unplug className="mr-2 h-3.5 w-3.5" />
+          {t("分离后台会话（保留远端任务）")}
+        </ContextMenuItem>
+      )}
+      {background?.active && (
+        <>
+          {(activeAgent || (session.sshTmuxSessionName && connector.checkTmuxCapability)) && (
             <ContextMenuItem
               className="py-1 text-xs"
               disabled={!connected}
               onSelect={() => onRequestEditTags(session.id)}
             >
               <Tag className="mr-2 h-3.5 w-3.5" />
-              {t("编辑 tmux 会话标签")}
+              {t("编辑后台会话标签")}
             </ContextMenuItem>
           )}
           <ContextMenuItem
@@ -203,11 +215,15 @@ export function SshBackgroundModeDialog({
   const updateSession = useTabsStore((state) => state.updateSession);
   const reconnectSession = useTabsStore((state) => state.reconnectSession);
   const tagsBySession = useTmuxSessionTagsStore((state) => state.tagsBySession);
-  const [tmuxCheck, setTmuxCheck] = useState<TmuxCheckState>({ status: "idle" });
-  const [tmuxSelected, setTmuxSelected] = useState(false);
+  const [check, setCheck] = useState<BackgroundCheckState>({ status: "checking" });
+  const [provider, setProvider] = useState<BackgroundProvider>();
+  const [revision, setRevision] = useState(0);
+  const [newAgentName, setNewAgentName] = useState("");
+  const [agentChoice, setAgentChoice] = useState("new");
   const [tmuxChoice, setTmuxChoice] = useState<string | null>(NEW_TMUX_SESSION);
   const [newTmuxSessionName, setNewTmuxSessionName] = useState("");
   const [selectionError, setSelectionError] = useState<string | null>(null);
+  const [renameTarget, setRenameTarget] = useState<RenameTarget | null>(null);
   const [tagTarget, setTagTarget] = useState<TmuxSessionTagTarget | null>(null);
   const checkSequence = useRef(0);
 
@@ -218,51 +234,217 @@ export function SshBackgroundModeDialog({
     ? session.connector
     : null;
   const tmuxActive = session?.sshTmuxPersistenceActive === true;
-  const useTmux = !tmuxActive && tmuxCheck.status === "available" && tmuxSelected;
+  const mode = connector?.listAgentSessions ? provider ?? "agent" : "tmux";
+  const agentSelected = mode === "agent";
+  const activeAgent = connector?.getActiveAgentId?.();
+  const agentBusy = (id: string, candidates: TerminalSession[]) => id !== "new" && !!session
+    && candidates.some((s) => s.id !== session.id && isSameSshTarget(session, s)
+      && (s.connector?.getActiveAgentId?.() === id || (s.sshAgent?.id === id
+        && (s.connectionStatus.retryPending || !["closing", "failed", "disconnected"].includes(s.connectionStatus.phase)))));
+  const creating = agentSelected ? agentChoice === "new" : tmuxChoice === NEW_TMUX_SESSION;
+  const choice = agentSelected ? agentChoice : tmuxChoice;
+  const connected = connector?.isConnected === true;
+
+  useEffect(() => {
+    setProvider(undefined);
+    setAgentChoice("new");
+    setTmuxChoice(NEW_TMUX_SESSION);
+    setNewTmuxSessionName("");
+    setNewAgentName("");
+    setSelectionError(null);
+    setTagTarget(null);
+    setRenameTarget(null);
+  }, [connector, open, sessionId, tmuxActive, activeAgent]);
 
   useEffect(() => {
     const sequence = ++checkSequence.current;
-    setTmuxCheck({ status: open && !tmuxActive ? "checking" : "idle" });
-    setTmuxSelected(false);
-    setTmuxChoice(NEW_TMUX_SESSION);
-    setNewTmuxSessionName("");
+    setCheck({ status: "checking" });
     setSelectionError(null);
-    setTagTarget(null);
+    if (!open || !connector || !connected || tmuxActive || activeAgent) return;
 
-    if (!open || tmuxActive || !connector?.isConnected) {
-      return;
-    }
-
-    void connector.checkTmuxCapability?.().then((capability) => {
-      if (sequence !== checkSequence.current) return;
-      if (capability?.available) {
-        setTmuxCheck({
-          status: "available",
-          version: capability.version,
-          sessions: capability.sessions,
-        });
+    const load = async () => {
+      if (agentSelected && connector.listAgentSessions) {
+        const listing = await connector.listAgentSessions();
+        if (sequence !== checkSequence.current) return;
+        setCheck({ status: "available", ...listing });
+        setAgentChoice((previous) => previous === "new" || listing.sessions.some((item) => item.id === previous) ? previous : "");
       } else {
-        setTmuxCheck({ status: "unavailable" });
+        const capability = await connector.checkTmuxCapability?.();
+        if (sequence !== checkSequence.current) return;
+        if (!capability?.available) {
+          setCheck({ status: "unavailable" });
+          return;
+        }
+        setCheck({ status: "available", version: capability.version, sessions: capability.sessions });
+        setTmuxChoice((previous) => previous === NEW_TMUX_SESSION
+          || capability.sessions.some((item) => item.name === previous) ? previous : "");
       }
-    }).catch((error: unknown) => {
-      if (sequence === checkSequence.current) {
-        setTmuxCheck({ status: "failed", error: getErrorMessage(error) });
-      }
-    });
-    return () => {
-      ++checkSequence.current;
     };
-  }, [connector, open, sessionId, tmuxActive]);
+    void load().catch((error: unknown) => {
+      if (sequence === checkSequence.current) setCheck({ status: "failed", error: getErrorMessage(error) });
+    });
+    return () => { ++checkSequence.current; };
+  }, [connector, connected, open, sessionId, tmuxActive, activeAgent, agentSelected, revision]);
 
   if (!IS_SSH_BACKGROUND_MODE_SUPPORTED || !session || !connector) {
     return null;
   }
 
   const sshConfig = session.config?.sshConfig;
+  const background = getBackgroundSession(session);
+
+  const available = check.status === "available" ? check.sessions : null;
+  const selected = available?.find((item) => ("id" in item ? item.id : item.name) === choice);
+  const useTmux = !tmuxActive && !activeAgent && !agentSelected && check.status === "available";
+  const usedByAnotherTab = (name: string) => agentSelected
+    ? agentBusy(name, sessions) : isTmuxSessionUsedByAnotherTab(session, sessions, name);
+  const canResume = !!selected && !!choice && !usedByAnotherTab(choice)
+    && (detachOtherClients || !selected.attachedClients);
+  const canSubmit = connected && (background?.active || (!!available && (creating || canResume)));
+  const nameLabel = agentSelected ? t("后台会话名称（可选）") : t("后台会话名称（必填）");
+  const chooseNew = () => {
+    if (agentSelected) setAgentChoice("new");
+    else setTmuxChoice(NEW_TMUX_SESSION);
+    setSelectionError(null);
+  };
+  const refresh = () => {
+    setCheck({ status: "checking" });
+    setRevision((n) => n + 1);
+  };
+
+  const renderSession = (item: SshTmuxSessionInfo | SshAgentSessionInfo) => {
+    const provider = "id" in item ? "agent" : "tmux";
+    const name = "id" in item ? item.id : item.name;
+    const agentName = "id" in item ? item.name : undefined;
+    const displayName = agentName ? agentName + " · " + name : name;
+    const occupied = usedByAnotherTab(name);
+    const attachedClientsBlocked = !!item.attachedClients && !detachOtherClients;
+    const unavailable = occupied || attachedClientsBlocked;
+    const target = connector.getTmuxTargetKey?.();
+    const tagKey = "id" in item
+      ? target && getAgentTagTarget(target, name).key
+      : sshConfig && getTmuxSessionTagsKey(sshConfig, item, connector.getSshRouteKey?.());
+    const tags = tagKey ? tagsBySession[tagKey] : undefined;
+    const tagSummary = tags?.length ? t("标签：{tags}", { tags: tags.join(" · ") }) : undefined;
+    const tagAction = tags?.length ? t("编辑标签") : t("添加标签");
+    return (
+      <span
+        key={name}
+        data-selected={choice === name}
+        className="selectable-row flex items-center gap-0.5 pr-1"
+      >
+        <HoverTooltip content={tagSummary}>
+          <label className={cn(
+            "flex min-w-0 flex-1 items-center gap-2 px-2.5 py-1.5",
+            unavailable ? "cursor-not-allowed opacity-disabled" : "cursor-pointer hover:bg-list-hover",
+          )}>
+            <input
+              type="radio"
+              name={`${provider}-session-${session.id}`}
+              className="shrink-0 accent-primary"
+              checked={choice === name}
+              disabled={unavailable}
+              onChange={() => {
+                if (provider === "agent") setAgentChoice(name);
+                else setTmuxChoice(name);
+                setSelectionError(null);
+              }}
+            />
+            <span className="min-w-0">
+              <span className="selection-label block truncate font-mono text-xs font-medium text-foreground">
+                {displayName}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {t("上次活动 {time} · {windows} 个窗口 · {clients} 个已附着客户端", {
+                  time: formatTmuxTimestamp(
+                    item.lastActivityAt || item.createdAt || 0,
+                    locale,
+                  ),
+                  windows: "windows" in item ? item.windows : 1,
+                  clients: item.attachedClients ?? "—",
+                })}
+              </span>
+              {occupied && (
+                <span className="block text-xs text-warning">
+                  {t("此会话已被另一个 LazyTerm 标签页使用")}
+                </span>
+              )}
+              {!occupied && attachedClientsBlocked && (
+                <span className="block text-xs text-warning">
+                  {t("此会话已有客户端附着，暂不可恢复")}
+                </span>
+              )}
+            </span>
+          </label>
+        </HoverTooltip>
+        {target && sshConfig && (
+          <HoverTooltip content={t("重命名后台会话")}>
+            <Button type="button" variant="ghost" size="icon-xs"
+              className={cn("shrink-0 text-muted-foreground", IS_MOBILE && "size-11")}
+              aria-label={`${t("重命名后台会话")} (${displayName})`}
+              onClick={() => setRenameTarget({ type: "rename", provider, name, agentName, createdAt: item.createdAt ?? undefined })}>
+              <Pencil />
+            </Button>
+          </HoverTooltip>
+        )}
+        {tagKey && (
+          <HoverTooltip content={tagSummary ? `${tagAction}\n${tagSummary}` : tagAction}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className={cn("shrink-0 text-muted-foreground", IS_MOBILE && "size-11")}
+              aria-label={`${tagAction} (${displayName})`}
+              onClick={() => setTagTarget({ key: tagKey, provider, name, agentName })}
+            >
+              <Tag />
+            </Button>
+          </HoverTooltip>
+        )}
+      </span>
+    );
+  };
 
   const enableForSession = (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
-    if (!connector.isConnected) return;
+    if (!connector.isConnected || !canSubmit) return;
+    const current = useTabsStore.getState().sessions;
+    if (!current.some((s) => s.id === session.id && s.connector === connector)) return;
+    if (activeAgent || (!tmuxActive && agentSelected)) {
+      const target = connector.getTmuxTargetKey?.();
+      const id = activeAgent ?? agentChoice;
+      if (!target) return;
+      if (sshConfig?.proxyId && connector.getSshRouteKey?.() !== getSshRouteKey(sshConfig.proxyId)) {
+        setSelectionError(t("SSH 代理路径已变化，请重新打开连接。"));
+        return;
+      }
+      const name = id === "new" ? newAgentName.trim() || undefined
+        : connector.getActiveAgentName?.() ?? selected?.name;
+      if (id === "new" && name) {
+        if (!isValidAgentName(name)) {
+          setSelectionError(t("仅支持英文字母、数字、连字符和下划线，最多 {count} 个字符。", { count: TMUX_SESSION_NAME_MAX_LENGTH }));
+          return;
+        }
+        if (available?.some((item) => item.name === name)) {
+          setSelectionError(t("同名后台会话已存在，请恢复已有会话或更换名称。"));
+          return;
+        }
+      }
+      if (agentBusy(id, current)) {
+        setSelectionError(t("后台会话已被占用，请先在原终端分离。"));
+        return;
+      }
+      updateSession(session.id, {
+        sshBackgroundModeEnabled: true,
+        sshAgent: { id, target, name },
+        sshTmuxPersistenceEnabled: false,
+        sshTmuxAttachOnly: false,
+      });
+      onOpenChange(false);
+      if (activeAgent) connector.setBackgroundMode?.(true);
+      else reconnectSession(session.id);
+      return;
+    }
     let tmuxSessionName = session.sshTmuxSessionName ?? session.id;
     if (useTmux) {
       if (sshConfig?.proxyId && connector.getSshRouteKey?.() !== getSshRouteKey(sshConfig.proxyId)) {
@@ -272,24 +454,22 @@ export function SshBackgroundModeDialog({
       if (tmuxChoice === NEW_TMUX_SESSION) {
         const normalizedName = newTmuxSessionName.trim();
         if (!isValidTmuxSessionName(normalizedName)) {
-          setSelectionError(t("请输入 tmux 会话名称，仅支持英文字母、数字、连字符和下划线（最多 {count} 个字符）。", {
+          setSelectionError(t("请输入后台会话名称，仅支持英文字母、数字、连字符和下划线（最多 {count} 个字符）。", {
             count: TMUX_SESSION_NAME_MAX_LENGTH,
           }));
           return;
         }
 
         tmuxSessionName = normalizedName;
-        if (tmuxCheck.sessions.some((candidate) => candidate.name === tmuxSessionName)) {
-          setSelectionError(t("同名 tmux 会话已存在，请选择恢复已有会话或更换名称。"));
+        if (check.sessions.some((candidate) => candidate.name === tmuxSessionName)) {
+          setSelectionError(t("同名后台会话已存在，请恢复已有会话或更换名称。"));
           return;
         }
       } else {
         tmuxSessionName = tmuxChoice;
       }
-      const latestSessions = useTabsStore.getState().sessions;
-      const latestCurrentSession = latestSessions.find((candidate) => candidate.id === session.id) ?? session;
-      if (isTmuxSessionUsedByAnotherTab(latestCurrentSession, latestSessions, tmuxSessionName)) {
-        setSelectionError(t("所选 tmux 会话已被另一个 LazyTerm 标签页使用，请选择其他会话。"));
+      if (isTmuxSessionUsedByAnotherTab(session, current, tmuxSessionName)) {
+        setSelectionError(t("所选后台会话已被另一个 LazyTerm 标签页使用，请选择其他会话。"));
         return;
       }
     }
@@ -297,7 +477,8 @@ export function SshBackgroundModeDialog({
     setSelectionError(null);
     updateSession(session.id, {
       sshBackgroundModeEnabled: true,
-      sshTmuxPersistenceEnabled: tmuxActive || useTmux,
+      sshAgent: undefined,
+      sshTmuxPersistenceEnabled: true,
       sshTmuxSessionName: tmuxSessionName,
       ...(useTmux ? { sshTmuxAttachOnly: false } : {}),
     });
@@ -315,235 +496,171 @@ export function SshBackgroundModeDialog({
 
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="max-w-xl">
+      <AlertDialogContent className="max-w-xl grid-cols-[minmax(0,1fr)] gap-3">
         <AlertDialogHeader>
-          <AlertDialogTitle>{t("开启当前 SSH 会话的后台模式？")}</AlertDialogTitle>
-          <AlertDialogDescription className="space-y-3 text-left leading-6">
-            <span className="block">
-              {t("开启后，LazyTerm 会持续维护当前 SSH 会话，直到你关闭该会话或退出应用。")}
-            </span>
-            <span className="block font-medium text-foreground/90">
-              {t("请注意以下限制和风险：")}
-            </span>
-            <span className="block">• {t("后台会话仍会消耗本机网络以及远端 CPU、内存等资源。")}</span>
-            <span className="block">• {t("隐藏的会话可能正在等待确认、授权或其他交互输入。")}</span>
-            <span className="block">• {t("大量持续输出会占用终端回滚缓冲区，较早的内容可能被丢弃。")}</span>
-            <span className="block">• {t("未使用 tmux 时，SSH 断线后无法恢复原进程和 TUI 状态。")}</span>
-
-            {tmuxActive ? (
-              <span className="block rounded-md border border-border/60 bg-muted/30 p-3 text-foreground/90">
-                <span className="block break-all font-mono text-xs">
-                  {t("tmux 会话：{name}", { name: session.sshTmuxSessionName ?? "—" })}
-                </span>
-                {t("当前终端仍在此 tmux 会话中。开启后台模式将沿用此会话，无需重连，也不会创建新会话。")}
-              </span>
-            ) : (
-            <span className="block rounded-md border border-border/60 bg-muted/30 p-3 text-foreground/90">
-              {tmuxCheck.status === "checking" && (
-                <span className="flex items-center gap-2">
-                  <LoaderCircle className="h-4 w-4 animate-spin" />
-                  {t("正在检测当前服务器是否支持 tmux…")}
-                </span>
-              )}
-              {tmuxCheck.status === "available" && (
-                <span className="block space-y-3">
-                  <label className="flex cursor-pointer items-start gap-2.5">
-                    <Checkbox
-                      className="mt-1"
-                      checked={tmuxSelected}
-                      onCheckedChange={(checked) => {
-                        setTmuxSelected(checked === true);
-                        setSelectionError(null);
-                      }}
-                    />
-                    <span>
-                      <span className="block font-medium">{t("使用 tmux 创建或恢复可恢复会话")}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {tmuxCheck.version
-                          ? t("检测到 {version}。选择 tmux 后，确认时会立即重连并进入所选会话。", { version: tmuxCheck.version })
-                          : t("检测到 tmux。选择后，确认时会立即重连并进入所选会话。")}
-                      </span>
-                    </span>
-                  </label>
-
-                  {tmuxSelected && (
-                    <span className="block space-y-2 border-t border-border/60 pt-3">
-                      <span className="block text-xs text-muted-foreground">
-                        {tmuxCheck.sessions.length > 0
-                          ? t("发现 {count} 个可恢复会话，请选择要恢复的会话或创建新会话。", { count: tmuxCheck.sessions.length })
-                          : t("未发现已有 tmux 会话，将创建一个新会话。")}
-                      </span>
-                      <label className="selectable-row flex cursor-pointer items-start gap-2 rounded-md border border-border/70 bg-background/60 p-2.5 hover:bg-list-hover">
-                        <input
-                          type="radio"
-                          name={`tmux-session-${session.id}`}
-                          className="mt-1 accent-primary"
-                          checked={tmuxChoice === NEW_TMUX_SESSION}
-                          onChange={() => {
-                            setTmuxChoice(NEW_TMUX_SESSION);
-                            setSelectionError(null);
-                          }}
-                        />
-                        <Plus className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                        <span className="min-w-0 flex-1">
-                          <span className="selection-label block font-medium">{t("创建新的 tmux 会话")}</span>
-                          <span className="block text-xs text-muted-foreground">
-                            {t("创建一个与其他标签页相互独立的后台会话。")}
-                          </span>
-                          <span className="mt-2 block space-y-1.5">
-                            <span className="block text-xs font-medium text-foreground">
-                              {t("tmux 会话名称")}
-                            </span>
-                            <span className="flex items-center rounded-md border border-input bg-background focus-within:ring-focus focus-within:ring-ring">
-                              <Input
-                                value={newTmuxSessionName}
-                                maxLength={TMUX_SESSION_NAME_MAX_LENGTH}
-                                placeholder="codex-project"
-                                autoCapitalize="none"
-                                autoCorrect="off"
-                                spellCheck={false}
-                                className="h-8 min-w-0 rounded-none border-0 bg-transparent px-2 font-mono text-xs shadow-none focus-visible:ring-0"
-                                onFocus={() => setTmuxChoice(NEW_TMUX_SESSION)}
-                                onChange={(event) => {
-                                  setNewTmuxSessionName(event.target.value);
-                                  setTmuxChoice(NEW_TMUX_SESSION);
-                                  setSelectionError(null);
-                                }}
-                              />
-                            </span>
-                            <span className="block text-xs text-muted-foreground">
-                              {t("仅支持英文字母、数字、连字符和下划线，最多 {count} 个字符。", {
-                                count: TMUX_SESSION_NAME_MAX_LENGTH,
-                              })}
-                            </span>
-                          </span>
-                        </span>
-                      </label>
-
-                      {tmuxCheck.sessions.length > 0 && (
-                        <span className="block max-h-48 space-y-2 overflow-y-auto pr-1">
-                          {tmuxCheck.sessions.map((tmuxSession) => {
-                            const usedByAnotherTab = isTmuxSessionUsedByAnotherTab(
-                              session,
-                              sessions,
-                              tmuxSession.name,
-                            );
-                            const hasAttachedClients = tmuxSession.attachedClients > 0;
-                            const attachedClientsBlocked = hasAttachedClients && !detachOtherClients;
-                            const unavailable = usedByAnotherTab || attachedClientsBlocked;
-                            const tagKey = sshConfig ? getTmuxSessionTagsKey(sshConfig, tmuxSession, connector.getSshRouteKey?.()) : undefined;
-                            const tags = tagKey ? tagsBySession[tagKey] : undefined;
-                            const tagSummary = tags?.length ? t("标签：{tags}", { tags: tags.join(" · ") }) : undefined;
-                            const tagAction = tags?.length ? t("编辑标签") : t("添加标签");
-                            return (
-                              <span
-                                key={tmuxSession.name}
-                                className="flex items-start gap-1 rounded-md border border-border/70 bg-background/60"
-                              >
-                                <HoverTooltip content={tagSummary}>
-                                  <label className={cn(
-                                    "selectable-row flex min-w-0 flex-1 items-start gap-2 rounded-md p-2.5",
-                                    unavailable ? "cursor-not-allowed opacity-disabled" : "cursor-pointer hover:bg-list-hover",
-                                  )}>
-                                    <input
-                                      type="radio"
-                                      name={`tmux-session-${session.id}`}
-                                      className="mt-1 accent-primary"
-                                      checked={tmuxChoice === tmuxSession.name}
-                                      disabled={unavailable}
-                                      onChange={() => {
-                                        setTmuxChoice(tmuxSession.name);
-                                        setSelectionError(null);
-                                      }}
-                                    />
-                                    <History className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-                                    <span className="min-w-0">
-                                      <span className="selection-label block truncate font-mono text-xs font-medium text-foreground">
-                                        {tmuxSession.name}
-                                      </span>
-                                      <span className="block text-xs text-muted-foreground">
-                                        {t("上次活动 {time} · {windows} 个窗口 · {clients} 个已附着客户端", {
-                                          time: formatTmuxTimestamp(
-                                            tmuxSession.lastActivityAt || tmuxSession.createdAt,
-                                            locale,
-                                          ),
-                                          windows: tmuxSession.windows,
-                                          clients: tmuxSession.attachedClients,
-                                        })}
-                                      </span>
-                                      {usedByAnotherTab && (
-                                        <span className="block text-xs text-warning">
-                                          {t("此会话已被另一个 LazyTerm 标签页使用")}
-                                        </span>
-                                      )}
-                                      {!usedByAnotherTab && attachedClientsBlocked && (
-                                        <span className="block text-xs text-warning">
-                                          {t("此会话已有客户端附着，暂不可恢复")}
-                                        </span>
-                                      )}
-                                    </span>
-                                  </label>
-                                </HoverTooltip>
-                                {tagKey && (
-                                  <HoverTooltip content={tagSummary ? `${tagAction}\n${tagSummary}` : tagAction}>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon-xs"
-                                      className="mr-1.5 mt-1.5 shrink-0 text-muted-foreground"
-                                      aria-label={`${tagAction} (${tmuxSession.name})`}
-                                      onClick={() => setTagTarget({ key: tagKey, name: tmuxSession.name })}
-                                    >
-                                      <Tag />
-                                    </Button>
-                                  </HoverTooltip>
-                                )}
-                              </span>
-                            );
-                          })}
-                        </span>
-                      )}
-
-                      {tmuxChoice !== NEW_TMUX_SESSION && (
-                        <span className="block text-xs text-muted-foreground">
-                          {t("恢复已有 tmux 会话时不会再次执行 SSH 启动命令。")}
-                        </span>
-                      )}
-                      {selectionError && (
-                        <span className="block rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-error-foreground">
-                          {selectionError}
-                        </span>
-                      )}
-                    </span>
-                  )}
-                </span>
-              )}
-              {tmuxCheck.status === "unavailable" && (
-                <span>{t("当前服务器未检测到 tmux，只能保持当前 SSH 连接。")}</span>
-              )}
-              {tmuxCheck.status === "failed" && (
-                <span className="text-error-foreground">
-                  {t("无法完成 tmux 检测，只能保持当前 SSH 连接。")}
-                  <span className="mt-2 block select-text whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">
-                    {tmuxCheck.error}
-                  </span>
-                </span>
-              )}
-            </span>
-            )}
+          <AlertDialogTitle>{t("SSH 后台模式")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {background?.active
+              ? t("将沿用当前后台会话，无需重连或新建。")
+              : t("确认后会重连。后台会话可在断线后恢复，当前 Shell 和任务不会迁入。")}
           </AlertDialogDescription>
         </AlertDialogHeader>
+
+        <div className="min-w-0 space-y-2 text-sm">
+          {background?.active ? (
+            <div className="break-all rounded-md bg-muted/50 p-2 font-mono text-xs">{backgroundLabel(background)}</div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <BackgroundProviderChoices
+                  name={`background-${session.id}`}
+                  value={mode}
+                  showAgent={!!connector.listAgentSessions}
+                  onChange={(next) => {
+                    setCheck({ status: "checking" });
+                    setProvider(next);
+                    setSelectionError(null);
+                  }}
+                />
+                <span role="status" className="flex min-w-0 flex-auto items-center gap-1.5 break-words text-xs text-muted-foreground">
+                  {!connected && t("SSH 连接已断开")}
+                  {connected && check.status === "checking" && (
+                    <>
+                      <LoaderCircle className="size-3.5 shrink-0 animate-spin" aria-hidden />
+                      {agentSelected ? t("正在读取后台会话…") : t("正在检测 tmux…")}
+                    </>
+                  )}
+                  {connected && check.status === "available" && (
+                    <>
+                      <span className="size-1.5 shrink-0 rounded-full bg-success" aria-hidden />
+                      {agentSelected
+                        ? check.version ? t("远端 v{version}", { version: check.version }) : t("版本未知")
+                        : check.version || t("可用")}
+                    </>
+                  )}
+                </span>
+                {agentSelected && open && connected && (
+                  <AgentInstallControl
+                    key={connector.getBackendSessionId?.()}
+                    connector={connector}
+                    remoteVersion={check.status === "available" ? check.version : undefined}
+                    bundledVersion={check.status === "available" ? check.bundledVersion : undefined}
+                    onInstalled={refresh}
+                  />
+                )}
+                {check.status === "available" && (
+                  <HoverTooltip content={t("刷新")}>
+                    <Button type="button" size="icon-sm" variant="ghost" className={IS_MOBILE ? "size-11" : undefined} aria-label={t("刷新")} onClick={refresh}>
+                      <RefreshCw />
+                    </Button>
+                  </HoverTooltip>
+                )}
+              </div>
+              {(check.status === "unavailable" || check.status === "failed") && (
+                <div className="flex items-center gap-2 rounded-md bg-muted/50 px-2 py-1.5 text-xs">
+                  <div role="alert" className="min-w-0 flex-1 break-words">
+                    {agentSelected ? t("无法读取后台会话。请检查连接和 Agent 版本，或安装内置 Agent。")
+                      : check.status === "unavailable" ? t("当前服务器未检测到 tmux。") : t("无法完成 tmux 检测。")}
+                    {!agentSelected && check.status === "failed" && (
+                      <p className="max-h-24 select-text overflow-y-auto whitespace-pre-wrap font-mono text-muted-foreground">
+                        {check.error}
+                      </p>
+                    )}
+                  </div>
+                  <Button size="sm" variant="outline" type="button" disabled={!connected} onClick={refresh}>{t("重试")}</Button>
+                </div>
+              )}
+              {available && (
+                <div className="overflow-hidden rounded-lg border text-xs">
+                  <div data-selected={creating} className="selectable-row flex flex-wrap items-center gap-x-3 gap-y-1 px-2.5 py-1.5">
+                    <label className={cn("selection-label flex cursor-pointer items-center gap-2 font-medium", IS_MOBILE ? "min-h-11" : "min-h-8")}>
+                      <input type="radio" className="accent-primary" name={`${mode}-session-${session.id}`}
+                        checked={creating} onChange={chooseNew} />
+                      {t("新建会话")}
+                    </label>
+                    <Input
+                      aria-label={nameLabel}
+                      placeholder={nameLabel}
+                      value={agentSelected ? newAgentName : newTmuxSessionName}
+                      maxLength={TMUX_SESSION_NAME_MAX_LENGTH}
+                      autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                      className={cn("min-w-0 flex-[1_1_11rem] bg-background px-2", IS_MOBILE ? "h-11" : "h-8 text-xs md:text-xs")}
+                      onFocus={chooseNew}
+                      onChange={(event) => {
+                        chooseNew();
+                        if (agentSelected) setNewAgentName(event.target.value);
+                        else setNewTmuxSessionName(event.target.value);
+                      }}
+                    />
+                    {creating && (
+                      <p className="basis-full text-muted-foreground">
+                        {agentSelected ? t("留空使用自动 ID。名称可能在系统中可见，请勿填写敏感信息。")
+                          : t("仅支持英文字母、数字、连字符和下划线，最多 {count} 个字符。", { count: TMUX_SESSION_NAME_MAX_LENGTH })}
+                      </p>
+                    )}
+                  </div>
+                  {available.length ? (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 border-y bg-muted/40 px-2.5 py-1.5">
+                        <span className="font-medium">{t("恢复会话（{count}）", { count: available.length })}</span>
+                        <span className="text-muted-foreground">{t("恢复时跳过 SSH 启动命令")}</span>
+                      </div>
+                      <div className="max-h-48 divide-y overflow-y-auto">{available.map(renderSession)}</div>
+                    </>
+                  ) : (
+                    <p className="border-t px-2.5 py-2 text-muted-foreground">{t("暂无可恢复的后台会话")}</p>
+                  )}
+                </div>
+              )}
+              {choice === "" && available && <p role="alert" className="text-xs text-warning">{t("原会话已不在列表中，请重新选择。")}</p>}
+            </>
+          )}
+          {selectionError && (
+            <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-error-foreground">
+              {selectionError}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-start gap-2 border-t pt-2 text-xs leading-5 text-muted-foreground">
+          <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <p>
+            {t("关闭标签或退出应用会断开连接，远端任务继续运行。后台运行会占用网络、CPU 和内存，请留意待授权操作。")}
+            {" "}{(background?.active ? background.provider === "agent" : agentSelected)
+              ? t("新版 Agent 在远端内存保留当前屏幕和最近 500 行滚动历史。")
+              : t("大量输出可能覆盖较早的回滚内容。")}
+          </p>
+        </div>
         <AlertDialogFooter>
           <AlertDialogCancel>{t("取消")}</AlertDialogCancel>
-          <AlertDialogAction
-            disabled={tmuxCheck.status === "checking" || !connector.isConnected}
-            onClick={enableForSession}
-          >
-            {useTmux
-              ? t("立即重连并进入 tmux 会话")
-              : t("了解风险并为当前会话开启")}
+          <AlertDialogAction disabled={!canSubmit} onClick={enableForSession}>
+            {background?.active ? t("开启后台模式") : creating ? t("创建并进入") : t("恢复并进入")}
           </AlertDialogAction>
         </AlertDialogFooter>
+        {open && renameTarget && sshConfig && (
+          <BackgroundRenameDialog request={renameTarget} onClose={() => setRenameTarget(null)}
+            target={`${connector.getSshLoginUser?.() ?? sshConfig.username}@${sshConfig.host}:${sshConfig.port}`}
+            onConfirm={async (action) => {
+              const sessionId = connector.getBackendSessionId?.();
+              const route = connector.getSshRouteKey?.();
+              const target = connector.getTmuxTargetKey?.();
+              if (!connector.isConnected || !sessionId || !target || route == null) throw new Error("SSH_BACKGROUND_STALE");
+              const ssh = { ...sshConfig, username: connector.getSshLoginUser?.() ?? sshConfig.username };
+              const sequence = checkSequence.current;
+              await renameBackgroundSession(ssh, target, route, action, { sessionId });
+              if (sequence !== checkSequence.current) return;
+              setCheck((state) => state.status === "available" ? {
+                ...state,
+                sessions: state.sessions.map((item) => ("id" in item ? item.id : item.name) === action.name
+                  ? { ...item, name: action.newName } : item),
+              } : state);
+              if (action.provider === "tmux") {
+                setTmuxChoice((choice) => choice === action.name ? action.newName : choice);
+              }
+              setSelectionError(null);
+              setRenameTarget(null);
+            }} />
+        )}
         {open && tagTarget && <TmuxSessionTagsDialog target={tagTarget} onClose={() => setTagTarget(null)} />}
       </AlertDialogContent>
     </AlertDialog>
@@ -554,8 +671,8 @@ export function SshActiveTmuxTagsDialog({ sessionId, onClose }: { sessionId: str
   const session = useTabsStore((state) => state.sessions.find((candidate) => candidate.id === sessionId));
   const connector = session?.connector?.protocol === "ssh" ? session.connector : undefined;
   const name = session?.sshTmuxSessionName;
-  const target = session ? getConnectedTmuxTagTarget(session) : null;
-  const canCheck = Boolean(session && isConnectedTmuxSession(session) && connector?.checkTmuxCapability && name);
+  const target = session ? getConnectedBackgroundTagTarget(session) : null;
+  const canCheck = Boolean(session?.sshTmuxPersistenceActive && isConnectedBackgroundSession(session) && connector?.checkTmuxCapability && name);
   const [completedLookup, setCompletedLookup] = useState<{
     connector: typeof connector;
     name: typeof name;
@@ -565,7 +682,7 @@ export function SshActiveTmuxTagsDialog({ sessionId, onClose }: { sessionId: str
     if (!canCheck) return;
 
     let cancelled = false;
-    void loadConnectedTmuxTagTarget(sessionId).then(() => {
+    void loadConnectedBackgroundTagTarget(sessionId).then(() => {
       if (!cancelled) setCompletedLookup({ connector, name });
     });
 
@@ -611,9 +728,25 @@ export function SshEndTmuxSessionDialog({
     return null;
   }
 
+  const background = getBackgroundSession(session);
+  const ssh = session.config?.sshConfig;
   const endRemoteSession = async (event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
-    if (ending || !connector.isConnected || !connector.killTmuxSession) return;
+    if (ending || !background?.active || !connector.isConnected || !connector.killBackgroundSession) return;
+    if (!useTabsStore.getState().sessions.some((s) => s.id === session.id && s.connector === connector)) return;
+    if (background.provider === "agent") {
+      if (connector.getActiveAgentId?.() !== background.name) return;
+      setEnding(true);
+      setError(null);
+      try {
+        await connector.killBackgroundSession();
+        onOpenChange(false);
+      } catch (killError) {
+        setError(getSshTmuxErrorPresentation("delete", killError));
+        setEnding(false);
+      }
+      return;
+    }
 
     const previousBackgroundEnabled = session.sshBackgroundModeEnabled === true;
     const previousTmuxEnabled = session.sshTmuxPersistenceEnabled === true;
@@ -627,7 +760,7 @@ export function SshEndTmuxSessionDialog({
     });
 
     try {
-      await connector.killTmuxSession();
+      await connector.killBackgroundSession();
       updateSession(session.id, {
         sshTmuxPersistenceActive: false,
         sshBackgroundModeEnabled: false,
@@ -658,14 +791,15 @@ export function SshEndTmuxSessionDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>{t("结束远端后台会话？")}</AlertDialogTitle>
           <AlertDialogDescription className="space-y-3 text-left leading-6">
-            <span className="block font-mono text-xs text-foreground">
-              {t("tmux 会话：{name}", { name: session.sshTmuxSessionName ?? "—" })}
+            {ssh && <span className="block break-all font-mono text-xs text-foreground">{connector.getSshLoginUser?.() ?? ssh.username}@{ssh.host}:{ssh.port}</span>}
+            <span className="block break-all font-mono text-xs text-foreground">
+              {background ? backgroundLabel(background) : "—"}
             </span>
             <span className="block">
-              {t("这会终止该 tmux 会话及其中正在运行的所有命令和程序，其他附着客户端也会断开。此操作无法撤销。")}
+              {background?.provider === "agent" ? t("这会结束后台会话的 Shell 和前台任务，并断开已附着的客户端。已脱离终端的进程可能继续运行。此操作无法撤销。") : t("这会终止该后台会话及其中正在运行的所有命令和程序，其他附着客户端也会断开。此操作无法撤销。")}
             </span>
             <span className="block">
-              {t("当前终端连接也会断开，并关闭此标签页的后台模式和 tmux 自动恢复。")}
+              {t("当前终端连接也会断开，并关闭此标签页的后台模式和自动恢复。")}
             </span>
           </AlertDialogDescription>
           {error && (
@@ -684,10 +818,10 @@ export function SshEndTmuxSessionDialog({
           <AlertDialogCancel disabled={ending}>{t("取消")}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
-            disabled={ending || !connector.isConnected || !session.sshTmuxPersistenceActive}
+            disabled={ending || !connector.isConnected || !background?.active}
             onClick={endRemoteSession}
           >
-            {ending ? t("正在结束…") : t("结束远端会话")}
+            {ending ? t("正在结束…") : t("结束后台会话")}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

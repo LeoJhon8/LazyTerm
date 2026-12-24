@@ -4,6 +4,61 @@ LazyTerm includes, links, or redistributes the third-party components listed bel
 
 ## Directly bundled or linked components
 
+### LazyTerm Linux Agent
+
+Desktop and Android include the three Linux executables built from `agent/`.
+The dependency versions are pinned in `agent/Cargo.lock`. Session names use
+[RustCrypto sha2](https://github.com/RustCrypto/hashes) (MIT or Apache-2.0).
+Screen restoration uses [vt100](https://github.com/doy/vt100-rust) 0.16.2
+and [vte](https://github.com/alacritty/vte) (MIT or Apache-2.0).
+
+The MIT License (MIT)
+
+Copyright (c) 2016 Jesse Luehrs
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+The Agent uses
+[nix](https://github.com/nix-rust/nix) for Linux system calls.
+
+The MIT License (MIT)
+
+Copyright (c) 2015 Carl Lerche + nix-rust Authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
 ### Microsoft Visual C++ Runtime (Windows x64)
 
 - Upstream: https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files
@@ -61,7 +116,7 @@ The upstream project states that programs linking LibVNCServer or LibVNCClient m
 
 ## Package dependencies
 
-Frontend and Rust package dependencies are declared in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, and `src-tauri/Cargo.lock`. Their upstream copyright and license terms continue to apply. When dependencies or bundled runtime files are updated, their license metadata and this notice must be reviewed before publishing a release.
+Frontend and Rust package dependencies are declared in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `agent/Cargo.toml`, and `agent/Cargo.lock`. Their upstream copyright and license terms continue to apply. When dependencies or bundled runtime files are updated, their license metadata and this notice must be reviewed before publishing a release.
 
 ## License texts
 

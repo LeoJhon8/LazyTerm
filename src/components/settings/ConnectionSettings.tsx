@@ -83,7 +83,7 @@ export function ConnectionSettings() {
               {t("TUI 使用 OSC 9。Codex 需启用 tui.notifications，并将 tui.notification_method 设为 osc9。")}
             </span>
             <span className="text-xs text-warning">
-              {t("tmux 后台模式暂不支持此通知。")}
+              {t("使用 tmux 的后台会话暂不支持此通知。")}
             </span>
           </div>
           <Switch
@@ -130,10 +130,10 @@ export function ConnectionSettings() {
         <div className="settings-row flex flex-wrap items-center justify-between gap-4 px-4 py-2.5">
           <div className="flex min-w-0 flex-col gap-0.5">
             <Label htmlFor="ssh-tmux-detach-other-clients" className="cursor-pointer text-sm">
-              {t("接管已附着的 tmux 会话")}
+              {t("接管已附着的后台会话")}
             </Label>
             <span className="text-xs text-muted-foreground">
-              {t("恢复 tmux 会话时断开其他客户端，保留正在运行的命令和程序。")}
+              {t("恢复 tmux 或 LazyTerm Agent 后台会话时断开其他客户端，保留正在运行的任务。")}
             </span>
           </div>
           <Switch

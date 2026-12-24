@@ -15,6 +15,7 @@ Identify the capability, state or rule that changes. Follow [CORE-06](#core-06) 
 | Themes, typography, icons, controls, dialogs, responsive layout and feedback | [UI · Frontend design](./docs/en/spec/frontend-design.md) | Feature behavior, workspace focus, touch, localization |
 | Create, edit, Quick Connect, session tree, split panes, pinning, templates, layout | [WORK · Workspaces](./docs/en/spec/workspace.md) | Credentials, persistence, focus, native surfaces |
 | Connection lifecycle, failures, recovery, local exits, SSH login, host keys, tmux | [CONN / SSH · Connections](./docs/en/spec/connections.md) | Terminals, desktops, AI bindings, mobile background operation |
+| Remote Linux PTY hosting, detach and reattach | [SSH-05 · Base Agent](./docs/en/spec/connections.md#ssh-05) | Terminal, OS user isolation, native dependencies |
 | Terminal I/O, history, quick commands, completion, search, notifications | [TERM · Terminals](./docs/en/spec/terminal.md) | Workspace focus, AI insertion, mobile keys |
 | RDP backends, VNC, visual quality, clipboard, fit to window | [DESK · Remote desktops](./docs/en/spec/remote-desktop.md) | Connection state, layout, native resources |
 | SSH file browsing, uploads, downloads, conflicts, cancellation, replacement | [SFTP · File transfers](./docs/en/spec/sftp.md) | SSH reuse, file writes, sidebar lifetime |

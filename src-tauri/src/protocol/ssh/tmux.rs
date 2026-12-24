@@ -13,7 +13,7 @@ const TMUX_LIST_COMMAND: &str = "tmux list-sessions -F '#{session_name}|#{sessio
 const TMUX_SESSION_ID_FORMAT: &str = "#{session_name}|#{session_id}";
 const PROBE_OUTPUT_LIMIT: usize = 32 * 1024;
 
-async fn execute_probe_command(
+pub(super) async fn execute_probe_command(
     handle: &russh::client::Handle<ssh_auth::SshClientHandler>,
     command: &str,
 ) -> Result<(Option<u32>, String), String> {
@@ -116,9 +116,9 @@ pub(super) fn validated_tmux_session_name(config: &SshConnectConfig) -> Result<O
     let session_name = config
         .tmux_session_name
         .as_deref()
-        .ok_or_else(|| "可恢复 SSH 会话缺少 tmux 会话名称".to_string())?;
+        .ok_or_else(|| "后台会话缺少名称（tmux）".to_string())?;
     if !is_valid_tmux_session_name(session_name) {
-        return Err("tmux 会话名称无效".to_string());
+        return Err("后台会话名称无效（tmux）".to_string());
     }
 
     Ok(Some(session_name.to_string()))
@@ -221,7 +221,7 @@ pub async fn manage_ssh_tmux_sessions<R: Runtime>(
         SshTmuxSessionAction::Create { name } | SshTmuxSessionAction::Delete { name }
             if !is_valid_tmux_session_name(name) =>
         {
-            return Err("tmux 会话名称无效".to_string());
+            return Err("后台会话名称无效（tmux）".to_string());
         }
         _ => {}
     }
@@ -269,6 +269,123 @@ pub async fn manage_ssh_tmux_sessions<R: Runtime>(
     }
 }
 
+// Resolve an exact name once, then use the numeric session ID so that a
+// prefix match or a concurrent reuse of the old name cannot redirect rename.
+async fn rename_tmux_by_id(
+    handle: &russh::client::Handle<ssh_auth::SshClientHandler>,
+    name: &str,
+    new_name: &str,
+    expected_created: Option<u64>,
+) -> Result<u64, String> {
+    let (status, output) = execute_probe_command(
+        handle,
+        "tmux list-sessions -F '#{session_name}|#{session_id}|#{session_created}'",
+    ).await?;
+    if status == Some(127) {
+        return Err("SSH_TMUX_UNAVAILABLE".into());
+    }
+    let mut selected = None;
+    for line in output.lines() {
+        let mut fields = line.rsplitn(3, '|');
+        let (Some(created), Some(id), Some(current)) = (fields.next(), fields.next(), fields.next()) else {
+            continue;
+        };
+        if current == new_name {
+            return Err("SSH_BACKGROUND_NAME_TAKEN".into());
+        }
+        if current == name {
+            let Some(number) = id.strip_prefix('$').and_then(|n| n.parse::<u64>().ok()) else {
+                continue;
+            };
+            if let Ok(timestamp) = created.parse::<u64>() {
+                selected = Some((number, timestamp));
+            }
+        }
+    }
+    let (number, created) = selected
+        .filter(|(_, t)| status == Some(0) && expected_created.is_none_or(|value| value == *t))
+        .ok_or("SSH_BACKGROUND_STALE")?;
+    let command = format!("tmux rename-session -t '${number}' -- '{new_name}'");
+    let (status, output) = execute_probe_command(handle, &command).await?;
+    match status {
+        Some(0) => Ok(created),
+        _ if output.contains("duplicate session") => Err("SSH_BACKGROUND_NAME_TAKEN".into()),
+        _ => Err("SSH_BACKGROUND_RENAME_UNKNOWN".into()),
+    }
+}
+
+#[tauri::command]
+pub async fn rename_ssh_tmux_session<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    session_id: Option<String>,
+    config: Option<SshConnectConfig>,
+    name: String,
+    new_name: String,
+    created_at: Option<u64>,
+) -> Result<u64, String> {
+    if !is_valid_tmux_session_name(&name) || !is_valid_tmux_session_name(&new_name) || name == new_name {
+        return Err("SSH_BACKGROUND_INVALID_NAME".into());
+    }
+    let (handle, prefix) = match (session_id, config) {
+        (Some(id), None) => {
+            let sessions = state.ssh_sessions.lock().await;
+            let session = sessions.get(&id).ok_or("SSH_BACKGROUND_STALE")?;
+            (Arc::clone(&session.handle), session.tmux_target_prefix.clone())
+        }
+        (None, Some(config)) => {
+            let path = ssh_known_hosts_path(&app)?;
+            let timeout = Duration::from_millis(config.ready_timeout.unwrap_or(30_000).clamp(1_000, 120_000));
+            let handle = tokio::time::timeout(timeout,
+                ssh_auth::connect_and_authenticate_with_known_hosts(&config, path),
+            ).await.map_err(|_| "SSH 连接准备超时")??;
+            (Arc::new(handle), tmux_session_reservation_key(&config, ""))
+        }
+        _ => return Err("SSH_BACKGROUND_STALE".into()),
+    };
+
+    let old = format!("{prefix}{name}");
+    let new = format!("{prefix}{new_name}");
+    let pending = format!("rename\0{old}");
+    // Never hold global locks across SSH I/O. Protect both names while a
+    // rename is pending, including for sessions attached in another tab.
+    let owner = {
+        let sessions = state.ssh_sessions.lock().await;
+        let mut keys = state.ssh_tmux_session_keys.lock().await;
+        let owner = sessions.iter().find_map(|(id, session)| {
+            (session.tmux_session_key.as_ref() == Some(&old)).then(|| id.clone())
+        });
+        if keys.contains(&new) || (owner.is_none() && keys.contains(&old)) || !keys.insert(pending.clone()) {
+            return Err("SSH_TMUX_SESSION_IN_USE".into());
+        }
+        keys.insert(old.clone());
+        keys.insert(new.clone());
+        owner
+    };
+    let result = tokio::time::timeout(Duration::from_secs(18),
+        rename_tmux_by_id(&handle, &name, &new_name, created_at),
+    ).await.unwrap_or_else(|_| Err("SSH_BACKGROUND_RENAME_UNKNOWN".into()));
+
+    let mut sessions = state.ssh_sessions.lock().await;
+    let mut keys = state.ssh_tmux_session_keys.lock().await;
+    keys.remove(&pending);
+    if owner.is_none() {
+        keys.remove(&old);
+    }
+    if result.is_ok() {
+        if let Some(session) = owner.as_ref().and_then(|id| sessions.get_mut(id))
+            .filter(|session| session.tmux_session_key.as_ref() == Some(&old))
+        {
+            session.tmux_session_name = Some(new_name);
+            session.tmux_session_key = Some(new);
+            keys.remove(&old);
+            return result;
+        }
+    }
+    keys.remove(&new);
+    result
+}
+
 /// 退出当前 tmux pane 的浏览模式。用户输入仍由原 PTY 通道发送，避免重复注入。
 #[tauri::command]
 pub async fn exit_ssh_tmux_copy_mode(
@@ -283,9 +400,9 @@ pub async fn exit_ssh_tmux_copy_mode(
         let tmux_session_name = session
             .tmux_session_name
             .clone()
-            .ok_or_else(|| "当前 SSH 连接未附着 tmux 会话".to_string())?;
+            .ok_or_else(|| "当前 SSH 连接未附着使用 tmux 的后台会话".to_string())?;
         if !is_valid_tmux_session_name(&tmux_session_name) {
-            return Err("当前 SSH 连接的 tmux 会话名称无效".to_string());
+            return Err("当前 SSH 连接的 后台会话名称无效（tmux）".to_string());
         }
         (Arc::clone(&session.handle), tmux_session_name)
     };
@@ -409,15 +526,15 @@ pub async fn kill_ssh_tmux_session(
         let tmux_session_name = session
             .tmux_session_name
             .clone()
-            .ok_or_else(|| "当前 SSH 连接未附着 tmux 会话".to_string())?;
+            .ok_or_else(|| "当前 SSH 连接未附着使用 tmux 的后台会话".to_string())?;
         if !is_valid_tmux_session_name(&tmux_session_name) {
-            return Err("当前 SSH 连接的 tmux 会话名称无效".to_string());
+            return Err("当前 SSH 连接的 后台会话名称无效（tmux）".to_string());
         }
         (Arc::clone(&session.handle), tmux_session_name)
     };
 
     if !kill_tmux_session_by_name(&handle, &tmux_session_name).await? {
-        return Err("结束远端 tmux 会话失败".to_string());
+        return Err("结束远端后台会话失败（tmux）".to_string());
     }
 
     logging::info(
@@ -453,6 +570,6 @@ async fn kill_tmux_session_by_name(
         Some(44) => Ok(false),
         Some(127) => Err("SSH_TMUX_UNAVAILABLE".to_string()),
         _ if !output.is_empty() => Err(output),
-        _ => Err("结束远端 tmux 会话失败".to_string()),
+        _ => Err("结束远端后台会话失败（tmux）".to_string()),
     }
 }

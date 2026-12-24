@@ -88,6 +88,10 @@ function captureSession(session: TerminalSession, key: string): WorkspaceTemplat
   if (config?.rdpConfig) config.rdpConfig = { ...config.rdpConfig, password: undefined };
   if (config?.vncConfig) config.vncConfig = { ...config.vncConfig, password: undefined };
 
+  const sshAgent = session.type === "ssh" && session.sshBackgroundModeEnabled && session.sshAgent
+    && /^[0-9a-f]{16}$/.test(session.sshAgent.id) ? { ...session.sshAgent } : undefined;
+  const tmuxName = session.type === "ssh" && session.sshTmuxPersistenceEnabled && session.sshTmuxSessionName;
+
   return {
     key,
     title: session.title,
@@ -95,10 +99,11 @@ function captureSession(session: TerminalSession, key: string): WorkspaceTemplat
     cwd: session.cwd,
     host: session.host,
     config,
-    sshBackgroundModeEnabled: session.sshBackgroundModeEnabled || undefined,
-    sshTmux: session.type === "ssh" && session.sshTmuxPersistenceEnabled && session.sshTmuxSessionName
+    sshBackgroundModeEnabled: session.sshBackgroundModeEnabled && (sshAgent || tmuxName) ? true : undefined,
+    sshAgent,
+    sshTmux: tmuxName
       ? {
-        sessionName: session.sshTmuxSessionName,
+        sessionName: tmuxName,
         attachOnly: session.sshTmuxAttachOnly,
         route: session.connector?.getSshRouteKey?.() || undefined,
       }
@@ -134,6 +139,7 @@ function sessionConfigChanged(session: TerminalSession, previous: TerminalSessio
   return session !== previous && (session.id !== previous.id || session.title !== previous.title || session.config !== previous.config
     || session.cwd !== previous.cwd || session.host !== previous.host
     || session.sshBackgroundModeEnabled !== previous.sshBackgroundModeEnabled
+    || session.sshAgent !== previous.sshAgent
     || session.sshTmuxPersistenceEnabled !== previous.sshTmuxPersistenceEnabled
     || session.sshTmuxSessionName !== previous.sshTmuxSessionName
     || session.sshTmuxAttachOnly !== previous.sshTmuxAttachOnly

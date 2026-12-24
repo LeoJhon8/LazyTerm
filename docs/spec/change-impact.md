@@ -57,7 +57,7 @@
 | 触发点 | 联动检查 | 保留的差异与验收结果 |
 | --- | --- | --- |
 | 节点结构、名称和操作 | `SessionTreeRow`、`SessionModule`、[ssh-profiles.ts](../../src/store/ssh-profiles.ts)、搜索、右键、多选、拖放、复制和导入 | 核对根节点、父子关系、排序、重命名与凭据引用。删除树节点和关闭会话分别处理 |
-| 会话树选择 | 从选中目标反查行组件、菜单、批量操作、空白清除、凭据解析与 [tmux 缓存](../../src/store/ssh-tmux-sessions.ts)，联查 [LINK-04](#link-04) 和 [LINK-10](#link-10) | 核对普通多选与 tmux 单选互切、不同父配置下的同名项、右键、排序、刷新和删除。选中不等于连接，子项不能成为父配置批量操作的目标 |
+| 会话树选择 | 从选中目标反查行组件、菜单、批量操作、空白清除、凭据解析与 [tmux 缓存](../../src/store/ssh-tmux-sessions.ts)，联查 [LINK-04](#link-04) 和 [LINK-10](#link-10) | 核对普通多选与后台会话单选互切、不同父配置下的同名项、右键、排序、刷新和删除。选中不等于连接，子项不能成为父配置批量操作的目标 |
 | 启动、复用、复制 | 欢迎页、树单选和批量、快速连接、`TabBar` 新建与复制、[session-launch.ts](../../src/lib/session-launch.ts)、`tabs.ts` 和 `panes.ts` | 核对首个可复用目标、固定和交互式本地例外。复制配置后新会话独立，桌面加号与移动加号目的不同 |
 | 分屏、焦点、拖动、关闭 | `TabBar`、`SortableTab`、`PaneContainer`、`PaneView`、[panes.ts](../../src/store/panes.ts)、标签拖放状态和窗口尺寸协调 | 核对整树移动、面板比例、最大化、重命名、单个及批量关闭与取消。焦点影响输入和画质，布局调整保留连接 |
 | 固定和模板 | `WorkspaceTemplateDialog`、[workspace-template.ts](../../src/lib/workspace-template.ts)、[pinned-tabs.ts](../../src/lib/pinned-tabs.ts)、解锁后恢复和旧数据 | 核对面板树、字号覆盖、焦点、启动命令选项、SSH 附着信息与凭据引用。普通标签、自动恢复快照、手动打开模板的生命周期和同步范围不同 |
@@ -85,7 +85,7 @@
 | 保险库或秘密类型 | `CredentialSettings`、解锁弹窗、[credentials.ts](../../src/store/credentials.ts)、`credential-vault.ts`、`credentialProfileMigration.ts`、启动、备份与 Git | 分清共享凭据、连接专用凭据和 AI 密钥。锁定、取消、迁移失败、写入失败和显式清空分别处理。检查日志、提示与导出不泄露明文 |
 | 保存、替换、删除、显示密码 | SSH / RDP / VNC 三类入口、手动输入与共享选择、`secureConnectionConfig`、模板、固定标签、活动引用和设置迁移 | 检查引用共享时另存、清空后不回填、解除引用、显示开关与解锁条件。临时登录和原生 RDP 重试不改共享凭据 |
 | SSH 登录或信任 | 表单、`SshPasswordPromptDialog`、私钥文件、[sshLogin.ts](../../src/services/connection/sshLogin.ts)、`SshConnector`、`ssh.rs`、`ssh_auth.rs`、SFTP 与 tmux 的独立或复用路径 | 核对超时起算、空密码与取消、自动与手动重试的选择复用、首次与变更密钥、移动端存储位置。已认证连接复用与重新认证分别判断 |
-| 后台或 tmux | 会话树管理、标签控件、`ssh-tmux.ts`、[sshTmuxSessions.ts](../../src/services/connection/sshTmuxSessions.ts)、会话缓存与标签、`ssh/tmux.rs`、固定恢复、通知和 AI | 区分请求开启、实际附着、断开与明确结束。核对同名目标、抢占、恢复启动命令、结束后重连。Android 前台服务独立，见 [LINK-11](#link-11) |
+| 后台会话 | 会话树统一列表、树中新建与标签后台模式的方式选择及检测状态（UI-07）、标签内共用的新建行与恢复列表、按实现恢复、远端重命名与名称引用迁移、Agent 管理通道和旧宿主失败诊断、后台创建、活动信息、附着与接管、结束确认、列表缓存与本机标签、普通与沉浸标签提示、设置、会话树管理、标签控件、`ssh-tmux.ts`、[sshTmuxSessions.ts](../../src/services/connection/sshTmuxSessions.ts)、会话缓存与标签、`ssh/tmux.rs`、固定恢复、通知和 AI | 区分请求开启、实际附着、断开与明确结束。核对无托管目标时禁止单独开启后台模式、旧快照回到普通 SSH、同名目标、抢占、恢复启动命令、结束后重连。Android 前台服务独立，见 [LINK-11](#link-11) |
 
 ## LINK-05
 
@@ -159,7 +159,7 @@
 - 调整输入焦点时，从“正在编辑哪个字段”出发，同时查 `:focus`、`:focus-visible`、`:focus-within`、`ring`、`outline` 和本地焦点状态。核对单个输入框与组合输入框的外层边界、内部按钮及错误提示，避免出现双重轮廓或焦点消失。
 - 调整选中态时，从“当前选了哪个对象、视图、模式或取值”出发，追踪 `selected`、`active`、`current`、`checked`、`mode`、`value` 等实际状态及其消费者。例如沿 `activeTabId` 核对所有标签展示和切换菜单，区分当前选择与拖动、按下或临时高亮。
 - 调整鼠标拖动光标时，按 [UI-09](./frontend-design.md#ui-09) 联查 [LINK-01](#link-01) 的连接类型、[LINK-02](#link-02) 的会话树及标签和 [LINK-05](#link-05) 的底部快捷命令栏和管理弹窗。核对鼠标与其他输入的区分、跨区域移动和异常退出时的恢复。
-- 连接类型、快捷命令管理、底部快捷命令栏、会话树和标签共用拖动反馈，联查手柄、预览、占位、落点和减少动态效果。管理弹窗核对行内按钮、键盘排序、触屏滚动、筛选和草稿。底栏核对条形、面板和点击发送。树中区分前后、移入文件夹和同一目标的 tmux 子项排序。标签核对分组、拖出分屏、取消及移动端限制。
+- 连接类型、快捷命令管理、底部快捷命令栏、会话树和标签共用拖动反馈，联查手柄、预览、占位、落点和减少动态效果。管理弹窗核对行内按钮、键盘排序、触屏滚动、筛选和草稿。底栏核对条形、面板和点击发送。树中区分前后、移入文件夹和同一目标同一实现的后台会话子项排序。标签核对分组、拖出分屏、取消及移动端限制。
 - 键盘排序联查预览移动、让位、落位和减少动态效果。[LINK-11](#link-11) 的移动按键编辑器沿用网格预览，保留手柄触控和移除操作。[LINK-02](#link-02) 分屏和 [LINK-07](#link-07) SFTP 共用区域提示，分别核对方向、窄面板、原生窗口遮挡与文件拖放命中、离开、上传列表。
 
 | 触发点 | 联动检查 | 保留的差异与验收结果 |
@@ -208,6 +208,8 @@
 | 版本、产物或分发 | [update-version.js](../../scripts/update-version.js)、REL-02 的版本文件、Tag、[工作流](../../.github/workflows/)、安装包命名、签名、校验和、来源证明、发布说明与下载入口 | 核对产物名可被更新器识别。区分正式发布、iOS 调试产物、源码分发、Gitee 分支镜像和 Release 附件 |
 | 图标、名称或品牌 | `AppLogo`、`ConnectionLogo`、`brand.css`、网页图标、[图标资源](../../src-tauri/icons/)、安装器与快捷方式、macOS 和 Android 启动图标、关于页及 README | 区分应用内标志与平台图标。展示名变更不自动改变包标识、存储空间、更新地址和签名身份 |
 | 功能、入口或维护方式 | 中英文 SPEC、两个 README 与文档索引、用户指南、快捷键、故障排查、架构、开发和发布文档、贡献指南与 PR 模板 | 只同步受影响的说明。保留历史版本记录，链接到行为主责条款。新增独立入口时更新本清单及对应索引 |
+
+[SSH-05 Agent](./connections.md#ssh-05) 按 LINK-02 至 LINK-05 核对后台模式菜单、会话 ID、用户与代理路径、重连、分离、退出、启动命令和终端重绘。按 LINK-09 至 LINK-13 核对快照隔离、桌面与 Android 入口、翻译、IPC、Agent 独立版本、V1 列表兼容、更新与降级提示、三种 Linux 内置产物与独立包、架构识别、安装确认与替换保护、[使用指南](../developer/linux-agent.md)、[协作设计](../developer/ssh-session-collaboration.md)、英文镜像和索引。组件同仓管理，未安装不影响普通 SSH 与 tmux，禁止静默部署。
 
 ## 交付示例
 

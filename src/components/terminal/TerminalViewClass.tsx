@@ -483,10 +483,10 @@ export function TerminalViewClass(props: BaseSessionViewProps) {
         existingInstance.termState.lastSentRows = undefined;
         existingInstance.termState.lastRemoteResizeAt = undefined;
 
-        const isTmuxConnection = connector.protocol === "ssh"
-          && connector.isTmuxPersistenceActive?.() === true;
-        const filterTransition = !isTmuxConnection && !isInteractiveStartup;
-        // tmux 附着后会立即重绘整个界面，不能拦截清屏、光标定位或备用屏幕切换。
+        const persistentSsh = connector.protocol === "ssh"
+          && (connector.isTmuxPersistenceActive?.() || connector.getActiveAgentId?.());
+        const filterTransition = !persistentSsh && !isInteractiveStartup;
+        // 附着后程序可能立即重绘，不能拦截清屏、光标定位或备用屏幕切换。
         existingInstance.termState.isTransitioning = filterTransition;
         if (existingInstance.termState.timeoutId) {
           clearTimeout(existingInstance.termState.timeoutId);

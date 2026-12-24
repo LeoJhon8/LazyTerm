@@ -1,3 +1,4 @@
+import { getBackgroundSession } from "@/lib/ssh-background";
 import { useTabsStore, type TabWorkspace, type TerminalSession } from "@/store/tabs";
 import { usePanesStore } from "@/store/panes";
 import { logger } from "@/lib/logger";
@@ -102,10 +103,8 @@ function isDefaultConnectionTab(
 }
 
 function getSessionTabTitle(session: TerminalSession | undefined, fallback: string): string {
-  if (session?.type === "ssh" && (session.sshTmuxPersistenceActive || session.sshTmuxPersistenceEnabled)) {
-    return session.sshTmuxSessionName || fallback;
-  }
-  return fallback;
+  const background = session && getBackgroundSession(session);
+  return background?.agentName || background?.name || fallback;
 }
 
 function containsPointer(element: Element | null, x: number, y: number) {
@@ -813,16 +812,6 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
     const isSplit = leaves.length > 1;
     const canDuplicate = leaves.length === 1 && !!leaves[0]?.sessionId;
     const singleSession = canDuplicate ? tabSessions[0] : undefined;
-    const tmuxPersistenceEnabled = tabSessions.some((session) =>
-      session.type === "ssh" && session.sshTmuxPersistenceEnabled === true
-    );
-    const tmuxPersistenceActive = tabSessions.some((session) =>
-      session.type === "ssh" && session.sshTmuxPersistenceActive === true
-    );
-    const tmuxSessionName = tabSessions.find((session) =>
-      session.type === "ssh"
-      && (session.sshTmuxPersistenceActive === true || session.sshTmuxPersistenceEnabled === true)
-    )?.sshTmuxSessionName;
 
     return (
       <SortableTab
@@ -840,9 +829,6 @@ export function TabBar({ onTabActivate }: TabBarProps = {}) {
         sessionType={singleSession?.type}
         sessionId={singleSession?.id}
         backgroundModeEnabled={backgroundModeEnabled}
-        tmuxPersistenceEnabled={tmuxPersistenceEnabled}
-        tmuxPersistenceActive={tmuxPersistenceActive}
-        tmuxSessionName={tmuxSessionName}
         tabSessions={tabSessions}
         connectionPhase={connectionPhase}
         onSwitch={handleTabSwitch}

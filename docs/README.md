@@ -37,6 +37,8 @@
 | 文档 | 内容 |
 | --- | --- |
 | [架构设计](./developer/architecture.md) | 工作区与会话模型、连接编排、Tauri IPC、Rust 后端和持久化边界 |
+| [Linux Agent](./developer/linux-agent.md) | 后台会话列表与命名、命令行、内置安装与 ARM64、ARMv7、x86_64 打包，见 [SSH-05](./spec/connections.md#ssh-05) |
+| [SSH 会话共享、协作与移交（设计草案）](./developer/ssh-session-collaboration.md) | Agent 优先的实施计划、历史输出、内网网关与独立移交 |
 | [Windows 开发环境](./developer/development-setup-windows.md) | Windows 工具链、原生依赖、环境变量与初始化脚本 |
 | [iOS 开发说明](./developer/ios.md) | 真机与模拟器构建、签名和调试 |
 | [开发工作流](./developer/development-workflow.md) | 日常命令、验证规则、协议扩展和双语文档维护 |

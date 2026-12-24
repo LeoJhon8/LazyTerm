@@ -1,0 +1,13 @@
+[package]
+name = "lazyterm-agent"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+publish = false
+license = "GPL-3.0-or-later"
+repository = "https://github.com/LeoJhon8/LazyTerm"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nix = { version = "0.31.3", features = ["fs", "poll", "signal", "socket", "term", "user"] }
+sha2 = "0.10"
+vt100 = "0.16"

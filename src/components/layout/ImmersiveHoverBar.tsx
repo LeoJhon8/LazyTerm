@@ -1,3 +1,4 @@
+import { backgroundTooltipLines } from "@/lib/ssh-background";
 import { HoverTooltip, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MoodButton } from "@/components/layout/MoodButton";
@@ -31,7 +32,7 @@ function ImmersiveTab({ title, active, sessions, onClick }: {
   const { t } = useI18n();
   const { lines, loadTags } = useTmuxTabTags(sessions);
   const phase = tabConnectionPhase(sessions);
-  const description = [title, phase && t(connectionPhases[phase].label), ...lines].filter(Boolean).join("\n");
+  const description = [title, phase && t(connectionPhases[phase].label), ...backgroundTooltipLines(sessions), ...lines].filter(Boolean).join("\n");
   const button = (
     <button
       aria-label={description}

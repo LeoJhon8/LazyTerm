@@ -87,7 +87,7 @@ export interface ConnectionStateEvent {
   retryPending?: boolean;
   retryAt?: number;
   reason?: string;
-  disconnectCause?: 'tmux-ended' | 'authentication-cancelled' | 'local-exited';
+  disconnectCause?: 'tmux-ended' | 'agent-detached' | 'agent-ended' | 'authentication-cancelled' | 'local-exited';
   technicalDetails?: string;
 }
 
@@ -108,13 +108,53 @@ export interface ISessionConnector {
   setBackgroundMode?(enabled: boolean): void;
   setTmuxPersistenceEnabled?(enabled: boolean): void;
   setTmuxSessionName?(name: string): void;
+  applyBackgroundRename?(provider: "agent" | "tmux", previous: string, name: string): void;
   getTmuxTargetKey?(): string;
+  getSshLoginUser?(): string | undefined;
   getSshRouteKey?(): string | null;
   checkTmuxCapability?(): Promise<SshTmuxCapability>;
+  listAgentSessions?(): Promise<SshAgentListing>;
+  getActiveAgentName?(): string | undefined;
+  inspectAgentInstall?(): Promise<SshAgentInstallPlan>;
+  installAgent?(token: string): Promise<void>;
+  getActiveAgentId?(): string | undefined;
+  detachAgent?(): void;
   isTmuxPersistenceActive?(): boolean;
   exitTmuxCopyMode?(): Promise<void>;
-  killTmuxSession?(): Promise<void>;
+  killBackgroundSession?(): Promise<void>;
   getBackendSessionId?(): string | null;
+}
+
+/** Only ID and name persist in the list cache. Occupancy and times come from the host. */
+export interface SshAgentListing {
+  version: string | null;
+  bundledVersion: string;
+  sessions: SshAgentSessionInfo[];
+}
+
+export interface SshAgentSessionInfo {
+  id: string;
+  createdAt?: number | null;
+  lastActivityAt?: number | null;
+  attachedClients?: number | null;
+  name?: string | null;
+}
+
+/** The target binds a confirmed ID to the actual login user and proxy route. */
+export interface SshAgentBinding extends Pick<SshAgentSessionInfo, "id" | "name"> {
+  target: string;
+}
+
+export interface SshAgentInstallPlan {
+  bundledVersion: string;
+  token: string;
+  host: string;
+  port: number;
+  arch: "arm64" | "armv7hf" | "x86_64";
+  user: string;
+  path: string;
+  sha256: string;
+  existingSha256: string | null;
 }
 
 export interface SshTmuxCapability {

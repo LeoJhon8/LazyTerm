@@ -7,6 +7,8 @@ import type { SessionConnector, SSHConfig, SshTmuxSessionInfo } from "@/types/te
 export interface TmuxSessionTagTarget {
   key: string;
   name: string;
+  provider?: "agent" | "tmux";
+  agentName?: string | null;
 }
 
 export function getTmuxSessionTagsKey(
@@ -17,26 +19,36 @@ export function getTmuxSessionTagsKey(
   return JSON.stringify([ssh.host.trim().toLowerCase(), ssh.port, ssh.username, session.name, session.createdAt, ...(ssh.proxyId ? [{ route }] : [])]);
 }
 
-export function isConnectedTmuxSession(session: TerminalSession): boolean {
+export function getAgentTagTarget(target: string, id: string, agentName?: string | null): TmuxSessionTagTarget {
+  return { key: JSON.stringify(["agent", target, id]), name: id, provider: "agent", agentName };
+}
+
+export function isConnectedBackgroundSession(session: TerminalSession): boolean {
   return session.type === "ssh"
-    && session.sshTmuxPersistenceActive === true
+    && (session.sshTmuxPersistenceActive === true || !!session.connector?.getActiveAgentId?.())
     && session.connectionStatus.phase === "connected";
 }
 
-export function getConnectedTmuxTagTarget(session: TerminalSession): TmuxSessionTagTarget | null {
+export function getConnectedBackgroundTagTarget(session: TerminalSession): TmuxSessionTagTarget | null {
+  if (!isConnectedBackgroundSession(session)) return null;
+  const id = session.connector?.getActiveAgentId?.();
+  if (id) {
+    const target = session.connector?.getTmuxTargetKey?.();
+    return target ? getAgentTagTarget(target, id, session.connector?.getActiveAgentName?.()) : null;
+  }
   const { sshTmuxSessionName: name, sshTmuxSessionCreatedAt: createdAt } = session;
   const sshConfig = session.config?.sshConfig;
-  if (!isConnectedTmuxSession(session) || !sshConfig || !name || createdAt === undefined) return null;
+  if (!sshConfig || !name || createdAt === undefined) return null;
 
   return { name, key: getTmuxSessionTagsKey(sshConfig, { name, createdAt }, session.connector?.getSshRouteKey?.()) };
 }
 
 const pendingLookups = new WeakMap<SessionConnector, Promise<void>>();
 
-export async function loadConnectedTmuxTagTarget(sessionId: string): Promise<void> {
+export async function loadConnectedBackgroundTagTarget(sessionId: string): Promise<void> {
   const findSession = () => useTabsStore.getState().sessions.find((session) => session.id === sessionId);
   const session = findSession();
-  if (!session || !isConnectedTmuxSession(session) || session.sshTmuxSessionCreatedAt !== undefined) return;
+  if (!session?.sshTmuxPersistenceActive || !isConnectedBackgroundSession(session) || session.sshTmuxSessionCreatedAt !== undefined) return;
 
   const { connector, sshTmuxSessionName: name } = session;
   if (!name || !session.config?.sshConfig || !connector?.isConnected || !connector.checkTmuxCapability) return;
@@ -47,7 +59,7 @@ export async function loadConnectedTmuxTagTarget(sessionId: string): Promise<voi
   const lookup = connector.checkTmuxCapability().then(({ sessions }) => {
     const tmux = sessions.find((candidate) => candidate.name === name);
     const latest = findSession();
-    if (!tmux || !latest || latest.connector !== connector || latest.sshTmuxSessionName !== name || !isConnectedTmuxSession(latest)) {
+    if (!tmux || !latest || latest.connector !== connector || latest.sshTmuxSessionName !== name || !isConnectedBackgroundSession(latest)) {
       return;
     }
 
@@ -57,6 +69,18 @@ export async function loadConnectedTmuxTagTarget(sessionId: string): Promise<voi
   }).finally(() => pendingLookups.delete(connector));
   pendingLookups.set(connector, lookup);
   return lookup;
+}
+
+export function renameTmuxTags(ssh: SSHConfig, route: string, previous: string, name: string, createdAt: number) {
+  const from = getTmuxSessionTagsKey(ssh, { name: previous, createdAt }, route);
+  const to = getTmuxSessionTagsKey(ssh, { name, createdAt }, route);
+  const tags = useTmuxSessionTagsStore.getState().tagsBySession;
+  if (!tags[from] && !tags[to]) return;
+  const next = { ...tags };
+  delete next[from];
+  delete next[to];
+  if (tags[from]) next[to] = tags[from];
+  useTmuxSessionTagsStore.setState({ tagsBySession: next });
 }
 
 interface TmuxSessionTagsState {

@@ -107,12 +107,14 @@ export function ConnectionStatusOverlay({
     );
   }
   if (status.phase === "disconnected" && status.disconnectCause) {
-    const tmuxEnded = status.disconnectCause === "tmux-ended";
+    const ended = status.disconnectCause === "tmux-ended" || status.disconnectCause === "agent-ended";
+    const detached = status.disconnectCause === "agent-detached";
     return (
       <div className={`absolute inset-x-0 bottom-0 flex items-center justify-between gap-3 border-t border-border bg-background px-4 py-3 ${zIndexClass}`}>
         <div role="status" className="min-w-0 text-sm">
-          <div className="font-medium">{tmuxEnded ? t("远端后台会话已结束") : t("已取消 SSH 连接")}</div>
-          {tmuxEnded && (
+          <div className="font-medium">{detached ? t("后台会话已分离，远端任务继续运行。")
+            : ended ? t("远端后台会话已结束") : t("已取消 SSH 连接")}</div>
+          {ended && (
             <div className="mt-1 text-xs text-muted-foreground">
               {t("后台模式已关闭。重新连接将打开普通 SSH 会话。")}
             </div>

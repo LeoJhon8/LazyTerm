@@ -58,6 +58,8 @@ The current Windows and macOS artifacts do not have commercial code signing. Unt
 
 ## Prepare a Version
 
+The [Linux Agent](./linux-agent.md) has an independent version in this repository. Reuse the shipped Agent for ordinary client releases. After stabilization, favor backward compatibility and limit updates to necessary fixes, compatibility or feature changes. For a new Agent version, bump the three-part version in `agent/Cargo.toml`, synchronize `agent/Cargo.lock`, run `.\scripts\package-linux-agent.ps1` and include all three executables, `VERSION` and checksums under `src-tauri/native/linux-agent/` with their source. Desktop and Android embed these files at compile time. The manual workflow provides standalone archives. Application updates leave remote installations unchanged.
+
 From a clean `main` branch, run:
 
 ```powershell

@@ -243,6 +243,8 @@ src-tauri/
       terminal.rs          # 本地 PTY
       ssh.rs               # SSH shell
       ssh/tmux.rs          # tmux
+      ssh/agent.rs         # Linux Agent 后台会话
+      ssh/agent_install.rs # 确认后安装内置程序
       ssh_auth.rs          # SSH 连接与认证
 ssh_proxy.rs         # SOCKS5、HTTP CONNECT 与单级 SSH direct-tcpip 通道
       sftp.rs              # SFTP 浏览与会话管理
@@ -275,7 +277,8 @@ ssh_proxy.rs         # SOCKS5、HTTP CONNECT 与单级 SSH direct-tcpip 通道
 | 标签页、活跃会话、Connector、连接状态 | `tabs.ts` | 仅本次运行 | 否 |
 | 分屏树、焦点面板、临时字体覆盖 | `panes.ts` | 仅本次运行 | 否 |
 | 固定标签重建快照 | `lib/pinned-tabs.ts` | localStorage | 否 |
-| tmux 远端会话缓存与标签 | `ssh-tmux-sessions.ts`、`tmux-session-tags.ts` | localStorage | 否 |
+| Agent 后台会话 ID、名称与排序 | `ssh-agent-sessions.ts` | localStorage | 否 |
+| tmux 后台会话缓存与两种实现的本机标签 | `ssh-tmux-sessions.ts`、`tmux-session-tags.ts` | localStorage | 否 |
 | 通知、设置弹窗状态 | `notifications.ts`、`settings-dialog.ts` | 仅本次运行 | 否 |
 | 终端与界面设置 | `settings.ts` | localStorage | 是 |
 | 应用代理偏好 | `app-proxy.ts` | localStorage | 否 |

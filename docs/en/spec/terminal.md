@@ -11,6 +11,8 @@
 - Initial font size is 14 with 10000 scrollback lines and a blinking bar cursor. Per-pane zoom preserves the global size. Transparent or image backgrounds need a compatible rendering path.
 - Copy on select starts off. Right-click opens a menu unless quick copy/paste is selected. Search the current buffer with case, whole-word and regex options. Timeline and completion start off with no completion sources selected. History and quick commands are available sources.
 
+**Agent recovery.** Restore bounded screen and scrollback under SSH-05. Use terminal scrollback and request full-screen redraw. Never replay user input or trigger old notifications.
+
 ## TERM-02
 
 **Command targets and Enter.** Only connected character terminals accept commands. See WORK-03 for the focused target. Broadcast skips graphical and disconnected sessions.

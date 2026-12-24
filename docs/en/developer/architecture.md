@@ -243,6 +243,8 @@ src-tauri/
       terminal.rs          # Local PTY
       ssh.rs               # SSH shell
       ssh/tmux.rs          # tmux
+      ssh/agent.rs         # Linux Agent background sessions
+      ssh/agent_install.rs # Confirmed installation of bundled executables
       ssh_auth.rs          # SSH connection and authentication
 ssh_proxy.rs         # SOCKS5, HTTP CONNECT and single-hop SSH direct-tcpip tunnels
       sftp.rs              # SFTP browsing and session management
@@ -275,7 +277,8 @@ ssh_proxy.rs         # SOCKS5, HTTP CONNECT and single-hop SSH direct-tcpip tunn
 | Tabs, active sessions, Connectors, connection status | `tabs.ts` | Current process only | No |
 | Pane trees, focused pane, temporary font overrides | `panes.ts` | Current process only | No |
 | Pinned tab snapshots | `lib/pinned-tabs.ts` | localStorage | No |
-| tmux session cache and tags | `ssh-tmux-sessions.ts`, `tmux-session-tags.ts` | localStorage | No |
+| Agent background session IDs, names and order | `ssh-agent-sessions.ts` | localStorage | No |
+| tmux background session cache and local tags for both providers | `ssh-tmux-sessions.ts`, `tmux-session-tags.ts` | localStorage | No |
 | Notifications and settings-dialog state | `notifications.ts`, `settings-dialog.ts` | Current process only | No |
 | Terminal and UI settings | `settings.ts` | localStorage | Yes |
 | App proxy preferences | `app-proxy.ts` | localStorage | No |

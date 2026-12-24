@@ -18,11 +18,13 @@ import { Button } from "@/components/ui/button";
 import { SortPreview } from "@/components/ui/SortableList";
 import { ScrollEdgeHints } from "@/components/ui/scroll-edge-hints";
 import { Input } from "@/components/ui/input";
+import { providerLabel, type BackgroundProvider } from "@/lib/ssh-background";
+import { moveAgentSession } from "@/store/ssh-agent-sessions";
 import { cn } from "@/lib/utils";
 import { IS_MOBILE, IS_SSH_BACKGROUND_MODE_SUPPORTED, isMobileConnectionType } from "@/lib/platform";
 import { useSshProfilesStore, type SessionNode } from "@/store/ssh-profiles";
 import { resolveSshCredential, secureConnectionConfig } from "@/store/credentials";
-import { getSshTmuxTargetKey, moveCachedSshTmuxSession } from "@/store/ssh-tmux-sessions";
+import { cachedTmuxCreatedAt, getSshTmuxTargetKey, moveCachedSshTmuxSession, useSshTmuxSessionsStore } from "@/store/ssh-tmux-sessions";
 import { useI18n } from "@/i18n";
 import { useTabsStore } from "@/store/tabs";
 import { usePanesStore } from "@/store/panes";
@@ -49,28 +51,28 @@ import { getSessionCredentialId, launchWorkspaceTemplate } from "@/lib/workspace
 import { launchWorkspaceWithSession, type NewTerminalSession } from "@/lib/session-launch";
 import { hasInlineProfileCredential, migrateProfileCredentials } from "@/services/credentialProfileMigration";
 import { getSshRouteKey } from "@/services/connection/sshLogin";
-import { findOpenSshTmuxSession, getSshTmuxErrorPresentation, manageSshTmuxSessions, type SshTmuxSessionAction } from "@/services/connection/sshTmuxSessions";
+import { findOpenBackgroundSession, getSshTmuxErrorPresentation, manageBackgroundSessions, type SshTmuxSessionAction } from "@/services/connection/sshTmuxSessions";
 import type { WorkspaceTemplateDefinition } from "@/types/workspace-template";
 import { toast } from "@/components/ui/toast";
 import { ModuleSearchHeader } from "./ModuleSearchHeader";
 import { useSftpPanelStore } from "@/store/sftp-panel";
 import {
-  DraggableDroppableRow, NodeRowContent, TmuxSessionLabel, isSshConfig,
-  useTmuxChildren, type DropPosition, type TmuxTreeItem,
+  DraggableDroppableRow, NodeRowContent, BackgroundSessionLabel, isSshConfig,
+  useBackgroundChildren, type DropPosition, type BackgroundTreeItem,
 } from "./SessionTreeRow";
 
-// tmux 子项没有配置节点 ID，不能进入普通节点的多选或范围选择。
+// 后台会话子项没有配置节点 ID，不能进入普通节点的多选或范围选择。
 type NodeSelection = { kind: "nodes"; ids: string[]; anchorId: string | null };
-type TreeSelection = NodeSelection | { kind: "tmux"; item: TmuxTreeItem };
+type TreeSelection = NodeSelection | { kind: "background"; item: BackgroundTreeItem };
 const emptySelection: NodeSelection = { kind: "nodes", ids: [], anchorId: null };
 
-function getTmuxDragItem(data: DataRef): TmuxTreeItem | undefined {
-  return data.current?.tmuxSession;
+function getBackgroundDragItem(data: DataRef): BackgroundTreeItem | undefined {
+  return data.current?.backgroundSession;
 }
 
-function canDropSession(source?: TmuxTreeItem, destination?: TmuxTreeItem): boolean {
+function canDropSession(source?: BackgroundTreeItem, destination?: BackgroundTreeItem): boolean {
   if (!source || !destination) return !source && !destination;
-  return source.profileId === destination.profileId && source.target === destination.target;
+  return source.profileId === destination.profileId && source.target === destination.target && source.provider === destination.provider;
 }
 
 function canReplaceProfileCredential(profileId: string, credentialId: string): boolean {
@@ -91,8 +93,8 @@ function canReplaceProfileCredential(profileId: string, credentialId: string): b
 }
 
 const pointerFirstCollisionDetection: CollisionDetection = (args) => {
-  const source = getTmuxDragItem(args.active.data);
-  const droppableContainers = args.droppableContainers.filter(({ data }) => canDropSession(source, getTmuxDragItem(data)));
+  const source = getBackgroundDragItem(args.active.data);
+  const droppableContainers = args.droppableContainers.filter(({ data }) => canDropSession(source, getBackgroundDragItem(data)));
   const scopedArgs = { ...args, droppableContainers };
   const pointerCollisions = pointerWithin(scopedArgs);
   return source || pointerCollisions.length > 0 ? pointerCollisions : closestCenter(scopedArgs);
@@ -191,7 +193,7 @@ function getDropPosition(
   return relativeY < overRect.height * 0.5 ? 'before' : 'after';
 }
 
-export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () => void }) {
+export function SessionModule({ onBackgroundSessionOpen }: { onBackgroundSessionOpen?: () => void }) {
   const [scrollViewport, setScrollViewport] = useState<HTMLDivElement | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [collapsedSearchFolderIds, setCollapsedSearchFolderIds] = useState(() => new Set<string>());
@@ -199,22 +201,22 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
   const { locale, t } = useI18n();
   const nodes = useSshProfilesStore((state) => state.nodes);
   const { addFolder, addProfile, duplicateProfile, removeNodes, updateNode, toggleFolder, moveNode, ensureRoot, syncRootFolderName } = useSshProfilesStore.getState();
-  const [tmuxDialog, setTmuxDialog] = useState<{
+  const [backgroundDialog, setBackgroundDialog] = useState<{
     nodeId: string;
     config: SSHConfig;
     request: SshTmuxDialogRequest;
     targetKey: string;
     target: string;
   } | null>(null);
-  const [tmuxBusyNodeId, setTmuxBusyNodeId] = useState<string | null>(null);
-  const tmuxOperation = useRef<AbortController | null>(null);
+  const [backgroundBusyNodeId, setBackgroundBusyNodeId] = useState<string | null>(null);
+  const backgroundOperation = useRef<AbortController | null>(null);
 
-  useEffect(() => () => tmuxOperation.current?.abort(), []);
+  useEffect(() => () => backgroundOperation.current?.abort(), []);
 
   // 拖拽状态
   const [dragState, setDragState] = useState<{
     activeId: string | null;
-    tmux?: TmuxTreeItem;
+    background?: BackgroundTreeItem;
     overId: string | null;
     dropPos: DropPosition | null;
   }>({ activeId: null, overId: null, dropPos: null });
@@ -227,8 +229,8 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
   const [editNode, setEditNode] = useState<SessionNode | null>(null);
   const [selection, setSelection] = useState<TreeSelection>(emptySelection);
   const { ids: selectedNodeIds, anchorId: selectionAnchorId } = selection.kind === "nodes" ? selection : emptySelection;
-  const selectedTmux = selection.kind === "tmux" ? selection.item : null;
-  const hasSelection = selectedTmux !== null || selectedNodeIds.length > 0;
+  const selectedBackground = selection.kind === "background" ? selection.item : null;
+  const hasSelection = selectedBackground !== null || selectedNodeIds.length > 0;
   const [pendingDeleteNodeIds, setPendingDeleteNodeIds] = useState<string[]>([]);
 
   const saveRemoteProfile = async (
@@ -300,26 +302,33 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
       ? `${deleteTargetNodes.length} 个项目`
       : `${deleteTargetNodes.length} selected items`;
 
-  const dragNodeId = dragState.tmux?.profileId ?? dragState.activeId;
+  const dragNodeId = dragState.background?.profileId ?? dragState.activeId;
   const activeDragNode = dragNodeId ? sortedNodes.find((node) => node.id === dragNodeId) : undefined;
 
   useEffect(() => {
     const existingIds = new Set(nodes.map((node) => node.id));
     setSelection((prev) => {
-      if (prev.kind === "tmux") return prev;
+      if (prev.kind === "background") return prev;
       const ids = prev.ids.filter((id) => existingIds.has(id));
       const anchorId = prev.anchorId && existingIds.has(prev.anchorId) ? prev.anchorId : null;
       return ids.length === prev.ids.length && anchorId === prev.anchorId ? prev : { kind: "nodes", ids, anchorId };
     });
   }, [nodes]);
 
-  const tmuxProfile = selectedTmux ? nodes.find((node) => node.id === selectedTmux.profileId) : undefined;
-  const { target, sessions } = useTmuxChildren(tmuxProfile);
+  const backgroundProfile = selectedBackground ? nodes.find((node) => node.id === selectedBackground.profileId) : undefined;
+  const { target, sessions } = useBackgroundChildren(backgroundProfile);
+  const lastRename = useSshTmuxSessionsStore((state) => state.lastRename);
   useEffect(() => {
-    if (selectedTmux && (target !== selectedTmux.target || !sessions?.includes(selectedTmux.name))) {
-      setSelection(emptySelection);
+    if (!selectedBackground) return;
+    const { provider, name } = selectedBackground;
+    const renamed = provider === "tmux" && lastRename?.target === target && lastRename.previous === name;
+    const match = target === selectedBackground.target && sessions?.find((item) =>
+      item.provider === provider && item.name === (renamed ? lastRename.name : name));
+    if (!match) setSelection(emptySelection);
+    else if (match.name !== name || match.agentName !== selectedBackground.agentName) {
+      setSelection({ kind: "background", item: { ...selectedBackground, ...match } });
     }
-  }, [selectedTmux, target, sessions]);
+  }, [selectedBackground, target, sessions, lastRename]);
 
   useEffect(() => {
     if (!hasSelection) return;
@@ -373,19 +382,19 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
     dropPos: DropPosition | null,
   ) => {
     const activeId = (active?.id as string | undefined) ?? null;
-    const tmux = active ? getTmuxDragItem(active.data) : undefined;
+    const background = active ? getBackgroundDragItem(active.data) : undefined;
     setDragState((prev) => {
       if (prev.activeId === activeId && prev.overId === overId && prev.dropPos === dropPos) {
         return prev;
       }
-      return { activeId, tmux, overId, dropPos };
+      return { activeId, background, overId, dropPos };
     });
   };
 
   const getDragDestination = ({ active, over }: Pick<DragMoveEvent, "active" | "over">) => {
     if (!over || active.id === over.id) return null;
-    const source = getTmuxDragItem(active.data);
-    const destination = getTmuxDragItem(over.data);
+    const source = getBackgroundDragItem(active.data);
+    const destination = getBackgroundDragItem(over.data);
     if (!canDropSession(source, destination)) return null;
 
     const overNode = destination ? undefined : nodes.find((node) => node.id === over.id);
@@ -486,7 +495,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
     return null;
   };
 
-  const connectTmuxSession = (node: SessionNode, target: string, name: string) => {
+  const connectBackgroundSession = (node: SessionNode, target: string, name: string, provider: BackgroundProvider, agentName?: string | null) => {
     const sessionData = getSessionDataForNode(node);
     if (!sessionData || sessionData.type !== "ssh") return;
 
@@ -498,7 +507,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
       toast.error(t("SSH 代理路径已变化，请重新打开连接。"));
       return;
     }
-    const existing = findOpenSshTmuxSession(target, name);
+    const existing = findOpenBackgroundSession(target, name, provider);
 
     if (existing) {
       for (const tab of tabs.tabs) {
@@ -506,7 +515,7 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
         if (!pane) continue;
         tabs.setActiveTabId(tab.id);
         panes.focusPane(pane.id);
-        onTmuxSessionOpen?.();
+        onBackgroundSessionOpen?.();
         requestAnimationFrame(() => window.dispatchEvent(new Event("lazy-term-focus")));
         return;
       }
@@ -515,47 +524,59 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
     launchWorkspaceWithSession({
       ...sessionData,
       sshBackgroundModeEnabled: IS_SSH_BACKGROUND_MODE_SUPPORTED,
-      sshTmuxPersistenceEnabled: true,
-      sshTmuxSessionName: name,
-      sshTmuxAttachOnly: true,
-      sshTmuxRoute: route,
+      ...(provider === "agent" ? { sshAgent: { id: name, target, name: agentName } } : {
+        sshTmuxPersistenceEnabled: true,
+        sshTmuxSessionName: name,
+        sshTmuxAttachOnly: true,
+        sshTmuxRoute: route,
+      }),
     });
-    onTmuxSessionOpen?.();
+    onBackgroundSessionOpen?.();
   };
 
-  const runTmuxAction = async (nodeId: string, config: SSHConfig, action: SshTmuxSessionAction, targetKey?: string) => {
-    if (tmuxOperation.current) return;
+  const runBackgroundAction = async (nodeId: string, config: SSHConfig, action: SshTmuxSessionAction, targetKey?: string) => {
+    if (backgroundOperation.current) return;
     const operation = new AbortController();
-    tmuxOperation.current = operation;
-    setTmuxBusyNodeId(nodeId);
+    backgroundOperation.current = operation;
+    setBackgroundBusyNodeId(nodeId);
     try {
-      const result = await manageSshTmuxSessions(config, action, operation.signal, targetKey);
-      if (!result) return;
-      if (action.type === "list" && result.capability) {
-        if (result.capability.available) {
-          toast.success(t("已获取 {count} 个 tmux 会话。", { count: result.capability.sessions.length }));
+      const result = await manageBackgroundSessions(config, action, operation.signal, targetKey);
+      if (!result || operation.signal.aborted) return;
+      if (action.type === "list") {
+        const count = (result.capability?.sessions.length ?? 0) + (result.agentSessions?.length ?? 0);
+        if (result.failedProvider) {
+          toast.info(t("已获取 {count} 个后台会话，无法读取 {provider} 的列表。", {
+            count, provider: providerLabel(result.failedProvider),
+          }));
+        } else if (result.capability?.available || result.agentSessions) {
+          toast.success(t("已获取 {count} 个后台会话。", { count }));
         } else {
-          toast.info(t("远端未安装 tmux。"));
+          toast.info(IS_SSH_BACKGROUND_MODE_SUPPORTED
+            ? t("未检测到 tmux 或 LazyTerm Agent。可在 SSH 标签的后台模式中安装 Agent。")
+            : t("远端未安装 tmux。"));
         }
       } else if (action.type === "create") {
-        toast.success(t("已创建 tmux 会话 {name}。", { name: action.name }));
+        toast.success(t("已创建后台会话 {name}。", { name: action.name || result.createdId || "—" }));
+      } else if (action.type === "rename") {
+        toast.success(t("后台会话已重命名为 {name}。", { name: action.newName }));
       } else if (action.type === "delete") {
-        toast.success(t("已移除 tmux 会话 {name}。", { name: action.name }));
+        toast.success(t("已结束后台会话 {name}。", { name: action.agentName || action.name }));
       }
     } catch (error) {
+      if (operation.signal.aborted) return;
       const { summary, technicalDetails } = getSshTmuxErrorPresentation(action.type, error);
       toast.error(summary, technicalDetails);
     } finally {
-      tmuxOperation.current = null;
-      if (!operation.signal.aborted) setTmuxBusyNodeId(null);
+      backgroundOperation.current = null;
+      if (!operation.signal.aborted) setBackgroundBusyNodeId(null);
     }
   };
 
-  const openTmuxDialog = (node: SessionNode, request: SshTmuxDialogRequest, targetKey?: string) => {
+  const openBackgroundDialog = (node: SessionNode, request: SshTmuxDialogRequest, targetKey?: string) => {
     if (node.type === "ssh" && isSshConfig(node.config)) {
       const { host, port, username } = resolveSshCredential(node.config);
       const displayHost = host.includes(":") && !host.startsWith("[") ? `[${host}]` : host;
-      setTmuxDialog({
+      setBackgroundDialog({
         nodeId: node.id,
         config: { ...node.config, username },
         targetKey: targetKey ?? getSshTmuxTargetKey({ host, port, username }, getSshRouteKey(node.config.proxyId)),
@@ -566,12 +587,12 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
   };
 
   const handleAction = (type: string, node: SessionNode) => {
-    if (type === 'tmux-list' && node.type === "ssh" && isSshConfig(node.config)) {
-      void runTmuxAction(node.id, node.config, { type: "list" });
+    if (type === 'background-list' && node.type === "ssh" && isSshConfig(node.config)) {
+      void runBackgroundAction(node.id, node.config, { type: "list" });
       return;
     }
-    if (type === 'tmux-create') {
-      openTmuxDialog(node, { type: "create" });
+    if (type === 'background-create') {
+      openBackgroundDialog(node, { type: "create" });
       return;
     }
     if (type === 'connect') {
@@ -699,7 +720,8 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
               if (drop) {
                 const { source, destination, overId, position } = drop;
                 if (source && destination && position !== 'inside') {
-                  moveCachedSshTmuxSession(source.target, source.name, destination.name, position);
+                  const move = source.provider === "agent" ? moveAgentSession : moveCachedSshTmuxSession;
+                  move(source.target, source.name, destination.name, position);
                 } else if (!source && !destination) {
                   moveNode(e.active.id as string, overId, position);
                 }
@@ -715,12 +737,15 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
                   node={fn}
                   depth={fn.depth}
                   onAction={handleAction}
-                  selectedTmux={selectedTmux}
-                  onSelectTmux={(item) => setSelection({ kind: "tmux", item })}
-                  onConnectTmux={connectTmuxSession}
-                  onDeleteTmux={(node, name, target) => openTmuxDialog(node, { type: "delete", name }, target)}
-                  tmuxBusy={tmuxBusyNodeId !== null}
-                  tmuxLoading={tmuxBusyNodeId === fn.id}
+                  selectedBackground={selectedBackground}
+                  onSelectBackground={(item) => setSelection({ kind: "background", item })}
+                  onConnectBackground={connectBackgroundSession}
+                  onManageBackground={(type, node, item, target) => openBackgroundDialog(node,
+                    type === "rename"
+                      ? { type, ...item, createdAt: item.provider === "tmux" ? cachedTmuxCreatedAt(target, item.name) : undefined }
+                      : { type, ...item }, target)}
+                  backgroundBusy={backgroundBusyNodeId !== null}
+                  backgroundLoading={backgroundBusyNodeId === fn.id}
                   onSelect={handleSelectNode}
                   onToggleFolder={handleFolderToggle}
                   overId={dragState.overId}
@@ -732,12 +757,12 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
             </div>
 
             <SortPreview offsetPointer>
-              {activeDragNode && (dragState.tmux ? (
+              {activeDragNode && (dragState.background ? (
                 <div
                   className={cn("session-row flex h-full items-center gap-2 pr-6 leading-5", IS_MOBILE ? "pr-11 text-sm" : "text-ui")}
                   style={{ paddingLeft: (activeDragNode.depth + 1) * 14 + 24 }}
                 >
-                  <TmuxSessionLabel name={dragState.tmux.name} />
+                  <BackgroundSessionLabel {...dragState.background} />
                 </div>
               ) : (
                 <NodeRowContent isOverlay node={activeDragNode} depth={activeDragNode.depth} />
@@ -748,14 +773,14 @@ export function SessionModule({ onTmuxSessionOpen }: { onTmuxSessionOpen?: () =>
         <ScrollEdgeHints viewport={scrollViewport} />
       </div>
 
-      {tmuxDialog && (
+      {backgroundDialog && (
         <SshTmuxSessionDialog
-          request={tmuxDialog.request}
-          target={tmuxDialog.target}
-          onClose={() => setTmuxDialog(null)}
+          request={backgroundDialog.request}
+          target={backgroundDialog.target}
+          onClose={() => setBackgroundDialog(null)}
           onConfirm={(action) => {
-            setTmuxDialog(null);
-            void runTmuxAction(tmuxDialog.nodeId, tmuxDialog.config, action, tmuxDialog.targetKey);
+            setBackgroundDialog(null);
+            void runBackgroundAction(backgroundDialog.nodeId, backgroundDialog.config, action, backgroundDialog.targetKey);
           }}
         />
       )}

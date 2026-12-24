@@ -1,3 +1,4 @@
+import type { SshAgentBinding } from "@/types/terminal";
 import type { SplitDirection } from "@/lib/pane-utils";
 import type { SessionConfig, TerminalSession } from "@/store/tabs";
 
@@ -11,6 +12,7 @@ export interface WorkspaceTemplateSession {
   host?: string;
   config?: SessionConfig;
   sshBackgroundModeEnabled?: boolean;
+  sshAgent?: SshAgentBinding;
   sshTmux?: {
     sessionName: string;
     attachOnly?: boolean;

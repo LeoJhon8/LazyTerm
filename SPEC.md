@@ -15,6 +15,7 @@ LazyTerm 在桌面端把字符终端、远程桌面和文件传输放进同一�
 | 主题、排版、图标、控件、弹窗、响应式布局与交互反馈 | [UI · 前端设计规范](./docs/spec/frontend-design.md) | 业务操作、工作区焦点、触控、国际化 |
 | 新建、编辑、快速连接、会话树、标签分屏、固定与模板、布局 | [WORK · 工作区](./docs/spec/workspace.md) | 凭据、持久化、焦点和图形窗口 |
 | 建连、错误分类、自动恢复、本地退出、SSH 登录、主机密钥、tmux | [CONN / SSH · 连接](./docs/spec/connections.md) | 终端、图形、AI 绑定、移动后台 |
+| Linux 远端 PTY 托管、分离与重新附着 | [SSH-05 · 基础 Agent](./docs/spec/connections.md#ssh-05) | 终端、系统用户隔离、原生依赖 |
 | 终端输入输出、历史、快捷命令、补全、搜索、通知 | [TERM · 字符终端](./docs/spec/terminal.md) | 工作区焦点、AI 插入、移动按键 |
 | RDP 双后端、VNC、画面质量、剪贴板、适应窗口 | [DESK · 远程桌面](./docs/spec/remote-desktop.md) | 建连状态、布局、原生资源 |
 | SSH 文件浏览、上传下载、冲突、取消与覆盖 | [SFTP · 文件传输](./docs/spec/sftp.md) | SSH 复用、文件写入、侧栏生命周期 |

@@ -5,6 +5,9 @@ import type {
   ITerminalConnector,
   AiTmuxPaneSnapshot,
   SSHConfig,
+  SshAgentBinding,
+  SshAgentListing,
+  SshAgentInstallPlan,
   SshTmuxCapability,
 } from "@/types/terminal";
 import { ConnectionStateEmitter } from "./ConnectionStateEmitter";
@@ -18,6 +21,7 @@ import { useSettingsStore } from "@/store/settings";
 import { requestSshPassword, type SshLoginChoice } from "@/store/ssh-password-prompt";
 import { cacheSshTmuxSessions, getSshTmuxTargetKey, removeCachedSshTmuxSession } from "@/store/ssh-tmux-sessions";
 import { tCurrent } from "@/i18n";
+import { cacheAgentList, updateAgentList } from "@/store/ssh-agent-sessions";
 import { IS_IOS, IS_SSH_BACKGROUND_MODE_SUPPORTED } from "@/lib/platform";
 
 const SSH_USABLE_CHECKPOINTS = ["identity", "listeners", "backend", "remote"] as const;
@@ -26,6 +30,7 @@ const SSH_PENDING_DATA_LIMIT = 1024 * 1024;
 interface SshSessionOpenResult {
   sessionId: string;
   tmuxSessionRestored: boolean;
+  agentSessionId?: string | null;
 }
 
 /**
@@ -92,6 +97,7 @@ export interface SshConnectorOptions {
   logicalSessionKey?: string;
   tmuxSessionName?: string;
   tmuxAttachOnly?: boolean;
+  agent?: SshAgentBinding;
 }
 
 export class SshConnector implements ITerminalConnector {
@@ -120,14 +126,17 @@ export class SshConnector implements ITerminalConnector {
   private backgroundModeEnabled: boolean;
   private tmuxPersistenceEnabled: boolean;
   private tmuxPersistenceActive = false;
-  private endingTmuxSession = false;
+  private endingBackgroundSession = false;
   private pendingDisconnectReason: string | null = null;
   private readonly logicalSessionKey: string;
   private tmuxSessionName: string;
   private tmuxTargetKey: string;
+  private sshLoginUser?: string;
   private routeKey: string | null;
   private readonly expectedTmuxRoute?: string;
   private readonly tmuxAttachOnly: boolean;
+  private agent?: SshAgentBinding;
+  private activeAgentId?: string;
   private appliedBackgroundModeEnabled: boolean | null = null;
   private backgroundModeUpdatePending: Promise<void> | null = null;
 
@@ -136,7 +145,8 @@ export class SshConnector implements ITerminalConnector {
     this.temporaryLogin = options.temporaryLogin;
     this.jumpLogin = { ...options.jumpLogin };
     this.fontConfig = options.fontConfig;
-    this.backgroundModeEnabled = IS_SSH_BACKGROUND_MODE_SUPPORTED && !!options.backgroundModeEnabled;
+    this.backgroundModeEnabled = IS_SSH_BACKGROUND_MODE_SUPPORTED && !!options.backgroundModeEnabled
+      && !!(options.agent || options.tmuxPersistenceEnabled);
     this.tmuxPersistenceEnabled = !!options.tmuxPersistenceEnabled;
     this.logicalSessionKey = options.logicalSessionKey ?? this.requestedSessionId;
     this.tmuxSessionName = options.tmuxSessionName ?? this.requestedSessionId;
@@ -144,6 +154,7 @@ export class SshConnector implements ITerminalConnector {
     this.routeKey = this.expectedTmuxRoute ?? getSshRouteKey(this.config.proxyId, this.jumpLogin);
     this.tmuxTargetKey = getSshTmuxTargetKey(this.config, this.routeKey);
     this.tmuxAttachOnly = options.tmuxAttachOnly === true;
+    this.agent = this.backgroundModeEnabled ? options.agent : undefined;
     this.readinessCycle = this.readiness.begin(["identity"]);
   }
 
@@ -224,9 +235,13 @@ export class SshConnector implements ITerminalConnector {
       const requestedTmuxPersistence = (requestedBackgroundMode || IS_IOS) && this.tmuxPersistenceEnabled;
       const tmuxAttachOnly = requestedTmuxPersistence && this.tmuxAttachOnly;
       if (tmuxAttachOnly && loginConfig.username !== this.config.username) {
-        throw createConnectionFailure("AUTH_REJECTED", tCurrent("请使用与 tmux 会话相同的 SSH 用户连接。"), "authentication");
+        throw createConnectionFailure("AUTH_REJECTED", tCurrent("请使用与后台会话相同的 SSH 用户连接。"), "authentication");
       }
+      this.sshLoginUser = loginConfig.username;
       this.tmuxTargetKey = getSshTmuxTargetKey(loginConfig, actualRoute);
+      if (this.agent && this.agent.target !== this.tmuxTargetKey) {
+        throw createConnectionFailure("CONFIG_INVALID", "SSH_AGENT_TARGET_CHANGED", "authentication");
+      }
 
       const openResult = await invokeTauriSerialized<SshSessionOpenResult>(`ssh-tab:${this.logicalSessionKey}:lifecycle`, "create_ssh_session", {
         sessionId: this.requestedSessionId,
@@ -239,6 +254,8 @@ export class SshConnector implements ITerminalConnector {
           initial_cols: initialSize.cols,
           initial_rows: initialSize.rows,
           background_mode: requestedBackgroundMode,
+          agent_session: this.agent?.id,
+          agent_name: this.agent?.name,
           tmux_persistence: requestedTmuxPersistence,
           tmux_session_name: this.tmuxSessionName,
           tmux_attach_only: tmuxAttachOnly,
@@ -256,6 +273,13 @@ export class SshConnector implements ITerminalConnector {
         throw new Error("SSH connection was closed before initialization completed");
       }
       this.sessionId = createdSessionId;
+      this.activeAgentId = openResult.agentSessionId ?? undefined;
+      const attachedId = this.activeAgentId;
+      if (attachedId) {
+        updateAgentList(this.tmuxTargetKey, (items) => items.some((item) => item.id === attachedId)
+          ? items.map((item) => item.id === attachedId ? { ...item, attachedClients: 1 } : item)
+          : [...items, { id: attachedId, name: this.agent?.name, attachedClients: 1 }]);
+      }
       this.tmuxPersistenceActive = requestedTmuxPersistence;
       this.appliedBackgroundModeEnabled = requestedBackgroundMode;
       this.syncBackgroundMode();
@@ -272,10 +296,11 @@ export class SshConnector implements ITerminalConnector {
         health: "healthy",
       });
       if (receivedDataBeforeReady) this.refreshTmuxSessionsAfterAttach();
+      if (this.agent && this.agent.id !== "new") return;
       if (openResult.tmuxSessionRestored) {
         logger.info(
           "FE/connector/ssh/startup-command",
-          `恢复已有 tmux 会话 ${this.tmuxSessionName}，跳过 SSH 启动命令`,
+          `恢复已有后台会话 ${this.tmuxSessionName}（tmux），跳过 SSH 启动命令`,
         );
       } else {
         this.sendStartupCommandOnce();
@@ -286,6 +311,18 @@ export class SshConnector implements ITerminalConnector {
       this.tmuxPersistenceActive = false;
       this.appliedBackgroundModeEnabled = null;
       this.cleanupListeners();
+      if (this.agent && !this.closedBeforeConnect && !this.disconnected) {
+        const code = getErrorMessage(error);
+        if (code === "SSH_AGENT_MISSING") {
+          this.publishDisconnect("agent-ended");
+          return;
+        }
+        if (code.startsWith("SSH_AGENT_")) {
+          const failure = createConnectionFailure("PROTOCOL_NEGOTIATION_FAILED", code, "session");
+          this.stateEmitter.emit({ phase: "failed", stage: "session", failure });
+          return;
+        }
+      }
       if (getErrorMessage(error) === "SSH_TMUX_SESSION_NOT_FOUND") {
         this.handleMissingTmuxSession();
         return;
@@ -373,7 +410,7 @@ export class SshConnector implements ITerminalConnector {
     this.cleanupListeners();
     // kill-session can close the terminal before its command response arrives.
     // Wait for that response before classifying this as an unexpected disconnect.
-    if (this.endingTmuxSession) {
+    if (this.endingBackgroundSession) {
       this.pendingDisconnectReason = reason;
       return;
     }
@@ -381,6 +418,18 @@ export class SshConnector implements ITerminalConnector {
   }
 
   private publishDisconnect(reason: string, tmuxEnded = false): void {
+    if (this.agent && (reason === "agent-detached" || reason === "agent-ended")) {
+      const id = this.activeAgentId ?? this.agent.id;
+      if (reason === "agent-detached") {
+        updateAgentList(this.tmuxTargetKey, (items) => items.map((item) =>
+          item.id === id ? { ...item, attachedClients: undefined } : item));
+      }
+      if (reason === "agent-ended" && id !== "new") {
+        updateAgentList(this.tmuxTargetKey, (ids) => ids.filter((candidate) => candidate.id !== id));
+      }
+      this.stateEmitter.emit({ phase: "disconnected", stage: "steady", disconnectCause: reason });
+      return;
+    }
     if (tmuxEnded) {
       this.stateEmitter.emit({
         phase: "disconnected",
@@ -393,7 +442,7 @@ export class SshConnector implements ITerminalConnector {
       stage: "steady",
       fallbackCode: "REMOTE_CLOSED",
     });
-    const failure = reason.startsWith("tmux-command-exit-status:")
+    const failure = reason.startsWith("tmux-command-exit-status:") || (this.agent?.id === "new" && !this.activeAgentId)
       ? { ...classifiedFailure, retryable: false }
       : classifiedFailure;
     this.stateEmitter.emit({
@@ -571,7 +620,8 @@ export class SshConnector implements ITerminalConnector {
   }
 
   setBackgroundMode(enabled: boolean): void {
-    const nextEnabled = IS_SSH_BACKGROUND_MODE_SUPPORTED && enabled;
+    const nextEnabled = IS_SSH_BACKGROUND_MODE_SUPPORTED && enabled
+      && (this.tmuxPersistenceActive || !!this.activeAgentId);
     this.backgroundModeEnabled = nextEnabled;
     this.syncBackgroundMode();
   }
@@ -587,8 +637,22 @@ export class SshConnector implements ITerminalConnector {
     this.tmuxSessionName = name;
   }
 
+  applyBackgroundRename(provider: "agent" | "tmux", previous: string, name: string): void {
+    if (provider === "agent") {
+      if (this.agent && (this.activeAgentId ?? this.agent.id) === previous) {
+        this.agent = { ...this.agent, name };
+      }
+    } else if (this.tmuxSessionName === previous) {
+      this.tmuxSessionName = name;
+    }
+  }
+
   getSshRouteKey(): string | null {
     return this.routeKey;
+  }
+
+  getSshLoginUser(): string | undefined {
+    return this.sshLoginUser;
   }
 
   getTmuxTargetKey(): string {
@@ -604,6 +668,43 @@ export class SshConnector implements ITerminalConnector {
   private handleMissingTmuxSession(): void {
     removeCachedSshTmuxSession(this.tmuxTargetKey, this.tmuxSessionName);
     if (!this.closedBeforeConnect) this.publishDisconnect("tmux-session-ended", true);
+  }
+
+  getActiveAgentId(): string | undefined {
+    return this.isConnected ? this.activeAgentId : undefined;
+  }
+
+  getActiveAgentName(): string | undefined {
+    return this.getActiveAgentId() ? this.agent?.name ?? undefined : undefined;
+  }
+
+  detachAgent(): void {
+    if (this.getActiveAgentId()) this.write("\x1d");
+  }
+
+  async listAgentSessions(): Promise<SshAgentListing> {
+    const sessionId = this.sessionId;
+    if (!sessionId || !this.isConnected) throw new Error("SSH_AGENT_DISCONNECTED");
+    return cacheAgentList(this.tmuxTargetKey, async () => {
+      const listing = await invokeTauri<SshAgentListing>("list_ssh_agent_sessions", { sessionId });
+      if (sessionId !== this.sessionId || !this.isConnected) throw new Error("SSH_AGENT_DISCONNECTED");
+      return listing;
+    });
+  }
+
+  async inspectAgentInstall(): Promise<SshAgentInstallPlan> {
+    const sessionId = this.sessionId;
+    if (!sessionId || !this.isConnected) throw new Error("SSH_AGENT_DISCONNECTED");
+    const plan = await invokeTauri<SshAgentInstallPlan>("inspect_ssh_agent_install", { sessionId });
+    if (sessionId !== this.sessionId || !this.isConnected) throw new Error("SSH_AGENT_DISCONNECTED");
+    return plan;
+  }
+
+  async installAgent(token: string): Promise<void> {
+    const sessionId = this.sessionId;
+    if (!sessionId || !this.isConnected) throw new Error("SSH_AGENT_DISCONNECTED");
+    await invokeTauri<void>("install_ssh_agent", { sessionId, token });
+    if (sessionId !== this.sessionId || !this.isConnected) throw new Error("SSH_AGENT_INSTALL_UNKNOWN");
   }
 
   async checkTmuxCapability(): Promise<SshTmuxCapability> {
@@ -646,17 +747,27 @@ export class SshConnector implements ITerminalConnector {
     });
   }
 
-  async killTmuxSession(): Promise<void> {
-    if (this.endingTmuxSession) {
-      throw new Error("远端 tmux 会话正在结束");
+  async killBackgroundSession(): Promise<void> {
+    if (this.endingBackgroundSession) {
+      throw new Error("SSH_BACKGROUND_ENDING");
     }
-    if (!this.isConnected || !this.sessionId || !this.tmuxPersistenceActive) {
-      throw new Error("当前 SSH 连接未附着可恢复 tmux 会话");
+    const agentId = this.getActiveAgentId();
+    if (!this.isConnected || !this.sessionId || !(this.tmuxPersistenceActive || agentId)) {
+      throw new Error("SSH_BACKGROUND_NOT_ATTACHED");
     }
 
-    this.endingTmuxSession = true;
+    this.endingBackgroundSession = true;
     this.pendingDisconnectReason = null;
     try {
+      if (agentId) {
+        await invokeTauri<string>("manage_ssh_agent_session", {
+          sessionId: this.sessionId, action: { type: "delete", id: agentId },
+        });
+        this.backgroundModeEnabled = false;
+        this.handleDisconnect("agent-ended");
+        if (!this.closedBeforeConnect) this.publishDisconnect("agent-ended");
+        return;
+      }
       await invokeTauri<void>("kill_ssh_tmux_session", {
         sessionId: this.sessionId,
       }, {
@@ -673,7 +784,7 @@ export class SshConnector implements ITerminalConnector {
       }
       throw error;
     } finally {
-      this.endingTmuxSession = false;
+      this.endingBackgroundSession = false;
       this.pendingDisconnectReason = null;
     }
   }

@@ -27,8 +27,9 @@ export interface TerminalSession {
   host?: string;
   config?: SessionConfig;
   connectionStatus: SessionConnectionStatus;
-  /** 当前 SSH 会话是否启用窗口内后台保活。 */
+  /** 是否为 tmux 或 Agent 会话启用后台模式。 */
   sshBackgroundModeEnabled?: boolean;
+  sshAgent?: SessionCreationData["sshAgent"];
   /** 下一次连接时是否由 tmux 承载，以便断开后恢复。 */
   sshTmuxPersistenceEnabled?: boolean;
   /** 当前 SSH 连接是否确实已附着 tmux 会话。 */
@@ -90,6 +91,8 @@ export const useTabsStore = create<TabsState>()(
 
       const applyConnectionState = (sessionId: string, event: ConnectionStateEvent) => {
         const now = Date.now();
+        const ended = event.disconnectCause === "agent-ended"
+          ? get().sessions.find((entry) => entry.id === sessionId)?.sshAgent : undefined;
         set((state) => ({
           sessions: state.sessions.map((session) => {
             if (session.id !== sessionId) return session;
@@ -100,8 +103,13 @@ export const useTabsStore = create<TabsState>()(
                   ? false
                   : session.sshTmuxPersistenceActive
               : undefined;
+            const activeAgent = event.phase === "connected" && session.connector?.getActiveAgentId?.();
+            const clearAgent = event.disconnectCause === "agent-ended"
+              || (session.sshAgent?.id === "new" && (event.phase === "failed" || event.phase === "disconnected"));
             return {
               ...session,
+              ...(activeAgent && session.sshAgent ? { sshAgent: { ...session.sshAgent, id: activeAgent } } : {}),
+              ...(clearAgent ? { sshAgent: undefined, sshBackgroundModeEnabled: false } : {}),
               ...(session.type === "ssh" ? { sshTmuxPersistenceActive } : {}),
               ...(event.disconnectCause === "tmux-ended" ? {
                 sshBackgroundModeEnabled: false,
@@ -127,6 +135,7 @@ export const useTabsStore = create<TabsState>()(
           }),
         }));
 
+        if (ended && ended.id !== "new") clearDetachedAgentBindings(ended.target, ended.id);
         if (event.phase === "connected") {
           connectionQualityScheduler.refreshSession(sessionId);
         }
@@ -262,7 +271,8 @@ export const useTabsStore = create<TabsState>()(
             id,
             connector,
             ...(sessionData.type === "ssh" ? {
-              sshBackgroundModeEnabled: sessionData.sshBackgroundModeEnabled ?? false,
+              sshBackgroundModeEnabled: !!(sessionData.sshBackgroundModeEnabled
+                && (sessionData.sshAgent || sessionData.sshTmuxPersistenceEnabled)),
               sshTmuxPersistenceEnabled: sessionData.sshTmuxPersistenceEnabled ?? false,
               sshTmuxPersistenceActive: false,
               sshTmuxSessionName: sessionData.sshTmuxSessionName ?? id,
@@ -401,3 +411,17 @@ export const useTabsStore = create<TabsState>()(
       };
     }
 );
+
+// A detached tab may still refer to a session that ended from another tab or the tree.
+export function clearDetachedAgentBindings(target: string, id: string) {
+  const tabs = useTabsStore.getState();
+  for (const session of tabs.sessions) {
+    if (session.sshAgent?.id !== id || session.sshAgent.target !== target || session.connector?.isConnected) continue;
+    if (session.connectionStatus.retryPending || !["disconnected", "failed"].includes(session.connectionStatus.phase)) continue;
+    tabs.updateSession(session.id, {
+      sshAgent: undefined,
+      sshBackgroundModeEnabled: false,
+      connectionStatus: { ...session.connectionStatus, disconnectCause: "agent-ended" },
+    });
+  }
+}

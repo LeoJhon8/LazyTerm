@@ -32,7 +32,7 @@ On desktop, New Connection and Quick Connect share the same connection type orde
 3. For an **SSH jump host**, select a saved direct SSH connection that permits TCP forwarding to the target. Only one hop is supported. If prompted, sign in to each host shown in the dialog.
 4. When creating, editing or quickly connecting, enter the final target host and port and select the SSH proxy. The proxy resolves target names. Direct access is the default.
 
-Reconnects, tmux and desktop SFTP use the same selection. Edits take effect on the next connection. Renaming alone preserves reuse. After changing the proxy endpoint, protocol or login user, refresh the tmux list. If the old SFTP session disconnects, reopen the file manager from the intended connection and check the directory before transferring files. Deletion keeps credentials and references. Select a replacement or explicitly choose Direct. LazyTerm never falls back to direct access on proxy failure. SSH selections are independent of the app proxy.
+Reconnects, background sessions and desktop SFTP use the same selection. Edits take effect on the next connection. Renaming alone preserves reuse. After changing the proxy endpoint, protocol or login user, refresh the background session list. If the old SFTP session disconnects, reopen the file manager from the intended connection and check the directory before transferring files. Deletion keeps credentials and references. Select a replacement or explicitly choose Direct. LazyTerm never falls back to direct access on proxy failure. SSH selections are independent of the app proxy.
 
 ### App Proxy
 
@@ -55,11 +55,28 @@ The session tree stores and organizes reusable configuration:
 
 - Use folders to group connections by project, environment, or customer.
 - Create, edit, duplicate, delete, drag-sort, import, and export nodes. A horizontal line marks the insertion point. An outlined folder indicates that the node will move inside it.
-- On desktop, click a tmux child under an SSH profile to select it. Double-click to connect or switch to an open session. Click empty space to clear selection. Select one tmux child at a time. Bulk actions on saved nodes exclude tmux children.
+- On desktop, click a background session child under an SSH profile to select it. Double-click to connect or switch to an open session. Click empty space to clear selection. Select one background session child at a time. Bulk actions on saved nodes exclude background session children.
 - Remote profiles prefer `credentialId` references instead of storing plaintext passwords or private-key contents in normal configuration.
 - The credential vault encrypts sensitive fields with AES-GCM and supports optional master-password protection.
 - While a master-password vault is locked, only credential metadata is visible and dependent connections cannot obtain the encrypted secrets.
 - When editing RDP and VNC profiles, choose a saved credential or change or clear a manual password. “Allow revealing saved connection passwords” defaults to off and inherits the previous SSH preference on upgrade. When enabled, unlock the vault to reveal original passwords while editing SSH, RDP and VNC profiles.
+
+## SSH background mode and background sessions
+
+Desktop and Android call terminals hosted by tmux or LazyTerm Agent **background sessions**. The tab dialog and session tree creation dialog default to LazyTerm Agent. You can switch to tmux.
+
+- **Session tree.** Choose **Fetch background sessions** on an SSH profile to see both providers. Double-click on desktop or tap on Android to resume or focus an open pane. Choose a provider under **New background session…**. Both providers create a detached session without opening a tab or running the client startup command.
+- **Connected tab.** Enable background mode. The dialog loads sessions for the selected provider. Choose **New session** and enter a name (optional for Agent, required for tmux), or select a session from the list below. Creating or resuming reconnects SSH. Existing jobs stay in the original shell. Start Codex after entering the background session.
+
+- **Versions and updates**　Background mode shows the remote Agent executable version. It offers updates only when the bundled version is newer and warns about possible downgrades during confirmation. Older builds may show **Version unknown**. Updates require confirmation and leave running hosts unchanged.
+- **Install**　Choose **Install bundled Agent…** to detect the host architecture. Check the host, account, path, SHA-256 and replacement warning before confirming. Installation uses the current SSH connection and writes to `$HOME/.local/bin/lazyterm-agent`, then refreshes sessions. No automatic deployment, reconnect or session creation. Supports [Linux ARM64, ARMv7 hard-float and x86_64](../developer/linux-agent.md).
+
+- **Names.** LazyTerm Agent accepts 1–128 ASCII letters, digits, hyphens or underscores. Leave blank to use the ID. Names are case-sensitive and unique among running Agents in the same account and network namespace. Avoid sensitive names because system socket lists may expose them. Confirm an Agent update if the installed version lacks naming support.
+- **Rename.** Right-click or long-press a background session in the tree and choose **Rename**, or use the pencil in the background mode resume list. Enter 1–128 ASCII letters, digits, hyphens or underscores and confirm. Both providers update the remote name and preserve jobs, local tags and pin bindings. You can name an unnamed Agent session. Its ID stays the same. Older hosts cannot be upgraded in place.
+- **Detach.** With LazyTerm Agent choose **Detach background session (keep jobs running)** in the tab menu or press Ctrl+]. Automatic reconnect stops. Disabling background mode cancels future automatic attachment while leaving the current attachment intact. Exit the hosted shell explicitly to end it.
+- **Resume.** LazyTerm Agent always uses the original 16-digit ID. With background mode enabled, choose Reconnect after detaching to return to the original ID. Alternatively, open a fresh SSH tab using the same account and route, then select the ID in background settings. Unexpected disconnects retry the original ID. Resuming skips SSH startup commands. The new Agent retains the screen and up to 500 scrollback lines in remote memory only. After restart a pinned tab reattaches only to its original ID on the same target. A missing session is never recreated. Duplicates and templates omit this ID.
+- **Takeover.** Both providers use **Take over attached background sessions** in connection settings. It defaults to off and retains your previous tmux choice. When enabled, resuming detaches other clients and keeps jobs running. LazyTerm focuses an existing local pane when available.
+- **Tags and termination.** Edit local tags in the resume list or connected tab menu. Choose **End remote background session…** from the session tree or connected tab and verify the account, name and ID before confirming. This closes the terminal and stops foreground jobs. Sessions created before an upgrade keep their original hosts. If an ID remains listed but remote termination fails, return to the original tab or resume by ID. Save your work, quit any foreground program such as Codex, run `exit` in the hosted shell and refresh the list. Ctrl+] only detaches.
 
 ## Tabs, Split Panes, and Workspace Templates
 
@@ -95,7 +112,7 @@ The terminal view is built on xterm.js:
 - Drag a command in the bottom bar to reorder it. A vertical line marks the insertion point in bar mode and an outline marks the target in panel mode. Dragging updates the order in the manager without sending a command.
 - In the quick command manager, drag the command text, timestamp or six-dot grip on the right. Release at the insertion line to reorder. On touch screens, press and hold before dragging. Click the command text to edit it.
 - An optional command timeline for locating submitted commands.
-- The SSH terminal can show OSC 9 notifications sent by remote programs. When the remote shell emits OSC 633 start and finish events, commands that reach the configured duration can trigger an in-app or system notification. Neither notification is available during active tmux persistence.
+- The SSH terminal can show OSC 9 notifications sent by remote programs. When the remote shell emits OSC 633 start and finish events, commands that reach the configured duration can trigger an in-app or system notification. Neither notification is available in background sessions using tmux.
 - Automatic selection of a compatible rendering path when opacity or a background image is enabled.
 
 ## SFTP File Transfers

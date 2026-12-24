@@ -299,7 +299,7 @@ export function MobileAppShell() {
 
         {activePanel && (
           <aside className="mobile-workspace-panel">
-            {activePanel === "sessions" && <SessionModule onTmuxSessionOpen={() => setActivePanel(null)} />}
+            {activePanel === "sessions" && <SessionModule onBackgroundSessionOpen={() => setActivePanel(null)} />}
             {activePanel === "history" && mobileHistoryVisible && (
               <HistoryModule onSent={IS_ANDROID ? () => setActivePanel(null) : undefined} />
             )}

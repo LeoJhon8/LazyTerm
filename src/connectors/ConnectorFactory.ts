@@ -2,6 +2,7 @@ import type {
   RDPConfig,
   SessionConnector,
   SSHConfig,
+  SshAgentBinding,
   VNCConfig,
   SerialConfig,
   TelnetConfig,
@@ -21,6 +22,7 @@ import { resolveRdpCredential, resolveSshCredential, resolveVncCredential } from
 export interface SessionCreationData {
   type: SessionProtocol;
   sshBackgroundModeEnabled?: boolean;
+  sshAgent?: SshAgentBinding;
   sshTmuxPersistenceEnabled?: boolean;
   sshTmuxSessionName?: string;
   sshTmuxAttachOnly?: boolean;
@@ -79,6 +81,7 @@ export function createConnector(
             : undefined,
           fontConfig: getCurrentFontConfig(),
           backgroundModeEnabled: sessionData.sshBackgroundModeEnabled,
+          agent: sessionData.sshBackgroundModeEnabled ? sessionData.sshAgent : undefined,
           tmuxPersistenceEnabled: sessionData.sshTmuxPersistenceEnabled,
           logicalSessionKey: sessionId,
           tmuxSessionName: sessionData.sshTmuxSessionName ?? sessionId,

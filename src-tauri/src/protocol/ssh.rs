@@ -1,6 +1,12 @@
 //! SSH 会话、终端读写与连接生命周期。
 
+mod agent;
+#[cfg(not(target_os = "ios"))]
+mod agent_install;
 mod tmux;
+pub use agent::*;
+#[cfg(not(target_os = "ios"))]
+pub use agent_install::*;
 pub use tmux::*;
 
 use super::output_decoder::OutputDecoder;
@@ -31,6 +37,36 @@ fn ssh_known_hosts_path<R: Runtime>(app: &AppHandle<R>) -> Result<Option<std::pa
         let _ = app;
         Ok(None)
     }
+}
+
+#[cfg(not(target_os = "ios"))]
+#[derive(serde::Serialize)]
+pub struct BackgroundSessionLists {
+    tmux: Result<crate::SshTmuxCapability, String>,
+    agent: Result<AgentListing, String>,
+}
+
+/// One authentication for an explicit tree refresh, with independent results.
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub async fn list_ssh_background_sessions<R: Runtime>(
+    app: AppHandle<R>,
+    config: SshConnectConfig,
+) -> Result<BackgroundSessionLists, String> {
+    let known_hosts = ssh_known_hosts_path(&app)?;
+    let timeout = Duration::from_millis(config.ready_timeout.unwrap_or(30_000).clamp(1_000, 120_000));
+    let handle = tokio::time::timeout(
+        timeout,
+        ssh_auth::connect_and_authenticate_with_known_hosts(&config, known_hosts),
+    )
+    .await
+    .map_err(|_| format!("SSH 连接准备超时（{} ms）", timeout.as_millis()))??;
+    // Use consecutive channels for servers limiting concurrent SSH sessions.
+    let tmux = tokio::time::timeout(Duration::from_secs(18), tmux::probe_tmux(&handle))
+        .await
+        .unwrap_or_else(|_| Err("SSH_TMUX_PROBE_TIMEOUT".into()));
+    let agent = agent::probe_agent(&handle).await;
+    Ok(BackgroundSessionLists { tmux, agent })
 }
 
 async fn release_ssh_reservations(
@@ -67,9 +103,18 @@ pub async fn create_ssh_session<R: Runtime>(
 
     let known_hosts_path = ssh_known_hosts_path(&app)?;
     let requested_tmux_session_name = validated_tmux_session_name(&config)?;
-    let tmux_session_key = requested_tmux_session_name
+    if config.agent_session.is_some()
+        && (cfg!(target_os = "ios") || config.tmux_persistence || !config.background_mode)
+    {
+        return Err("SSH_AGENT_INVALID_MODE".into());
+    }
+    // Reserve both providers in the same registry with disjoint keys. New
+    // Agent sessions get their immutable ID only after the ready message.
+    let agent_key = |id: &str| format!("agent\0{}", tmux_session_reservation_key(&config, id));
+    let mut tmux_session_key = requested_tmux_session_name
         .as_deref()
-        .map(|tmux_session_name| tmux_session_reservation_key(&config, tmux_session_name));
+        .map(|name| tmux_session_reservation_key(&config, name))
+        .or_else(|| config.agent_session.as_deref().filter(|id| *id != "new").map(agent_key));
     let client_session_key = config
         .client_session_key
         .clone()
@@ -102,7 +147,8 @@ pub async fn create_ssh_session<R: Runtime>(
                 .lock()
                 .await
                 .remove(&client_session_key);
-            return Err("该远端 tmux 会话已被另一个 LazyTerm 标签页使用".to_string());
+            if config.agent_session.is_some() { return Err("SSH_AGENT_BUSY".into()); }
+            return Err("该远端后台会话（tmux）已被另一个 LazyTerm 标签页使用".to_string());
         }
     }
 
@@ -110,6 +156,7 @@ pub async fn create_ssh_session<R: Runtime>(
         Duration::from_millis(config.ready_timeout.unwrap_or(30_000).clamp(1_000, 120_000));
 
     let mut opening_jump = matches!(&config.proxy, Some(crate::types::SshProxy::Jump { .. }));
+    let mut agent_create_started = false;
     let readiness_result = tokio::time::timeout(ready_timeout, async {
         // Jump login includes interactive authentication. Keep it inside the
         // session deadline rather than the shorter single-transport limit.
@@ -148,16 +195,16 @@ pub async fn create_ssh_session<R: Runtime>(
                 return Err("SSH_TMUX_SESSION_NOT_FOUND".to_string());
             }
             if !capability.available {
-                return Err("远端未安装 tmux，无法创建可恢复 SSH 会话".to_string());
+                return Err("远端未安装 tmux，无法创建后台会话".to_string());
             }
             if !config.tmux_detach_other_clients
                 && existing_session.is_some_and(|session| session.attached_clients > 0)
             {
-                return Err("该远端 tmux 会话已有客户端附着，请稍后重试".to_string());
+                return Err("该远端后台会话（tmux）已有客户端附着，请稍后重试".to_string());
             }
             tmux_session_restored = existing_session.is_some();
         }
-        let channel = handle
+        let mut channel = handle
             .channel_open_session()
             .await
             .map_err(|e| e.to_string())?;
@@ -184,7 +231,13 @@ pub async fn create_ssh_session<R: Runtime>(
             .set_env(false, "TERM_PROGRAM_VERSION", env!("CARGO_PKG_VERSION"))
             .await;
         let _ = channel.set_env(false, "COLORTERM", "truecolor").await;
-        if let Some(tmux_session_name) = tmux_session_name.as_deref() {
+        let mut agent_session = None;
+        if let Some(request) = config.agent_session.as_deref() {
+            agent_create_started = request == "new";
+            agent_session = Some(agent::open(
+                &mut channel, request, config.agent_name.as_deref(), config.tmux_detach_other_clients,
+            ).await?);
+        } else if let Some(tmux_session_name) = tmux_session_name.as_deref() {
             channel
                 .exec(
                     true,
@@ -210,10 +263,10 @@ pub async fn create_ssh_session<R: Runtime>(
             logging::info("SSH/channel", format!("session {session_id} shell ok"));
         }
 
-        Ok::<_, String>((handle, channel, tmux_session_name, tmux_session_restored))
+        Ok::<_, String>((handle, channel, tmux_session_name, tmux_session_restored, agent_session))
     })
     .await;
-    let (handle, channel, tmux_session_name, tmux_session_restored) = match readiness_result {
+    let (handle, channel, tmux_session_name, tmux_session_restored, agent_session) = match readiness_result {
         Ok(Ok(result)) => result,
         Ok(Err(error)) => {
             release_ssh_reservations(
@@ -233,6 +286,9 @@ pub async fn create_ssh_session<R: Runtime>(
                 tmux_session_key.as_deref(),
             )
             .await;
+            if agent_create_started {
+                return Err("SSH_AGENT_OPEN_FAILED".into());
+            }
             if opening_jump {
                 return Err(super::ssh_proxy::TIMEOUT.into());
             }
@@ -242,11 +298,19 @@ pub async fn create_ssh_session<R: Runtime>(
             ));
         }
     };
+    if let Some((id, _)) = agent_session.as_ref().filter(|_| agent_create_started) {
+        let key = agent_key(id);
+        if !state.ssh_tmux_session_keys.lock().await.insert(key.clone()) {
+            state.ssh_client_session_keys.lock().await.remove(&client_session_key);
+            return Err("SSH_AGENT_BUSY".into());
+        }
+        tmux_session_key = Some(key);
+    }
     let handle = Arc::new(handle);
 
     let (control_tx, mut control_rx) = mpsc::unbounded_channel::<SshControlMsg>();
     let (background_mode_tx, mut background_mode_rx) =
-        tokio::sync::watch::channel(config.background_mode);
+        tokio::sync::watch::channel(config.background_mode && tmux_session_key.is_some());
     let (mut channel_reader, channel_writer) = channel.split();
     let (channel_closed_tx, mut channel_closed_rx) = oneshot::channel::<()>();
     let close_emitted = Arc::new(AtomicBool::new(false));
@@ -257,7 +321,10 @@ pub async fn create_ssh_session<R: Runtime>(
             control_tx,
             background_mode_tx,
             handle: Arc::clone(&handle),
+            #[cfg(not(target_os = "ios"))]
+            agent_installer: Arc::new(AgentInstaller::new(config.host.clone(), config.port)),
             client_session_key: client_session_key.clone(),
+            tmux_target_prefix: tmux_session_reservation_key(&config, ""),
             tmux_session_key,
             tmux_session_name,
         },
@@ -305,11 +372,19 @@ pub async fn create_ssh_session<R: Runtime>(
     let reader_client_session_keys = Arc::clone(&state.ssh_client_session_keys);
     let reader_tmux_session_keys = Arc::clone(&state.ssh_tmux_session_keys);
     let reader_uses_tmux = requested_tmux_session_name.is_some();
+    let (agent_session_id, initial_output) = agent_session.unzip();
+    let reader_uses_agent = agent_session_id.is_some();
     tokio::spawn(async move {
         let event_name = format!("terminal-data-{reader_session_id}");
         let close_event_name = format!("terminal-close-{reader_session_id}");
         let mut remote_exit_status = None;
         let mut output_decoder = OutputDecoder::default();
+        if let Some(bytes) = initial_output {
+            let text = output_decoder.push(&bytes);
+            if !text.is_empty() {
+                let _ = reader_app.emit(&event_name, text);
+            }
+        }
 
         let close_reason = loop {
             let message = channel_reader.wait().await;
@@ -331,6 +406,21 @@ pub async fn create_ssh_session<R: Runtime>(
                     }
                 }
                 Some(russh::ChannelMsg::Eof) => {
+                    // OpenSSH can send exit-status after EOF. Bound this wait on broken links.
+                    if reader_uses_agent && remote_exit_status.is_none() {
+                        let _ = tokio::time::timeout(Duration::from_secs(2), async {
+                            while let Some(msg) = channel_reader.wait().await {
+                                match msg {
+                                    russh::ChannelMsg::ExitStatus { exit_status } => {
+                                        remote_exit_status = Some(exit_status);
+                                        break;
+                                    }
+                                    russh::ChannelMsg::Close => break,
+                                    _ => {}
+                                }
+                            }
+                        }).await;
+                    }
                     logging::warn(
                         "SSH/channel",
                         format!("session {reader_session_id} received EOF"),
@@ -385,7 +475,13 @@ pub async fn create_ssh_session<R: Runtime>(
             let _ = reader_app.emit(&event_name, remaining_output);
         }
 
-        let close_reason = if reader_uses_tmux {
+        let close_reason = if reader_uses_agent {
+            match remote_exit_status {
+                Some(42) => "agent-detached".to_string(),
+                Some(0) => "agent-ended".to_string(),
+                _ => close_reason.to_string(),
+            }
+        } else if reader_uses_tmux {
             remote_exit_status
                 .map(|exit_status| format!("tmux-command-exit-status:{exit_status}"))
                 .unwrap_or_else(|| close_reason.to_string())
@@ -509,6 +605,7 @@ pub async fn create_ssh_session<R: Runtime>(
     Ok(SshSessionOpenResult {
         session_id,
         tmux_session_restored,
+        agent_session_id,
     })
 }
 
@@ -560,6 +657,9 @@ pub async fn set_ssh_background_mode(
     let session = sessions
         .get(&session_id)
         .ok_or_else(|| "SSH会话不存在".to_string())?;
+    if enabled && session.tmux_session_key.is_none() {
+        return Err("SSH_BACKGROUND_NOT_ATTACHED".to_string());
+    }
     session
         .background_mode_tx
         .send(enabled)

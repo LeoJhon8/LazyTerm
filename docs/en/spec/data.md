@@ -38,7 +38,7 @@ Serialize vault writes. Publish updated state after successful persistence. Migr
 | Vault document including encrypted API keys | `lazy-term-credentials` | `credentialVault` | Yes |
 | App and terminal settings | `lazy-term-settings` | No | Yes |
 | Slot layout | `lazy-term-slot-config` | No | Yes |
-| Pinned snapshots, history, type order, tmux cache and tags, AI profiles and chats, Git path and timestamps, update reminders | Separate local storage | No | No |
+| Pinned snapshots, history, type order, background session caches, ordering and local tags, AI profiles and chats, Git path and timestamps, update reminders | Separate local storage | No | No |
 | Live resources, ordinary tabs, view mode, pending dialogs, transfers and AI control runs | Runtime only | No | No |
 
 Define ownership, default, migration, validation and missing-value handling for new fields. Explicitly revise this matrix and serialization when backup or sync scope changes. AI profiles stay local, while encrypted secrets travel with the vault.

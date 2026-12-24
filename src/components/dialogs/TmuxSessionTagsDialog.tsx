@@ -1,3 +1,4 @@
+import { backgroundLabel } from "@/lib/ssh-background";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,9 +28,9 @@ function TmuxSessionTagsForm({ target, onClose }: { target: TmuxSessionTagTarget
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{t("编辑 tmux 会话标签")}</DialogTitle>
+        <DialogTitle>{t("编辑后台会话标签")}</DialogTitle>
         <DialogDescription>
-          <span className="block break-all font-mono">{t("tmux 会话：{name}", { name: target.name })}</span>
+          <span className="block break-all font-mono">{backgroundLabel({ ...target, provider: target.provider ?? "tmux" })}</span>
           {t("每行输入一个标签。清空后保存可移除所有标签。")}
         </DialogDescription>
       </DialogHeader>
@@ -62,9 +63,9 @@ export function TmuxSessionTagsDialog({
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>{t("编辑 tmux 会话标签")}</DialogTitle>
+              <DialogTitle>{t("编辑后台会话标签")}</DialogTitle>
               <DialogDescription role="status">
-                {loading ? t("正在读取 tmux 会话…") : t("无法读取此 tmux 会话。")}
+                {loading ? t("正在读取后台会话…") : t("无法读取此后台会话。")}
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
