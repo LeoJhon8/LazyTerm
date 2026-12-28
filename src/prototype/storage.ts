@@ -10,10 +10,12 @@ export const appStorage: Storage = {
 };
 
 const profiles = [
-  { id: 'root-folder', type: 'folder', name: 'LazyTerm Demo', parentId: null, isRoot: true, isExpanded: true, order: 0 },
+  { id: 'root-folder', type: 'folder', name: 'LazyTerm Prototype', parentId: null, isRoot: true, isExpanded: true, order: 0 },
   ...['web.demo', 'database.demo', 'auth-failed.demo'].map((host, index) => ({
-    id: `demo-${index}`, type: 'ssh', name: host, parentId: 'root-folder', order: index,
+    id: `prototype-${index}`, type: 'ssh', name: host, parentId: 'root-folder', order: index,
     config: { host, port: 22, username: 'demo', authType: 'password' },
   })),
 ];
-appStorage.setItem('terminal-sessions-v10', JSON.stringify({ state: { nodes: profiles }, version: 0 }));
+export function seedDailyProfiles() {
+  appStorage.setItem('terminal-sessions-v10', JSON.stringify({ state: { nodes: profiles }, version: 0 }));
+}

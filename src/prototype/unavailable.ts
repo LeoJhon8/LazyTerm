@@ -1,4 +1,4 @@
-function unavailable(): never { throw new Error('LazyTerm Demo: this operation is unavailable; no external action was performed.'); }
+function unavailable(): never { throw new Error('LazyTerm Prototype: this operation is unavailable; no external action was performed.'); }
 export async function fetch(..._args: unknown[]): Promise<Response> { return unavailable(); }
 export async function readTextFile(..._args: unknown[]): Promise<string> { return unavailable(); }
 export async function writeTextFile(..._args: unknown[]): Promise<void> { return unavailable(); }

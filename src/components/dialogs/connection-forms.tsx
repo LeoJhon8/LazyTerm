@@ -493,7 +493,7 @@ export function LocalForm({
   }, [defaultShell, initialConfig]);
 
   useEffect(() => {
-    if (!shell || import.meta.env.MODE === "demo") return;
+    if (!shell || import.meta.env.MODE === "prototype") return;
 
     let cancelled = false;
     getLocalTerminalDirectory(shell)

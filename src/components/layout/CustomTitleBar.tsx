@@ -7,6 +7,7 @@ import { NotificationCenter } from "@/components/layout/NotificationCenter";
 import { TitleBarActivityNav } from "@/components/layout/TitleBarActivityNav";
 import { MoodButton } from "@/components/layout/MoodButton";
 import { AppLogo } from "./AppLogo";
+import { APP_DISPLAY_NAME } from "@/lib/platform";
 
 const appWindow = getCurrentWindow();
 
@@ -57,7 +58,7 @@ export function CustomTitleBar() {
         <div className="app-brand window-titlebar__brand">
           <AppLogo variant="titlebar" />
           <div className="window-titlebar__titles">
-            <span className="window-titlebar__app-name">LazyTerm</span>
+            <span className="window-titlebar__app-name">{APP_DISPLAY_NAME}</span>
           </div>
           <MoodButton />
         </div>

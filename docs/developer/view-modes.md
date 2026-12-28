@@ -47,7 +47,7 @@ type ViewMode = "normal" | "focus" | "immersive";
 
 ## 快捷键与切换规则
 
-桌面版和 Demo 的 `App` 通过 `useViewMode(true)` 在当前窗口捕获键盘事件。其他组件读取视图状态时不重复监听。窗口有焦点且没有菜单、弹窗或输入法组字占用按键时，按以下规则切换。
+桌面版和 Prototype 的 `App` 通过 `useViewMode(true)` 在当前窗口捕获键盘事件。其他组件读取视图状态时不重复监听。窗口有焦点且没有菜单、弹窗或输入法组字占用按键时，按以下规则切换。
 
 - `F11`：当前不是 `immersive` 时进入 `immersive`；已在 `immersive` 时返回 `normal`。
 - `Ctrl/Command + Shift + F`：当前不是 `focus` 时进入 `focus`；已在 `focus` 时返回 `normal`。

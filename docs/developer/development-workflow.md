@@ -4,7 +4,7 @@
 
 ## 先改 SPEC
 
-按 [项目 SPEC 的修改顺序](../../SPEC.md#修改顺序) 工作。第一处修改写在主责条款中，补齐关联规则与英文镜像后再动实现。下文列出的协议、IPC、持久化和文档步骤都在此之后。提交前对照编号说明哪些行为改变、哪些保持不变，以及仍需人工确认的范围。
+先按 [CORE-07](../../SPEC.md#core-07) 和[开发管理规范](../process/README.md)确认需求阶段、修订与评审范围。候选设计先写中文需求 SPEC，涉及交互时用隔离的 Prototype 评审。正式开发按[产品 SPEC 修改顺序](../../SPEC.md#修改顺序)先更新中文主责条款与英文镜像，再进行下文的协议、IPC、持久化和文档工作。按编号报告变更、保持项和剩余人工验收范围。
 
 按 [CORE-06](../../SPEC.md#core-06) 从变更对象反查当前使用方、独立实现和局部覆盖，再用[全局联动修改清单](../spec/change-impact.md)查漏。修改连接字段时追踪读写和消费方，按 [LINK-01](../spec/change-impact.md#link-01) 核对新建、快速连接、编辑、保存后启动、重连、快照与导入。交付时按[示例](../spec/change-impact.md#交付示例)区分已同步、保持差异和未验证的路径。
 
@@ -34,7 +34,7 @@ npm run lint
 cargo check --manifest-path .\src-tauri\Cargo.toml
 ```
 
-桌面端通过 `npm run tauri:dev` 或直接运行 `tauri dev` 时，应用标识为 `com.lazy.term.dev`。按[PLAT-01](../spec/platform.md#plat-01)，开发版使用独立的应用数据目录，首次切换不会自动导入旧配置。安装版、Demo 和移动端的标识保持不变。
+桌面端通过 `npm run tauri:dev` 或直接运行 `tauri dev` 时，应用标识为 `com.lazy.term.dev`。按[PLAT-01](../spec/platform.md#plat-01)，开发版使用独立的应用数据目录，首次切换不会自动导入旧配置。安装版和移动端标识不变。[LazyTerm Prototype](../prototype.md) 使用 `com.lazy.term.prototype`，从 `npm run tauri:dev:prototype` 进入。原型前端检查使用 `tsc -p tsconfig.prototype.json --noEmit`。
 
 Windows 原生 RDP sidecar：
 
@@ -53,7 +53,7 @@ npm run tauri:build
 
 ## 验证约定
 
-默认验证只使用编译和静态检查：
+AI 按 [AGENTS.md](../../AGENTS.md#验证约定) 进行代码审查与适用的编译检查。以下同时列出维护者可用的检查。G3 记录实际结果，G4 由用户[人工验收](../process/acceptance.md)。
 
 - TypeScript：`tsc --noEmit`
 - Rust：`cargo check`
@@ -137,13 +137,13 @@ UI 不应直接调用协议 command；先扩展 Connector 或 Service。持久�
 - 中文索引：`docs/README.md`
 - 英文索引：`docs/en/README.md`
 
-修改已有文档时同步更新同路径的英文版。新增文档后更新两个索引，并在中英文文档顶部提供语言切换链接。根目录 README 只承载项目入口级信息，详细实现放在 `docs/`。
+产品与开发文档、[流程规范和模板](../process/README.md)同步维护英文镜像、双语索引与语言切换链接。内部需求记录按[需求管理](../process/requirements.md)维护。根目录 README 只承载项目入口级信息，详细实现放在 `docs/`。
 
 历史记录类文档（许可证审计、发布清单）必须保留真实执行日期；仅翻译内容不能把旧审计标记为最新审计。
 
 ## 提交前
 
 1. 查看 `git status --short`，不要覆盖用户的无关改动。
-2. 对代码改动执行适当的 lint 与编译检查。
-3. 对文档执行 `git diff --check` 并检查本地相对链接。
+2. 对代码改动执行适用的编译检查，维护者按需执行 lint。
+3. 审阅文档差异和本地相对链接，维护者提交前执行 `git diff --check`。
 4. 提交前查看 staged diff；commit message 使用中文，准确描述实际变化。

@@ -177,7 +177,7 @@ export function ProxySettings() {
   const { t } = useI18n();
   return (
     <div className="flex flex-col gap-6">
-      {(IS_UPDATE_SUPPORTED || IS_DESKTOP) && import.meta.env.MODE !== "demo" && (
+      {(IS_UPDATE_SUPPORTED || IS_DESKTOP) && import.meta.env.MODE !== "prototype" && (
         <SettingsSection title={t("应用代理")}>
           <AppProxyRow scope="default" label={t("应用默认代理")} />
           {IS_UPDATE_SUPPORTED && <AppProxyRow scope="updates" label={t("检查更新与下载")} />}

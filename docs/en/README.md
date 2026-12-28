@@ -21,7 +21,7 @@ Follow the [setup guide](./user/getting-started.md) to install LazyTerm and make
 
 ## Project SPEC
 
-The [SPEC index](../../SPEC_EN.md) defines product rules and the change sequence. Edit the owning Chinese clause and its English mirror before implementation.
+The [SPEC index](../../SPEC_EN.md) defines product rules. [CORE-07](../../SPEC_EN.md#core-07) distinguishes proposals from product clauses. Update the Chinese product SPEC and its English mirror before production implementation.
 
 | Topic | Chapters |
 | --- | --- |
@@ -30,6 +30,7 @@ The [SPEC index](../../SPEC_EN.md) defines product rules and the change sequence
 | Sessions | [Workspaces and layout](./spec/workspace.md) · [Connections and recovery](./spec/connections.md) |
 | Interaction | [Character terminals](./spec/terminal.md) · [Remote desktops](./spec/remote-desktop.md) |
 | Data | [File transfers](./spec/sftp.md) · [Credentials and sync](./spec/data.md) |
+| Desktop prototype | [Demos, previews and isolation](./spec/prototype.md) · [Launch and usage](./prototype.md) |
 | Other | [AI chat and session control](./spec/ai.md) · [Platforms and releases](./spec/platform.md) |
 
 ## Developer Documentation
@@ -41,6 +42,8 @@ The [SPEC index](../../SPEC_EN.md) defines product rules and the change sequence
 | [SSH sharing, collaboration and handoff (proposal)](./developer/ssh-session-collaboration.md) | Agent-first delivery plan, history, gateway and independent handoff |
 | [Windows development setup](./developer/development-setup-windows.md) | Toolchains, native dependencies, environment variables, and setup scripts |
 | [iOS development guide](../developer/ios.md) (Chinese) | Device and simulator builds, signing, and debugging |
+| [Development process](./process/README.md) | [Lifecycle and reviews](./process/lifecycle.md) · [Requirements](./process/requirements.md) · [Prototype](./process/prototype.md) · [Development](./process/development.md) · [Manual acceptance](./process/acceptance.md) |
+| Templates | [Requirement SPEC](./process/templates/SPEC.md) · [Prototype review](./process/templates/PROTOTYPE.md) · [Technical design](./process/templates/DESIGN.md) · [Acceptance record](./process/templates/ACCEPTANCE.md) |
 | [Development workflow](./developer/development-workflow.md) | Daily commands, verification rules, protocol extensions, and bilingual documentation |
 | [Release process](./developer/release-process.md) | Version synchronization, GitHub Release gates, one-way Gitee mirroring, checksums, and provenance |
 | [RDP architecture](./developer/rdp-architecture.md) | FreeRDP, MsTscAx sidecar, connection state, and performance paths |
@@ -52,5 +55,5 @@ The [SPEC index](../../SPEC_EN.md) defines product rules and the change sequence
 
 - `docs/user/` and `docs/developer/` contain the Simplified Chinese source documentation.
 - `docs/en/user/` and `docs/en/developer/` mirror the Chinese structure in English.
-- When adding or changing a document, update its language counterpart and both documentation indexes.
+- Mirror product, development and process documentation and templates in English and update both indexes. Follow [requirements](./process/requirements.md) for internal records in `docs/requirements/`.
 - Historical audits and release checklists must retain their actual execution dates. Translation or formatting work does not make an old audit current.

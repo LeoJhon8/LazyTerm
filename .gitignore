@@ -36,5 +36,9 @@ src-tauri/native/msrdpax-host/.vs/
 
 # Local Superpowers design previews
 .superpowers/
+# Prototype artifacts
+dist-prototype/
+src-tauri/target-prototype/
+# Keep pre-migration artifacts out of version control
 dist-demo/
 src-tauri/target-demo/

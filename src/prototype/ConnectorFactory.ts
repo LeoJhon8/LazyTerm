@@ -3,7 +3,7 @@ export type { SessionCreationData } from '../connectors/ConnectorFactory';
 import type { ITerminalConnector, ConnectionStateEvent, SessionConnector } from '@/types/terminal';
 import { HOME, filesFor, listDirectory, normalizePath } from './filesystem';
 
-class DemoTerminalConnector implements ITerminalConnector {
+export class PrototypeTerminalConnector implements ITerminalConnector {
   readonly protocol: ITerminalConnector['protocol'];
   isConnected = false;
   private closed = false;
@@ -18,7 +18,9 @@ class DemoTerminalConnector implements ITerminalConnector {
   private host: string;
   private startup?: string;
 
-  constructor(data: SessionCreationData) {
+  constructor(data: SessionCreationData, previous?: SessionConnector) {
+    // A review interruption must not submit a draft as a terminal command.
+    if (previous instanceof PrototypeTerminalConnector) this.input = previous.input;
     this.protocol = data.type as ITerminalConnector['protocol'];
     this.host = data.config?.sshConfig?.host || 'local.demo';
     this.startup = data.config?.sshConfig?.startupCommand ?? data.config?.startupCommand;
@@ -39,15 +41,27 @@ class DemoTerminalConnector implements ITerminalConnector {
     if (this.host === 'auth-failed.demo') {
       this.emit({ phase: 'failed', stage: 'authentication', failure: {
         code: 'AUTH_REJECTED', category: 'authentication', stage: 'authentication', retryable: false,
-        technicalDetails: 'Demo scenario: authentication rejected',
+        technicalDetails: 'Prototype scenario: authentication rejected',
       } });
-      throw new Error('Demo scenario: authentication rejected');
+      throw new Error('Prototype scenario: authentication rejected');
     }
     this.isConnected = true;
     this.emit({ phase: 'connected', stage: 'steady', health: 'healthy' });
-    this.print('\r\n\x1b[36mLazyTerm Demo — simulated terminal\x1b[0m\r\nType help for supported commands. No commands run on your computer.\r\n\r\n');
+    this.print('\r\n\x1b[36mLazyTerm Prototype — simulated terminal\x1b[0m\r\nType help for supported commands. No commands run on your computer.\r\n\r\n');
     this.prompt();
-    if (this.startup) this.write(this.startup.replace(/\r?\n/g, '\r') + '\r');
+    if (this.input) this.print(this.input);
+    else if (this.startup) this.write(this.startup.replace(/\r?\n/g, '\r') + '\r');
+  }
+  interrupt(fromCommand = false) {
+    if (!this.isConnected || this.closed) return false;
+    if (!fromCommand) this.print('\r\n');
+    this.print('Prototype: connection interrupted; automatic reconnect will follow.\r\n');
+    this.isConnected = false;
+    this.emit({ phase: 'disconnected', stage: 'steady', failure: {
+      code: 'REMOTE_CLOSED', category: 'network', stage: 'steady', retryable: true,
+      technicalDetails: 'Prototype disconnection requested',
+    } });
+    return true;
   }
   close() {
     this.closed = true;
@@ -63,7 +77,7 @@ class DemoTerminalConnector implements ITerminalConnector {
     if (this.pending) { handler(this.pending); this.pending = ''; }
     return () => { if (this.output === handler) this.output = null; };
   }
-  resize(_cols: number, _rows: number) { /* xterm owns the demo viewport. */ }
+  resize(_cols: number, _rows: number) { /* xterm owns the prototype viewport. */ }
   write(data: string | Uint8Array) {
     if (!this.isConnected || this.closed) return;
     const text = typeof data === 'string' ? data : new TextDecoder().decode(data);
@@ -121,11 +135,9 @@ class DemoTerminalConnector implements ITerminalConnector {
         case 'uptime': out('09:00:00 up 7 days, 2 users, load average: 0.12, 0.18, 0.09 (simulated)'); break;
         case 'ps': out('USER   PID  %CPU  %MEM COMMAND\ndemo  1024   0.2   1.4 demo-web\ndemo  1025   0.1   0.8 demo-worker'); break;
         case 'demo-disconnect':
-          out('Demo: connection interrupted; automatic reconnect will follow.');
-          this.isConnected = false;
-          this.emit({ phase: 'disconnected', stage: 'steady', failure: { code: 'REMOTE_CLOSED', category: 'network', stage: 'steady', retryable: true, technicalDetails: 'Demo disconnection requested' } });
+          this.interrupt(true);
           break;
-        default: out(`Demo: unsupported command "${command}". Type help.`);
+        default: out(`Prototype: unsupported command "${command}". Type help.`);
       }
     } catch (error) { out(String(error)); }
   }
@@ -134,8 +146,8 @@ class DemoTerminalConnector implements ITerminalConnector {
 export function createConnector(
   data: SessionCreationData,
   _sessionId: string,
-  _automaticReconnectFrom?: SessionConnector,
+  automaticReconnectFrom?: SessionConnector,
 ): SessionConnector {
-  if (data.type !== 'ssh' && data.type !== 'local') throw new Error('Demo supports SSH and simulated local terminals only.');
-  return new DemoTerminalConnector(data);
+  if (data.type !== 'ssh' && data.type !== 'local') throw new Error('Prototype supports SSH and simulated local terminals only.');
+  return new PrototypeTerminalConnector(data, automaticReconnectFrom);
 }

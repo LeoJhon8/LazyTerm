@@ -8,7 +8,7 @@
 | --- | --- |
 | [连接表单](#link-01) · [会话树与工作区](#link-02) · [协议与连接状态](#link-03) | [凭据、SSH 与 tmux](#link-04) · [配置与迁移](#link-09) |
 | [终端与命令](#link-05) · [远程桌面](#link-06) · [SFTP](#link-07) · [AI](#link-08) | 输入目标、连接替换、面板切换和关闭时，回查 [工作区](#link-02) 和 [连接状态](#link-03) |
-| 所有涉及设置、界面、平台、原生能力或交付的改动 | [设置与界面](#link-10) · [移动端](#link-11) · [IPC、原生依赖与 Demo](#link-12) · [更新、发布与文档](#link-13) |
+| 所有涉及设置、界面、平台、原生能力或交付的改动 | [设置与界面](#link-10) · [移动端](#link-11) · [IPC、原生依赖与 Prototype](#link-12) · [更新、发布与文档](#link-13) |
 
 **使用方法。** 命中多行时合并检查。沿一个字段、动作或事件，从所有入口追到读取、执行、写入和再次打开，再从消费者反查生产者。删除或更名时同时查旧名称、存储键、事件名、兼容分支和文案。例外需要业务条款、平台限制或明确需求作为依据。
 
@@ -154,7 +154,7 @@
 3. **按用途归类。** 按 [UI-09](./frontend-design.md#ui-09) 分别核对完整视觉反馈与布局。逐项比较同类操作的触发、反馈和退出条件，尤其检查额外的伪元素、标记、描边和阴影。布局差异不能推导出状态样式例外。保留视觉差异需引用主责条款和具体依据。
 4. **在共用处修改。** 核对主题、平台、浮层和组合状态，检查共用变量的其他用途。交付时说明复用范围、独立覆盖、保留差异、布局是否变化及未验证项。
 
-对每种基础交互，从状态来源逐一追到所有展示入口，包括同一状态派生出的值、不同平台、显示模式、溢出菜单和 Demo。核对进入、切换、取消、刷新、删除和重新打开时的反馈。即使某入口没有任何状态样式，也要检查。行为差异单列，样式调整不改变行为。
+对每种基础交互，从状态来源逐一追到所有展示入口，包括同一状态派生出的值、不同平台、显示模式、溢出菜单和 Prototype。核对进入、切换、取消、刷新、删除和重新打开时的反馈。即使某入口没有任何状态样式，也要检查。行为差异单列，样式调整不改变行为。
 
 - 调整输入焦点时，从“正在编辑哪个字段”出发，同时查 `:focus`、`:focus-visible`、`:focus-within`、`ring`、`outline` 和本地焦点状态。核对单个输入框与组合输入框的外层边界、内部按钮及错误提示，避免出现双重轮廓或焦点消失。
 - 调整选中态时，从“当前选了哪个对象、视图、模式或取值”出发，追踪 `selected`、`active`、`current`、`checked`、`mode`、`value` 等实际状态及其消费者。例如沿 `activeTabId` 核对所有标签展示和切换菜单，区分当前选择与拖动、按下或临时高亮。
@@ -184,17 +184,21 @@
 
 ## LINK-12
 
-**IPC、原生依赖与 Demo**　[CORE-02、CORE-03](../../SPEC.md#全局约束) · [PLAT-01](./platform.md#plat-01) · [开发工作流](../developer/development-workflow.md)
+按 [CORE-07](../../SPEC.md#core-07)、[原型管理](../process/prototype.md)和 [PROTO-01 至 04](./prototype.md) 核对同一 Prototype 中的产品演示与候选交互。记录可演示范围、隔离方式、正式版保持不变的入口和须真实环境验收的差异。交付时复核共享界面和独立实现。
+
+**IPC、原生依赖与 Prototype**　[CORE-02、CORE-03](../../SPEC.md#全局约束) · [PLAT-01](./platform.md#plat-01) · [开发工作流](../developer/development-workflow.md)
 
 | 触发点 | 联动检查 | 保留的差异与验收结果 |
 | --- | --- | --- |
-| 应用标识或数据目录 | Tauri 配置、[启动入口](../../src-tauri/src/lib.rs)、WebView 用户数据、[本地配置](./data.md#data-01)和更新缓存 | 按 PLAT-01 核对桌面 Dev 与安装版的目录隔离，分别检查 Demo、移动端和发布包标识 |
+| 应用标识或数据目录 | Tauri 配置、[启动入口](../../src-tauri/src/lib.rs)、WebView 用户数据、[本地配置](./data.md#data-01)和更新缓存 | 按 PLAT-01 核对桌面 Dev 与安装版的目录隔离，分别检查 Prototype、移动端和发布包标识 |
 | Tauri 命令、事件、通道或错误 | TS 类型、Connector/Service、[tauri.ts](../../src/services/tauri.ts)、Rust 参数、`types.rs`、`protocol/mod.rs`、[lib.rs](../../src-tauri/src/lib.rs)、[capabilities](../../src-tauri/capabilities/)、前后端日志与错误映射 | 检查字段命名、可选值、二进制格式、调用顺序、监听注册/解除、会话隔离、取消和资源释放。逐平台核对注册和权限，不为未使用的平台扩大权限 |
 | 错误码和诊断 | Rust `error.rs`、`logging.rs`、前端 `logger.ts`、`errorUtils.ts`、`connectionErrors.ts`、[connectionErrorService.ts](../../src/services/connectionErrorService.ts)、状态提示与排障文档 | 追踪错误分类到重试决策、用户提示与技术详情。翻译不改变分类，敏感数据不进入日志或错误详情 |
 | 依赖、原生库、FFI 与 sidecar | `package.json`、`Cargo.toml`、对应锁文件、`build.rs`、包装层、原生进程协议、各平台 Tauri 配置、[准备和打包脚本](../../scripts/)、CI、[第三方声明](../../THIRD_PARTY_NOTICES.md) | 区分 Windows 运行库和 sidecar、macOS 动态库、Linux 源码依赖和移动条件编译。检查架构、随包文件、运行时查找、退出与许可 |
-| 共用 UI 或服务接口 | [vite.config.ts](../../vite.config.ts) 的 Demo 入口和别名、[src/demo](../../src/demo/)、`tauri.demo.conf.json`、Rust `demo` feature、[Demo 说明](../demo.md) | 核对连接器、SFTP、存储、Git、插件、通知和更新的替代路径。Demo 保留独立数据与能力边界，不能因复用 UI 接通真实协议或外部服务 |
+| 共用 UI 或服务接口 | [vite.config.ts](../../vite.config.ts) 的 Prototype 入口和别名、[src/prototype](../../src/prototype/)、`tauri.prototype.conf.json`、Rust `prototype` feature、[Prototype 说明](../prototype.md) | 核对连接器、SFTP、存储、Git、插件、通知和更新的替代路径。Prototype 保留独立数据与能力边界，不能因复用 UI 接通真实协议或外部服务 |
 
 ## LINK-13
+
+调整开发管理规则时联查 [CORE-07](../../SPEC.md#core-07)、[协作规则](../../AGENTS.md)、[阶段与模板](../process/README.md)、开发工作流、贡献指南、PR 模板和中英文索引。核对第一处修改、确认权限、裁剪条件、验收事实和跨会话恢复是否一致。
 
 [应用代理](./platform.md#plat-03)联查代理管理、本机偏好、保险库、自动与手动检查、备用清单、原生下载和 AI 对话及接管。核对系统、直连、独立覆盖、偏好损坏、长凭据、IPv6、Android 系统选择、保险库解锁、代理失败分类、取消下载与超时清理，SSH 与 Git 分开处理。
 

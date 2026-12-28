@@ -75,7 +75,7 @@ Start with a bounded memory buffer segmented by size and time. Section 9 leaves 
 - **Recipient.** Accept or decline in the gateway inbox. Invitations contain minimal metadata. Open an isolated shared view after acceptance. It provides no local SSH profile, SFTP access, credential copying or original assistant permissions.
 - **In session.** Show the operator, viewers and active source. Support requests, grants, revocation and ending a share. Browsing history preserves focus. Only the operator resizes the remote PTY. Viewers scale locally. Distinguish syncing, stay online, hosting status unknown, hosted and safe to shut down, and recipient accepted.
 - **Close and restore.** Distinguish leaving a view, closing the source tab, ending sharing, releasing hosting and terminating remote work. Explain the impact of closing ordinary SSH. Pins, templates and restore snapshots exclude collaboration tokens. Restarting must never republish a session.
-- **Platforms.** Start with desktop SSH. Evaluate mobile suspension, network switching and touch input separately. Keep Demo isolated. Follow [UI-09](../spec/frontend-design.md#ui-09) for disabled reasons, busy states, cancellation and focus.
+- **Platforms.** Start with desktop SSH. Evaluate mobile suspension, network switching and touch input separately. Keep Prototype isolated. Follow [UI-09](../spec/frontend-design.md#ui-09) for disabled reasons, busy states, cancellation and focus.
 
 <a id="gateway"></a>
 ## 4. Internal gateway

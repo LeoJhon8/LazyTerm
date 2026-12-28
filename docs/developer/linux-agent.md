@@ -95,7 +95,7 @@ cargo install --locked --path ./agent --root "$HOME/.local"
 
 ## 仓库与实现
 
-[agent/](../../agent/) 随 LazyTerm 同仓管理与审查。单独的 Cargo 清单和锁文件用于隔离 Linux 依赖，无需 Tauri、WebView 或桌面依赖。发布随主项目管理。Demo 与 iOS 不内置 Agent。
+[agent/](../../agent/) 随 LazyTerm 同仓管理与审查。单独的 Cargo 清单和锁文件用于隔离 Linux 依赖，无需 Tauri、WebView 或桌面依赖。发布随主项目管理。Prototype 与 iOS 不内置 Agent。
 
 - [前台](../../agent/src/linux/client.rs) 管理原始终端模式、窗口尺寸、分离和信号处理。[宿主](../../agent/src/linux/host.rs) 与原 SSH 终端分离，持有 PTY 主端并监视 Shell 退出。
 - [本地协议](../../agent/src/linux/mod.rs) 使用 Linux 抽象 Unix socket、`SOCK_SEQPACKET` 和双向 `SO_PEERCRED` 用户校验。名称用于定位，网络端口和网关均不参与。管理请求使用单独的同用户套接字。实时输入输出各暂存一帧，恢复时按帧发送有限的屏幕快照。会话结束时内核释放 socket 名称。

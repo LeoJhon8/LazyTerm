@@ -1,3 +1,5 @@
+export const APP_DISPLAY_NAME = import.meta.env.MODE === "prototype" ? "LazyTerm Prototype" : "LazyTerm";
+
 export const IS_ANDROID = typeof navigator !== "undefined"
   && /\bAndroid\b/i.test(navigator.userAgent);
 

@@ -21,7 +21,7 @@
 
 ## 项目 SPEC
 
-[SPEC 总览](../SPEC.md) 管理产品规则和修改顺序。修改时先更新主责条款和英文镜像，再改实现。
+[SPEC 总览](../SPEC.md) 管理产品规则。[CORE-07](../SPEC.md#core-07) 区分候选需求与正式产品条款，正式实现前先更新中文产品规格和英文镜像。
 
 | 主题 | 相关分册 |
 | --- | --- |
@@ -30,6 +30,7 @@
 | 会话 | [工作区与布局](./spec/workspace.md) · [连接与重连](./spec/connections.md) |
 | 交互 | [字符终端](./spec/terminal.md) · [远程桌面](./spec/remote-desktop.md) |
 | 数据 | [文件传输](./spec/sftp.md) · [凭据与配置同步](./spec/data.md) |
+| 桌面原型 | [演示、预览与隔离](./spec/prototype.md) · [启动与操作指南](./prototype.md) |
 | 其他 | [AI 对话与会话接管](./spec/ai.md) · [平台与发布](./spec/platform.md) |
 
 ## 开发者文档
@@ -41,6 +42,8 @@
 | [SSH 会话共享、协作与移交（设计草案）](./developer/ssh-session-collaboration.md) | Agent 优先的实施计划、历史输出、内网网关与独立移交 |
 | [Windows 开发环境](./developer/development-setup-windows.md) | Windows 工具链、原生依赖、环境变量与初始化脚本 |
 | [iOS 开发说明](./developer/ios.md) | 真机与模拟器构建、签名和调试 |
+| [开发管理规范](./process/README.md) | [生命周期与评审](./process/lifecycle.md) · [需求](./process/requirements.md) · [原型](./process/prototype.md) · [开发](./process/development.md) · [人工验收](./process/acceptance.md) |
+| 需求模板 | [需求 SPEC](./process/templates/SPEC.md) · [原型评审](./process/templates/PROTOTYPE.md) · [技术设计](./process/templates/DESIGN.md) · [验收记录](./process/templates/ACCEPTANCE.md) |
 | [开发工作流](./developer/development-workflow.md) | 日常命令、验证规则、协议扩展和双语文档维护 |
 | [发布流程](./developer/release-process.md) | 版本同步、GitHub Release 门禁、Gitee 单向镜像、校验和与来源证明 |
 | [RDP 架构](./developer/rdp-architecture.md) | FreeRDP、MsTscAx sidecar、连接状态和性能路径 |
@@ -52,5 +55,5 @@
 
 - `docs/user/` 面向使用者，避免依赖内部实现才能理解的说明。
 - `docs/developer/` 面向维护者，记录架构边界、构建依赖和变更约束。
-- `docs/en/` 与中文目录保持相同结构；新增或修改文档时应同步更新对应英文版和两份索引。
+- `docs/en/` 镜像产品、开发和流程文档及模板，新增或修改时同步英文版和两份索引。`docs/requirements/` 内部档案按[需求管理](./process/requirements.md)维护。
 - 历史审计、发布清单等记录应保留实际执行日期，不应仅因翻译或排版修改而刷新日期。

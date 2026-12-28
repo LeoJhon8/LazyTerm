@@ -4,7 +4,7 @@
 
 ## Edit the SPEC first
 
-Follow the [project SPEC change sequence](../../../SPEC_EN.md#change-sequence). Make the first edit in the owning Chinese clause. Update related clauses and the English mirror before implementation. The protocol, IPC, storage and documentation steps below follow that edit. Before submitting, identify changed and preserved behavior by clause ID and note any remaining manual checks.
+Use [CORE-07](../../../SPEC_EN.md#core-07) and the [development process](../process/README.md) to identify the stage, revision and approval scope. Write proposals in the Chinese requirement SPEC first. Review interactions in the isolated Prototype. For production work, follow the [product SPEC change sequence](../../../SPEC_EN.md#change-sequence). Update Chinese clauses and English mirrors before the protocol, IPC, storage and documentation work below. Report changes, invariants and pending manual checks by ID.
 
 Under [CORE-06](../../../SPEC_EN.md#core-06), trace the change to current consumers, independent implementations and overrides. Use the [change impact checklist](../spec/change-impact.md) to catch omissions. For a connection field, trace reads, writes and consumers. Check New Connection, Quick Connect, Edit, saved launches, reconnect, snapshots and import under [LINK-01](../spec/change-impact.md#link-01). Use the [reporting example](../spec/change-impact.md#reporting-example) to distinguish updates, preserved differences and unverified paths.
 
@@ -34,7 +34,7 @@ npm run lint
 cargo check --manifest-path .\src-tauri\Cargo.toml
 ```
 
-On desktop, both `npm run tauri:dev` and `tauri dev` use `com.lazy.term.dev`. Under [PLAT-01](../spec/platform.md#plat-01), Dev uses a separate application data directory and does not automatically import previous settings on first launch. The installed app, Demo and mobile keep their existing identifiers.
+On desktop, both `npm run tauri:dev` and `tauri dev` use `com.lazy.term.dev`. Under [PLAT-01](../spec/platform.md#plat-01), Dev uses a separate application data directory and does not automatically import previous settings on first launch. The installed and mobile apps keep their identifiers. [LazyTerm Prototype](../prototype.md) uses `com.lazy.term.prototype`. Start it with `npm run tauri:dev:prototype` and check the frontend with `tsc -p tsconfig.prototype.json --noEmit`.
 
 Native Windows RDP sidecar:
 
@@ -53,7 +53,7 @@ This command runs `scripts/update-version.js` first and therefore changes versio
 
 ## Verification Rules
 
-Default verification uses compilation and static checks:
+AI follows [AGENTS.md](../../../AGENTS.md#验证约定) for review and applicable compile checks. The list also includes maintainer tools. Record actual results at G3 and user [manual acceptance](../process/acceptance.md) at G4.
 
 - TypeScript: `tsc --noEmit`
 - Rust: `cargo check`
@@ -137,13 +137,13 @@ See [Architecture design](./architecture.md#adding-a-protocol).
 - Chinese index: `docs/README.md`
 - English index: `docs/en/README.md`
 
-Update the English counterpart when changing a Chinese document. New documents require both indexes and language-switch links at the top of each version. Root READMEs should remain project entry points; implementation details belong in `docs/`.
+Keep English mirrors, both indexes and language switches aligned for product and development documents, [process guides and templates](../process/README.md). Follow [requirements](../process/requirements.md) for internal records. Root READMEs provide navigation. Keep implementation details in `docs/`.
 
 Historical records such as license audits and release checklists must retain real execution dates. Translation alone does not make an old audit current.
 
 ## Before Committing
 
 1. Inspect `git status --short` and preserve unrelated user changes.
-2. Run appropriate lint and compile checks for code changes.
-3. Run `git diff --check` and validate local links for documentation changes.
+2. Run applicable compile checks for code changes. Maintainers can also run lint.
+3. Review document changes and local links. Maintainers run `git diff --check` before committing.
 4. Inspect the staged diff before committing. Commit messages should follow the repository's Chinese commit-message convention and describe the actual change.

@@ -52,7 +52,7 @@ export function isSshConfig(config: SessionNode["config"]): config is SSHConfig 
 }
 
 export function useBackgroundChildren(node?: SessionNode) {
-  const config = import.meta.env.MODE !== "demo" && node?.type === "ssh" && isSshConfig(node.config)
+  const config = import.meta.env.MODE !== "prototype" && node?.type === "ssh" && isSshConfig(node.config)
     ? node.config
     : undefined;
   const credentialUsername = useCredentialsStore((state) => state.getCredential(config?.credentialId)?.username);

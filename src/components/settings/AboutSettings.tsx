@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { IS_UPDATE_SUPPORTED } from "@/config/update-config";
 import { useI18n } from "@/i18n";
 import { notifyUpdateAvailable } from "@/hooks/useUpdateNotification";
-import { IS_ANDROID } from "@/lib/platform";
+import { APP_DISPLAY_NAME, IS_ANDROID } from "@/lib/platform";
 import { appRequestError, resolveAppRoute } from "@/services/appProxy";
 import { checkForUpdate, getCurrentAppVersion } from "@/services/updateService";
 
@@ -222,7 +222,7 @@ export function AboutSettings() {
                 <div>
                   <div className="app-brand text-base font-semibold">
                     <AppLogo variant="about" />
-                    LazyTerm
+                    {APP_DISPLAY_NAME}
                   </div>
                   <div className="text-xs text-muted-foreground mt-0.5">{t("当前版本：{version}", { version: displayedVersion })}</div>
                 </div>

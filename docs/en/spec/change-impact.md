@@ -8,7 +8,7 @@
 | --- | --- |
 | [Connection forms](#link-01) · [Session tree and workspaces](#link-02) · [Protocols and connection state](#link-03) | [Credentials, SSH and tmux](#link-04) · [Configuration and migration](#link-09) |
 | [Terminals and commands](#link-05) · [Remote desktops](#link-06) · [SFTP](#link-07) · [AI](#link-08) | Revisit [workspaces](#link-02) and [connection state](#link-03) for input targeting, connection replacement, pane changes and closure |
-| Any change involving settings, UI, platforms, native capabilities or distribution | [Settings and UI](#link-10) · [Mobile](#link-11) · [IPC, native dependencies and Demo](#link-12) · [Updates, releases and documentation](#link-13) |
+| Any change involving settings, UI, platforms, native capabilities or distribution | [Settings and UI](#link-10) · [Mobile](#link-11) · [IPC, native dependencies and Prototype](#link-12) · [Updates, releases and documentation](#link-13) |
 
 **How to use this list.** Combine all matching rows. Trace a field, action or event from every entry point through reads, execution, writes and reopening. Trace consumers back to producers. For removals and renames, also check old names, storage keys, events, compatibility paths and copy. Ground exceptions in a feature clause, platform constraint or explicit requirement.
 
@@ -154,7 +154,7 @@ For [SSH proxies](./connections.md#ssh-04), check settings, all three forms, cre
 3. **Group by purpose.** Review complete visual feedback separately from layout under [UI-09](./frontend-design.md#ui-09). Compare triggers, feedback and exit conditions for equivalent actions, including extra pseudo-elements, markers, borders and shadows. Layout differences alone cannot justify a state style exception. Cite the owning clause and specific reason for each exception.
 4. **Update the shared implementation.** Review themes, platforms, overlays and overlapping states. Check unrelated uses of shared tokens. Report shared coverage, independent overrides, intentional differences, layout impact and outstanding verification.
 
-For every basic interaction, trace the state from its source to every presentation, including derived values, platforms, display modes, overflow menus and the demo. Check feedback on entry, switching, cancellation, refresh, deletion and reopening. Include consumers that show no feedback. Report behavioral differences separately and preserve behavior during visual changes.
+For every basic interaction, trace the state from its source to every presentation, including derived values, platforms, display modes, overflow menus and the prototype. Check feedback on entry, switching, cancellation, refresh, deletion and reopening. Include consumers that show no feedback. Report behavioral differences separately and preserve behavior during visual changes.
 
 - For input focus, start with which field the user is editing. Check `:focus`, `:focus-visible`, `:focus-within`, `ring`, `outline` and local focus state. Compare standalone inputs with composite field boundaries, internal buttons and error messages to avoid duplicate or missing focus indicators.
 - For selection, identify which object, view, mode or value remains chosen. Trace states such as `selected`, `active`, `current`, `checked`, `mode` and `value` to their consumers. For example, follow `activeTabId` to all tab presentations and switch menus. Distinguish the current choice from dragging, pressing and temporary highlighting.
@@ -184,17 +184,21 @@ For every basic interaction, trace the state from its source to every presentati
 
 ## LINK-12
 
-**IPC, native dependencies and Demo**　[CORE-02 and CORE-03](../../../SPEC_EN.md#shared-constraints) · [PLAT-01](./platform.md#plat-01) · [Development workflow](../developer/development-workflow.md)
+Under [CORE-07](../../../SPEC_EN.md#core-07), [prototype rules](../process/prototype.md) and [PROTO-01 to 04](./prototype.md), review product demonstrations and candidate interactions in the same Prototype. Record scope, isolation, unaffected production entry points and gaps requiring real environments. Recheck shared UI and independent implementations at delivery.
+
+**IPC, native dependencies and Prototype**　[CORE-02 and CORE-03](../../../SPEC_EN.md#shared-constraints) · [PLAT-01](./platform.md#plat-01) · [Development workflow](../developer/development-workflow.md)
 
 | Trigger | Review together | Differences and expected outcomes |
 | --- | --- | --- |
-| Application identifier or data directory | Tauri configuration, [startup](../../../src-tauri/src/lib.rs), WebView user data, [local configuration](./data.md#data-01) and update cache | Check desktop Dev and installed app directory separation under PLAT-01. Check Demo, mobile and release package identifiers separately |
+| Application identifier or data directory | Tauri configuration, [startup](../../../src-tauri/src/lib.rs), WebView user data, [local configuration](./data.md#data-01) and update cache | Check desktop Dev and installed app directory separation under PLAT-01. Check Prototype, mobile and release package identifiers separately |
 | Tauri command, event, channel or error | TS types, Connector/Service, [tauri.ts](../../../src/services/tauri.ts), Rust arguments, `types.rs`, `protocol/mod.rs`, [lib.rs](../../../src-tauri/src/lib.rs), [capabilities](../../../src-tauri/capabilities/), logs and error mappings on both sides | Check names, optional fields, binary formats, ordering, listener registration/removal, session isolation, cancellation and cleanup. Check registration and permissions by platform. Avoid expanding permissions on platforms that do not use the capability |
 | Error codes and diagnostics | Rust `error.rs` and `logging.rs`, frontend `logger.ts`, `errorUtils.ts`, `connectionErrors.ts`, [connectionErrorService.ts](../../../src/services/connectionErrorService.ts), status messages and troubleshooting | Follow error classes through retry policy, user feedback and technical details. Translations preserve classification. Keep sensitive data out of logs and error details |
 | Dependencies, native libraries, FFI and sidecars | `package.json`, `Cargo.toml`, matching lockfiles, `build.rs`, wrappers, native process protocol, platform Tauri configurations, [setup and packaging scripts](../../../scripts/), CI and [third-party notices](../../../THIRD_PARTY_NOTICES.md) | Distinguish Windows runtimes and sidecar, macOS dynamic libraries, Linux source dependencies and mobile conditional compilation. Check architecture, bundled files, runtime lookup, exit and licensing |
-| Shared UI or service interfaces | Demo entry and aliases in [vite.config.ts](../../../vite.config.ts), [src/demo](../../../src/demo/), `tauri.demo.conf.json`, Rust `demo` feature and [Demo guide in Chinese](../../demo.md) | Check alternate Connector, SFTP, storage, Git, plugin, notification and update paths. Preserve separate Demo data and capabilities. Shared UI must not connect Demo to real protocols or external services |
+| Shared UI or service interfaces | Prototype entry and aliases in [vite.config.ts](../../../vite.config.ts), [src/prototype](../../../src/prototype/), `tauri.prototype.conf.json`, Rust `prototype` feature and [Prototype guide](../prototype.md) | Check alternate Connector, SFTP, storage, Git, plugin, notification and update paths. Preserve separate Prototype data and capabilities. Shared UI must not connect Prototype to real protocols or external services |
 
 ## LINK-13
+
+For changes to development rules, review [CORE-07](../../../SPEC_EN.md#core-07), [agent instructions](../../../AGENTS.md), [stages and templates](../process/README.md), development workflow, contributor guide, PR template and both language indexes. Align first edits, approval authority, tailoring, acceptance evidence and session recovery.
 
 For the [app proxy](./platform.md#plat-03), check proxy management, device preferences, vault, manual and automatic checks, fallback manifests, native downloads, AI chat and takeover. Verify system and direct modes, overrides, corrupt preferences, long credentials, IPv6, Android system selection, vault unlock, proxy error classification, cancellation and timeout cleanup. SSH and Git remain independent.
 

@@ -6,42 +6,42 @@
 //! VNC 协议基于 LibVNCClient C 库实现，通过 FFI 与 Rust 集成。
 //! 需要系统安装 libvncclient 开发库才能构建。
 
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 mod error;
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 mod logging;
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 mod protocol;
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 mod state;
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 mod types;
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 mod utils;
 
 #[cfg(target_os = "android")]
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 mod android_ssh_background;
 #[cfg(target_os = "android")]
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 mod android_updater;
 
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 use std::collections::{HashMap, HashSet};
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 use std::sync::{Arc, Mutex as StdMutex};
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 use tokio::sync::Mutex as TokioMutex;
 
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 pub use error::into_tauri_result;
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 pub use error::AppError;
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 pub use error::AppResult;
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 pub use state::AppState;
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 pub use utils::{
     log_rdp_error, log_rdp_info, log_vnc_error, log_vnc_info, map_sftp_error, rdp_target_label,
     vnc_target_label,
@@ -49,9 +49,9 @@ pub use utils::{
 
 // 从 types 模块导入并重新导出纯数据类型
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 pub use crate::types::LocalTerminalSession;
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 pub use crate::types::{
     NativeHostRect, NativeRdpStateEventPayload, NativeRdpTraceEventPayload, RdpConnectConfig,
     RdpControlMsg, RdpKeyboardEventPayload, RdpPointerEventPayload, RdpSession,
@@ -65,7 +65,7 @@ pub use crate::types::{
 // --- 程序入口 ---
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
-#[cfg(not(feature = "demo"))]
+#[cfg(not(feature = "prototype"))]
 pub fn run() {
     logging::init();
 
@@ -247,13 +247,13 @@ pub fn run() {
         .expect("error while running tauri application");
 }
 
-// A Demo executable has no protocol command handlers or filesystem/HTTP/updater plugins.
-#[cfg(feature = "demo")]
+// A Prototype executable has no protocol command handlers or filesystem/HTTP/updater plugins.
+#[cfg(feature = "prototype")]
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init());
     builder
         .run(tauri::generate_context!())
-        .expect("error while running LazyTerm Demo");
+        .expect("error while running LazyTerm Prototype");
 }

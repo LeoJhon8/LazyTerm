@@ -6,7 +6,7 @@
 
 ## PLAT-01
 
-**桌面应用标识。** 桌面 Dev 版在 Tauri 创建窗口前使用 `com.lazy.term.dev`，安装版保留 `com.lazy.term`。两者同时运行时，按标识解析的应用目录各自独立，Windows 默认使用不同的 WebView2 用户数据目录。Dev 新目录为空时按首次启动处理，不迁移或删除旧数据，目录初始化失败时不回退到安装版目录。Demo 与移动端沿用各自的标识。
+**桌面应用标识。** 桌面 Dev 版在 Tauri 创建窗口前使用 `com.lazy.term.dev`，安装版保留 `com.lazy.term`。两者同时运行时，按标识解析的应用目录各自独立，Windows 默认使用不同的 WebView2 用户数据目录。Dev 新目录为空时按首次启动处理，不迁移或删除旧数据，目录初始化失败时不回退到安装版目录。[Prototype](./prototype.md#proto-01) 使用独立标识，移动端标识不变。
 
 **可用范围。** 先根据平台筛选入口，再按底层实际能力执行。桌面提供多协议工作区、SFTP、AI、配置备份和 Git 同步。移动端聚焦 SSH，不开放本地 Shell、Telnet、串口、RDP、VNC、SFTP、桌面分屏与模板、AI 或 Git 同步。
 
@@ -72,7 +72,7 @@
 
 安装包文件名保留 `LazyTerm`、三段版本号和平台架构，具体格式见[发布流程](../developer/release-process.md)。Windows 安装、卸载向导与快捷方式沿用斜切品牌标志。Android 正式包使用固定发布密钥，签名材料不进入仓库。
 
-**内置 Agent。** 正式桌面与 Android 客户端按 [SSH-05](./connections.md#ssh-05) 内置 Linux ARM64、ARMv7 硬浮点和 x86_64 三份可执行文件，独立包提供版本、架构、来源与 SHA-256。以 `agent/Cargo.toml` 的独立三段版本为准，三种架构、内置版本清单和独立包一致。同仓发布，客户端发版不联动递增。稳定后以必要修复、兼容与明确的能力变化为升级理由，优先向后兼容。任一内置文件缺失不得交付不完整的客户端。手动打包工作流不发布 Release。Demo、iOS 不提供部署能力。
+**内置 Agent。** 正式桌面与 Android 客户端按 [SSH-05](./connections.md#ssh-05) 内置 Linux ARM64、ARMv7 硬浮点和 x86_64 三份可执行文件，独立包提供版本、架构、来源与 SHA-256。以 `agent/Cargo.toml` 的独立三段版本为准，三种架构、内置版本清单和独立包一致。同仓发布，客户端发版不联动递增。稳定后以必要修复、兼容与明确的能力变化为升级理由，优先向后兼容。任一内置文件缺失不得交付不完整的客户端。手动打包工作流不发布 Release。Prototype、iOS 不提供部署能力。
 
 **验收示例**　即使 GitHub 可达，若 Gitee 有更新的有效安装包，应用选择 Gitee。两者版本相同则选 GitHub。Linux 不触发自动检查。
 

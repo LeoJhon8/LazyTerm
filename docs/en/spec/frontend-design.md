@@ -6,6 +6,8 @@
 
 ## UI-01
 
+For candidate interactions, first record applicable UI clauses and proposed differences in the requirement SPEC under [CORE-07](../../../SPEC_EN.md#core-07). Review them under UI-09. The product clause edit order below applies to production work.
+
 **Keep room for terminals and remote desktops.** The title bar, tabs and sidebars identify the session. Panes show where input goes. Toolbars keep actions close to their targets. Keep desktop controls compact and touch controls easy to hit. Use alignment, spacing and thin dividers to express hierarchy. Group related content on one surface. Avoid a card per row, duplicate borders and large blocks of emphasis color.
 
 For changes to themes, control appearance, layout or interaction states, first record the scope and observable outcome in the Chinese design chapter, then update this mirror. For a new feature entry point, start with the owning chapter and reuse the applicable design clauses. If shared design changes too, revise this chapter before implementation. [CORE-01](../../../SPEC_EN.md#shared-constraints) and the feature chapters govern action availability, data changes and recovery.
@@ -54,6 +56,8 @@ For example, add a setting using the group's existing `SettingsSection` and `set
 - **Radii.** Use `rounded-xs` at 2 for thin indicators and terminal selections, `sm` at 4 for small controls, `md` at 7 for regular controls, `lg` at 9 for groups and menus, and `xl` at 12 for dialogs and the workspace. `2xl` through `4xl` alias `xl`. Circles and switch tracks use `full`.
 
 ## UI-04
+
+Use `LazyTerm Prototype` for the [desktop prototype](./prototype.md#proto-01) window title, regular title bar, immersive hover bar and About page. Retain the existing logo. Other apps keep `LazyTerm`.
 
 **Keep branding and icons consistent.** Reuse [AppLogo](../../../src/components/layout/AppLogo.tsx) variants. The in-app mark uses [LazyTerm.svg](../../../src-tauri/icons/LazyTerm.svg) as a mask with `currentColor`. If loading fails, it falls back to PNG and then `LT`. `DialogTitle` and `AlertDialogTitle` already include the mark. Render it once.
 
@@ -128,7 +132,7 @@ Use `ConnectionFormLayout` with `onSubmit` for these forms. Clicking the primary
 - **Preserve layout.** Pages arrange controls and supply actual state. Keep existing row height, indentation, padding, gaps and arrangement when aligning feedback. State changes must leave content in place.
 - **Justify variants.** A page, container, component name or existing override alone cannot justify adding or omitting feedback. Only explicit requirements, functional meaning, accessibility or platform capabilities can justify a difference. First record its reason, scope and effect in the owning SPEC, then implement it as a shared variant.
 
-**Shared state styles.** Define these in [tokens.css](../../../src/styles/tokens.css). Follow [LINK-10](./change-impact.md#link-10) through shared components, native controls, handwritten CSS and the demo.
+**Shared state styles.** Define these in [tokens.css](../../../src/styles/tokens.css). Follow [LINK-10](./change-impact.md#link-10) through shared components, native controls, handwritten CSS and the prototype.
 
 | State | Shared rule | Differences to preserve |
 | --- | --- | --- |

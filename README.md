@@ -40,7 +40,7 @@
 
 </details>
 
-> 演示使用内置的英文界面。会话和文件均在内存中模拟，不连接真实服务器，也不写入本机文件。
+> 以上录屏使用英文界面。运行 `npm run tauri:dev:prototype` 可在 [LazyTerm Prototype](./docs/prototype.md) 体验模拟连接、重连和虚拟文件传输。会话和文件仅保存在内存中。
 
 ## 当前构建平台
 
@@ -140,6 +140,7 @@ LazyTerm 使用 Tauri 2、React 19、TypeScript 和 Rust 构建。桌面版把�
 | --- | --- |
 | [文档索引](./docs/README.md) | 所有用户与开发者文档 |
 | [项目 SPEC](./SPEC.md) | 产品行为、模块边界与验收条件。修改项目时先更新对应条款 |
+| [开发管理规范](./docs/process/README.md) | 需求、原型、开发、人工验收与模板 |
 | [全局联动修改清单](./docs/spec/change-impact.md) | 从变更的能力、状态或规则反查使用方，再按清单核对遗漏和差异 |
 | [前端设计规范](./docs/spec/frontend-design.md) | 主题、排版、组件、桌面与移动端布局、交互状态和验收场景 |
 | [快速开始](./docs/user/getting-started.md) | 环境、启动与首次使用 |

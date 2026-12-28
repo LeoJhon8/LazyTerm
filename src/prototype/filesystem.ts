@@ -1,6 +1,6 @@
 export const HOME = '/home/demo';
-export interface DemoFile { content: string | null }
-const hosts = new Map<string, Map<string, DemoFile>>();
+export interface PrototypeFile { content: string | null }
+const hosts = new Map<string, Map<string, PrototypeFile>>();
 
 export function normalizePath(path: string, cwd = HOME): string {
   const expanded = path.replace(/^~(?=\/|$)/, HOME);
@@ -12,15 +12,15 @@ export function normalizePath(path: string, cwd = HOME): string {
   return `/${segments.join('/')}`;
 }
 
-export function filesFor(host: string): Map<string, DemoFile> {
+export function filesFor(host: string): Map<string, PrototypeFile> {
   let files = hosts.get(host);
   if (!files) {
     files = new Map([
       ['/', { content: null }], ['/home', { content: null }], [HOME, { content: null }],
       [`${HOME}/logs`, { content: null }], [`${HOME}/uploads`, { content: null }],
-      [`${HOME}/README.txt`, { content: 'LazyTerm Demo\nNo real server is connected.\nTry help, ls, cat README.txt or demo-disconnect.\nSFTP uploads appear in this filesystem.\n' }],
+      [`${HOME}/README.txt`, { content: 'LazyTerm Prototype\nNo real server is connected.\nTry help, ls, cat README.txt or demo-disconnect.\nSFTP uploads appear in this filesystem.\n' }],
       [`${HOME}/logs/app.log`, { content: '2026-01-01T09:00:00Z INFO service ready\n2026-01-01T09:00:01Z INFO GET /health 200\n' }],
-      [`${HOME}/config.json`, { content: JSON.stringify({ host, environment: 'demo', port: 8080 }, null, 2) + '\n' }],
+      [`${HOME}/config.json`, { content: JSON.stringify({ host, environment: 'prototype', port: 8080 }, null, 2) + '\n' }],
     ]);
     hosts.set(host, files);
   }

@@ -47,7 +47,7 @@ These values affect WebView session views and, through `windowResizeCoordinator`
 
 ## Shortcuts and Transitions
 
-On desktop and in Demo, `App` uses `useViewMode(true)` to capture keyboard events in its own window. Other consumers of view state add no listeners. The focused workspace handles the following shortcuts when no menu, dialog or IME composition owns the input.
+On desktop and in Prototype, `App` uses `useViewMode(true)` to capture keyboard events in its own window. Other consumers of view state add no listeners. The focused workspace handles the following shortcuts when no menu, dialog or IME composition owns the input.
 
 - `F11`: enters `immersive` from any other mode; returns to `normal` when already immersive.
 - `Ctrl/Command + Shift + F`: enters `focus` from any other mode; returns to `normal` when already focused.

@@ -6,7 +6,7 @@
 
 ## PLAT-01
 
-**Desktop application identifiers.** Desktop Dev uses `com.lazy.term.dev` before Tauri creates any windows. The installed app keeps `com.lazy.term`. When both run, directories derived from the identifiers stay separate, including the default WebView2 user data folders on Windows. Dev starts fresh when its directory is empty, leaves earlier data in place and never falls back to the installed app's directory if initialization fails. Demo and mobile retain their own identifiers.
+**Desktop application identifiers.** Desktop Dev uses `com.lazy.term.dev` before Tauri creates any windows. The installed app keeps `com.lazy.term`. When both run, directories derived from the identifiers stay separate, including the default WebView2 user data folders on Windows. Dev starts fresh when its directory is empty, leaves earlier data in place and never falls back to the installed app's directory if initialization fails. [Prototype](./prototype.md#proto-01) uses a separate identifier. Mobile identifiers stay unchanged.
 
 **Availability.** Filter entry points by platform and respect backend capabilities. Desktop provides multi-protocol workspaces, SFTP, AI, backups and Git sync. Mobile focuses on SSH and excludes local shells, Telnet, serial, RDP, VNC, SFTP, desktop splits and templates, AI and Git sync.
 
@@ -72,7 +72,7 @@ Validate the release, prepare a draft, collect Windows, macOS and Android artifa
 
 Keep `LazyTerm`, the three-component version and platform architecture in installer names. See the [release process](../developer/release-process.md) for formats. Use the slash logo for Windows installation, uninstallation and shortcuts. Sign Android releases with a stable key and keep signing material outside the repository.
 
-**Embedded Agent.** Desktop and Android packages include all three [SSH-05](./connections.md#ssh-05) Linux executables for ARM64, hard-float ARMv7 and x86_64. Standalone archives identify version, architecture, source and SHA-256. Use the independent three-part version in `agent/Cargo.toml` across all architectures, the bundled version file and standalone archives. Manage releases in this repository without bumping Agent on client releases. After stabilization, favor backward compatibility and limit updates to necessary fixes, compatibility or explicit feature changes. Missing assets block packaging. The manual packaging workflow publishes no release. Demo and iOS provide no deployment capability.
+**Embedded Agent.** Desktop and Android packages include all three [SSH-05](./connections.md#ssh-05) Linux executables for ARM64, hard-float ARMv7 and x86_64. Standalone archives identify version, architecture, source and SHA-256. Use the independent three-part version in `agent/Cargo.toml` across all architectures, the bundled version file and standalone archives. Manage releases in this repository without bumping Agent on client releases. After stabilization, favor backward compatibility and limit updates to necessary fixes, compatibility or explicit feature changes. Missing assets block packaging. The manual packaging workflow publishes no release. Prototype and iOS provide no deployment capability.
 
 **Acceptance example**　Even when GitHub is reachable, select a valid newer Gitee package. Choose GitHub for equal versions. Linux skips automatic checks.
 

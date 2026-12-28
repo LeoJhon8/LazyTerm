@@ -40,7 +40,7 @@
 
 </details>
 
-> These recordings use the built-in demo mode in English. Sessions and files run in memory. The demo never contacts real servers or writes local files.
+> These recordings use the English UI. Run `npm run tauri:dev:prototype` to explore simulated connections, recovery and virtual file transfers in [LazyTerm Prototype](./docs/en/prototype.md). Sessions and files stay in memory.
 
 ## Current Build Targets
 
@@ -142,6 +142,7 @@ The detailed documentation is available in English and Simplified Chinese.
 | --- | --- |
 | [Documentation index](./docs/en/README.md) | All English user and developer documents |
 | [Project SPEC](./SPEC_EN.md) | Product behavior, module boundaries and acceptance criteria. Update the relevant clause first |
+| [Development process](./docs/en/process/README.md) | Requirements, prototype, development, manual acceptance and templates |
 | [Change impact checklist](./docs/en/spec/change-impact.md) | Trace the affected capability, state or rule to its consumers, then check for omissions and intentional differences |
 | [Frontend design guidelines](./docs/en/spec/frontend-design.md) | Themes, typography, components, desktop and mobile layouts, interaction states and acceptance scenarios |
 | [Getting started](./docs/en/user/getting-started.md) | Environment, startup, and first use |

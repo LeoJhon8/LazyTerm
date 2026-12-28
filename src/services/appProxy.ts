@@ -138,6 +138,6 @@ async function nativeFetch(route: AppRoute, url: string, init: RequestInit): Pro
 }
 
 export function appFetch(route: AppRoute, url: string, init: RequestInit & ClientOptions) {
-  if (import.meta.env.MODE === "demo") return tauriFetch(url, init);
+  if (import.meta.env.MODE === "prototype") return tauriFetch(url, init);
   return nativeFetch(route, url, init);
 }

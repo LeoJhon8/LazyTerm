@@ -95,7 +95,7 @@ cargo install --locked --path ./agent --root "$HOME/.local"
 
 ## Repository and implementation
 
-Maintain and review [agent/](../../../agent/) in LazyTerm. Its Cargo manifest and lockfile isolate Linux dependencies from Tauri, WebView and desktop dependencies. There is no separate project release process. Demo and iOS exclude the executable.
+Maintain and review [agent/](../../../agent/) in LazyTerm. Its Cargo manifest and lockfile isolate Linux dependencies from Tauri, WebView and desktop dependencies. There is no separate project release process. Prototype and iOS exclude the executable.
 
 - The [frontend](../../../agent/src/linux/client.rs) manages raw mode, window sizing, detach and signals. The [host](../../../agent/src/linux/host.rs) runs separately from the original SSH terminal, owns the PTY master and monitors shell exit.
 - The [local protocol](../../../agent/src/linux/mod.rs) uses Linux abstract Unix sockets, `SOCK_SEQPACKET` and mutual `SO_PEERCRED` user checks. Socket names identify endpoints. No network ports or gateway are involved. Management uses a separate same-user socket. Live I/O queues one frame per direction. Restoration queues a bounded screen snapshot in frames. The kernel releases the socket name at session end.

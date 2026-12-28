@@ -1,0 +1,35 @@
+/* Reserve a strip outside the terminal and file panel, including in focus mode. */
+body:has(.prototype-bar) .app-frame.desktop-frame {
+  height: calc(100dvh - 38px);
+}
+
+.prototype-bar {
+  position: fixed;
+  inset: auto 0 0;
+  height: 38px;
+  background: var(--desktop-titlebar);
+  border-top: 1px solid var(--workspace-edge);
+}
+
+.prototype-console .prototype-detail {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 6%, transparent), transparent 70%);
+}
+
+/* Recovery also works when the shared app stylesheet failed to load. */
+.prototype-recovery {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  background: var(--background, Canvas);
+  color: var(--foreground, CanvasText);
+}
+
+.prototype-recovery button {
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  padding: 0.4rem 0.8rem;
+  margin-right: 0.5rem;
+}
