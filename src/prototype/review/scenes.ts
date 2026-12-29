@@ -21,7 +21,7 @@ function config(host: string): SSHConfig {
   return { host, username: 'demo', port: 22, authType: 'password' };
 }
 
-function focusSession(id: string) {
+export function focusSession(id: string) {
   const tabs = useTabsStore.getState();
   const panes = usePanesStore.getState();
   const tab = tabs.tabs.find(({ id: tabId }) => panes.getAllLeaves(tabId).some(leaf => leaf.sessionId === id));

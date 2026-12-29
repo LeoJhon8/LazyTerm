@@ -19,6 +19,9 @@ import type { SSHConfig } from "@/types/terminal";
 import { cn } from "@/lib/utils";
 import { filesFor, HOME, listDirectory, normalizePath } from "./filesystem";
 import { usePrototypeText } from "./text";
+import { review } from "./review/runtime";
+
+const noRevision = () => 0;
 
 export function SftpSidebar({ visible = true }: { visible?: boolean }) {
   const { t } = useI18n();
@@ -36,7 +39,10 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
   const notificationId = useRef<string | null>(null);
   const host = (targetNode?.config as SSHConfig | undefined)?.host ?? "web.demo";
   const unavailable = host === "auth-failed.demo";
-  const entries = useMemo(() => unavailable ? [] : listDirectory(host, path), [host, path, revision, unavailable]);
+  const Transfers = review.Transfers;
+  const useRevision = review.useRevision ?? noRevision;
+  const filesRevision = useRevision();
+  const entries = useMemo(() => unavailable ? [] : listDirectory(host, path), [host, path, revision, unavailable, filesRevision]);
 
   const stop = (cancelled: boolean) => {
     if (timer.current !== null) clearInterval(timer.current);
@@ -58,7 +64,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
     setPath(HOME);
     setSelected([]);
     setMessage(null);
-    return () => stop(true);
+    if (!Transfers) return () => stop(true);
     // The target owns the virtual transfer. Collapsing keeps this component mounted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [host]);
@@ -118,13 +124,18 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
             {checked ? <CheckSquare className="h-4 w-4 text-primary" /> : <Square className="h-4 w-4 text-muted-foreground" />}
           </button>
           {entry.is_dir ? <Folder className="h-4 w-4 text-folder" /> : <File className="h-4 w-4 text-muted-foreground" />}
-          <button type="button" title={entry.name} className="selection-label min-w-0 flex-1 truncate text-left" onDoubleClick={() => entry.is_dir && setPath(entry.path)}>{entry.name}</button>
+          <button type="button" title={entry.name} className="selection-label min-w-0 flex-1 truncate text-left" onDoubleClick={() => {
+            if (!entry.is_dir) return;
+            if (Transfers) setSelected([]);
+            setPath(entry.path);
+          }}>{entry.name}</button>
           <span className="text-xs text-muted-foreground">{entry.is_dir ? "—" : `${entry.size} B`}</span>
         </div>;
       })}
     </HintedViewport>
     <div className="border-t border-border/70 bg-muted/15">
       <SftpModeSwitch mode={mode} setMode={setMode} />
+      {Transfers ? <Transfers host={host} path={path} selected={selected} unavailable={unavailable} /> : <>
       <p className="px-3 pt-3 text-xs text-muted-foreground">{prototypeText("note")}</p>
       {progress !== null && <div className="mx-3 mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary" style={{ width: `${progress}%` }} /></div>}
       <div className="flex flex-wrap items-center gap-2 p-3">
@@ -132,6 +143,7 @@ export function SftpSidebar({ visible = true }: { visible?: boolean }) {
         {progress !== null ? <Button variant="outline" size="sm" onClick={() => stop(true)}><X className="mr-1.5 h-4 w-4" />{prototypeText("cancel")}</Button>
           : <Button size="sm" disabled={unavailable || (mode === "download" && selected.length === 0)} onClick={start}>{mode === "upload" ? prototypeText("startUpload") : prototypeText("startDownload")}</Button>}
       </div>
+      </>}
     </div>
   </section>;
 }

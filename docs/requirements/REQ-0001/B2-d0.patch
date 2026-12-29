@@ -1,0 +1,33 @@
+diff --git a/src/prototype/review/candidates.ts b/src/prototype/review/candidates.ts
+--- a/src/prototype/review/candidates.ts
++++ b/src/prototype/review/candidates.ts
+@@ -3 +3,7 @@
+-export const candidates: readonly Candidate[] = [];
++export const candidates: readonly Candidate[] = [{
++  id: 'REQ-0001',
++  revision: 'B2 d0',
++  title: ['工作区、连接与终端设置', 'Workspace, connections and terminal settings'],
++  scenarios: ['SC-06 至 10 集中入口。', 'Shortcuts for SC-06 through 10.'],
++  limits: ['仅对照场景入口。只使用示例数据。', 'Scenario navigation comparison only. Use sample data.'],
++}];
+diff --git a/src/prototype/review/ReviewBar.tsx b/src/prototype/review/ReviewBar.tsx
+--- a/src/prototype/review/ReviewBar.tsx
++++ b/src/prototype/review/ReviewBar.tsx
+@@ -163,3 +163,3 @@
+       </div>
+-      <Button ref={sceneButton} size="sm" className="h-7 max-lg:px-2" onClick={() => { setPage(visible && 'host' in visible ? 'ssh' : 'workspace'); setOpen(true); }}>
++      <Button ref={sceneButton} size="sm" className="h-7 max-lg:px-2" onClick={() => { setPage(!current.preview || (visible && 'host' in visible) ? 'ssh' : 'workspace'); setOpen(true); }}>
+         <Play aria-hidden />{t('scenes')}
+@@ -210,3 +210,3 @@
+               <TabsTrigger value="setup">{t('setup')}</TabsTrigger>
+-              <TabsTrigger value="workspace">{t('workspaceScenes')}</TabsTrigger>
++              {current.preview && <TabsTrigger value="workspace">{t('workspaceScenes')}</TabsTrigger>}
+               <TabsTrigger value="ssh">{t('sshScenes')}</TabsTrigger>
+@@ -218,5 +218,5 @@
+           </TabsContent>
+-          <TabsContent value="workspace" className="mt-0">
++          {current.preview && <TabsContent value="workspace" className="mt-0">
+             <WorkspaceScenes active={visible && 'title' in visible ? visible.scene : undefined} onStart={startScene} />
+-          </TabsContent>
++          </TabsContent>}
+           <TabsContent value="ssh" className="mt-0">

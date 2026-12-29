@@ -46,7 +46,7 @@ export function ScenePicker({ fresh, active, onStart }: ScenePickerProps) {
   };
 
   return <div className="grid grid-cols-[14rem_minmax(0,1fr)] divide-x">
-    <nav className="space-y-1 p-3" aria-label={t('scenes')}>
+    <nav className="space-y-1 p-3" aria-label={t('sshScenes')}>
       {scenes.map(id => {
         const Glyph = actions[id].icon;
         return <Button key={id} variant="choice" aria-pressed={scene === id}

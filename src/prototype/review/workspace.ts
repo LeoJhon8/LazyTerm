@@ -1,7 +1,7 @@
 import { seedDailyProfiles } from '../storage';
 
 export const environments = ['ENV-01', 'ENV-02'] as const;
-type Environment = typeof environments[number];
+export type Environment = typeof environments[number] | 'ENV-03';
 type Localized = readonly [zh: string, en: string];
 
 export interface Candidate {
@@ -10,6 +10,7 @@ export interface Candidate {
   title: Localized;
   scenarios: Localized;
   limits: Localized;
+  extraEnvironment?: 'ENV-03';
   activate?: (environment: Environment) => Promise<void>;
 }
 
@@ -45,8 +46,9 @@ export function consumePreset(catalog: Catalog): Workspace | null {
   const state = { ...history.state };
   delete state.prototypePreset;
   history.replaceState(state, '');
-  if (!environments.includes(preset?.environment)) return null;
+  if (!preset?.environment) return null;
   const preview = catalog.candidates.find(item => identity(item) === preset.revision);
+  if (!environments.includes(preset.environment) && preset.environment !== preview?.extraEnvironment) return null;
   if (preset.revision !== null && !preview) return null;
   return { preview: preview ?? null, environment: preset.environment };
 }
@@ -62,6 +64,6 @@ export function loadWorkspace(target: Workspace) {
 
 export async function prepareWorkspace({ environment, preview }: Workspace) {
   // On an empty profile SessionEntryDialogs creates the normal localized root.
-  if (environment === 'ENV-02') seedDailyProfiles();
+  if (environment !== 'ENV-01') seedDailyProfiles();
   await preview?.activate?.(environment);
 }

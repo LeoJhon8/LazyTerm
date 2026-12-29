@@ -8,6 +8,11 @@ export default defineConfig(({ mode, command, isPreview }) => ({
   define: mode === 'prototype' ? {
     'import.meta.env.PROTOTYPE_REVIEW': command === 'serve' && !isPreview,
   } : {},
+  // The prototype replaces the HTML entry. Ignore generated HTML in other
+  // output directories (including rustdoc) when discovering dependencies.
+  optimizeDeps: mode === 'prototype' && command === 'serve' && !isPreview
+    ? { entries: ['src/prototype/main.tsx'] }
+    : undefined,
   base: './',
   server: process.env.TAURI_ENV_PLATFORM === 'ios' && process.env.TAURI_DEV_HOST
     ? { host: process.env.TAURI_DEV_HOST, strictPort: true }
@@ -30,6 +35,9 @@ export default defineConfig(({ mode, command, isPreview }) => ({
   resolve: {
     alias: {
       ...(mode === 'prototype' ? {
+        '@/lib/session-launch': path.resolve(__dirname, 'src/prototype/session-launch.ts'),
+        '@/components/settings/AboutSettings': path.resolve(__dirname, 'src/prototype/AboutSettings.tsx'),
+        '@/services/backgroundImage': path.resolve(__dirname, 'src/prototype/background.ts'),
         '@/connectors/ConnectorFactory': path.resolve(__dirname, 'src/prototype/ConnectorFactory.ts'),
         '@/services/appStorage': path.resolve(__dirname, 'src/prototype/storage.ts'),
         '@/services/tauri': path.resolve(__dirname, 'src/prototype/tauri.ts'),

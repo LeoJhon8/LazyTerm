@@ -11,6 +11,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTabsStore } from '@/store/tabs';
 import { useSftpPanelStore } from '@/store/sftp-panel';
 import { ScenePicker } from './ScenePicker';
+import { WorkspaceScenes } from './WorkspaceScenes';
+import { review, type ReviewScene } from './runtime';
 import type { ActiveScene } from './scenes';
 import { useReviewText } from './text';
 import { useI18n } from '@/i18n';
@@ -31,10 +33,13 @@ function WorkspacePicker({ current, catalog, onClose }: ReviewProps & { onClose:
   const count = useTabsStore(state => state.sessions.length);
   const transfer = useSftpPanelStore(state => state.transferActive);
   const changed = current.environment !== next.environment || current.preview !== next.preview;
-  const label = (w: Workspace) => (w.preview ? identity(w.preview) : t('product')) + ' / ' + t(w.environment);
+  const choices = next.preview?.extraEnvironment ? [...environments, next.preview.extraEnvironment] : [...environments];
+  const supported = choices.some(value => value === next.environment);
+  const label = (w: Workspace) => (w.preview ? identity(w.preview) : t('product')) + ' / ' +
+    (w === next && !supported ? t('selectEnvironment') : t(w.environment));
 
   const apply = () => {
-    if (!changed || loading) return;
+    if (!changed || loading || !supported) return;
     if (next.preview && !catalog.candidates.includes(next.preview)) {
       setError(true);
       return;
@@ -81,7 +86,7 @@ function WorkspacePicker({ current, catalog, onClose }: ReviewProps & { onClose:
       </section>
       <section className="space-y-2 p-4">
         <h3 className="px-2 text-xs font-medium text-muted-foreground">{t('environment')}</h3>
-        {environments.map(environment => (
+        {choices.map(environment => (
           <Button key={environment} variant="choice" aria-pressed={next.environment === environment}
             disabled={loading} onClick={() => setNext({ ...next, environment })}
             className="flex h-auto w-full flex-col items-stretch gap-1 whitespace-normal p-3 text-left">
@@ -90,7 +95,7 @@ function WorkspacePicker({ current, catalog, onClose }: ReviewProps & { onClose:
               {current.environment === environment && <Check className="text-primary" aria-label={t('current')} />}
             </span>
             {t(environment)}
-            <span className="text-xs font-normal leading-5 text-muted-foreground">{t(environment === 'ENV-01' ? 'empty' : 'daily')}</span>
+            <span className="text-xs font-normal leading-5 text-muted-foreground">{t(environment === 'ENV-01' ? 'empty' : environment === 'ENV-03' ? 'operations' : 'daily')}</span>
           </Button>
         ))}
       </section>
@@ -107,7 +112,7 @@ function WorkspacePicker({ current, catalog, onClose }: ReviewProps & { onClose:
       <div className="flex items-center gap-2">
         <span className="mr-auto text-xs text-muted-foreground">{t('sessions')} {count}{transfer && ' · ' + t('transfer')}</span>
         <Button variant="outline" size="sm" onClick={onClose} disabled={loading}>{t(changed ? 'cancel' : 'close')}</Button>
-        <Button size="sm" onClick={apply} disabled={!changed || loading}>{t(loading ? 'switching' : 'change')}</Button>
+        <Button size="sm" onClick={apply} disabled={!changed || loading || !supported}>{t(loading ? 'switching' : 'change')}</Button>
       </div>
     </footer>
   </>;
@@ -120,11 +125,22 @@ export function ReviewBar({ current, catalog }: ReviewProps) {
   const sceneButton = useRef<HTMLButtonElement>(null);
   const focusAfterStart = useRef<string | undefined>(undefined);
   const [page, setPage] = useState('setup');
-  const [active, setActive] = useState<ActiveScene | null>(null);
+  const Panel = review.Panel;
+  const [active, setActive] = useState<ActiveScene | ReviewScene | null>(null);
+  const afterClose = useRef<(() => void) | undefined>(undefined);
+  const language = useI18n().locale === 'zh-CN' ? 0 : 1;
   const session = useTabsStore(state => state.sessions.find(s => s.id === active?.sessionId));
   const panelTarget = useSftpPanelStore(state => state.targetNode?.id);
-  const visible = active && (active.sessionId ? session : panelTarget === active.panelId);
-  const sceneLabel = active ? active.scene + ' · ' + t(active.scene) + ' · ' + active.host : '';
+  const visible = active && (active.sessionId ? !!session : 'title' in active || panelTarget === active.panelId)
+    ? active : null;
+  const sceneLabel = !visible ? '' : visible.scene + ' · ' + ('title' in visible
+    ? visible.title[language] : t(visible.scene) + ' · ' + visible.host);
+  const startScene = (result: ActiveScene | ReviewScene, next?: () => void) => {
+    afterClose.current = next;
+    focusAfterStart.current = next ? undefined : result.sessionId;
+    setActive(result);
+    setOpen(false);
+  };
 
   return <aside aria-label={t('control')} className="prototype-bar flex items-center gap-2 px-3 text-xs text-foreground">
     <Dialog open={open} onOpenChange={setOpen}>
@@ -150,7 +166,7 @@ export function ReviewBar({ current, catalog }: ReviewProps) {
           <Button variant="ghost" size="icon-xs" aria-label={t('end')} title={t('end')} onClick={() => setActive(null)}><X /></Button>
         </div>}
       </div>
-      <Button ref={sceneButton} size="sm" className="h-7 max-lg:px-2" onClick={() => { setPage('scenes'); setOpen(true); }}>
+      <Button ref={sceneButton} size="sm" className="h-7 max-lg:px-2" onClick={() => { setPage(Panel ? 'candidate' : visible && 'host' in visible ? 'ssh' : 'workspace'); setOpen(true); }}>
         <Play aria-hidden />{t('scenes')}
       </Button>
       <span title={t('memory')} className="inline-flex shrink-0 items-center gap-1.5 text-muted-foreground">
@@ -164,6 +180,14 @@ export function ReviewBar({ current, catalog }: ReviewProps) {
       }}
         title={t('resetHint')} aria-label={t('resetHint')}><RotateCcw aria-hidden /><span className="hidden lg:inline">{t('reset')}</span></Button>
       <DialogContent className="prototype-console max-h-[95dvh] overflow-y-auto max-w-[min(44rem,95vw)] gap-0 p-0" onCloseAutoFocus={event => {
+        const next = afterClose.current;
+        afterClose.current = undefined;
+        if (next) {
+          event.preventDefault();
+          sceneButton.current?.focus();
+          queueMicrotask(next);
+          return;
+        }
         const id = focusAfterStart.current;
         focusAfterStart.current = undefined;
         if (id && getFocusedSession()?.id === id) {
@@ -176,33 +200,35 @@ export function ReviewBar({ current, catalog }: ReviewProps) {
             return;
           }
         }
-        if (page === 'scenes' && sceneButton.current) {
+        if (page !== 'setup' && sceneButton.current) {
           event.preventDefault();
           sceneButton.current.focus();
         }
       }}>
         <DialogHeader className="border-b px-5 py-4 pr-12">
           <DialogTitle>{t('control')}</DialogTitle>
-          <DialogDescription className="text-xs">{page === 'scenes' ? t('sceneHint') : t('memory')}</DialogDescription>
+          <DialogDescription className="text-xs">{page === 'setup' ? t('memory') : t('sceneHint')}</DialogDescription>
         </DialogHeader>
         <Tabs value={page} onValueChange={setPage}>
-          <div className="border-b px-5 py-2">
+          <div className="flex flex-wrap items-center gap-2 border-b px-5 py-2">
             <TabsList>
               <TabsTrigger value="setup">{t('setup')}</TabsTrigger>
-              <TabsTrigger value="scenes">{t('scenes')}</TabsTrigger>
+              <TabsTrigger value="workspace">{t('workspaceScenes')}</TabsTrigger>
+              <TabsTrigger value="ssh">{t('sshScenes')}</TabsTrigger>
+              {Panel && <TabsTrigger value="candidate">{current.preview?.title[language]}</TabsTrigger>}
             </TabsList>
-            {current.preview && <span className="ml-4 font-mono text-xs text-primary">{identity(current.preview)}</span>}
+            {current.preview && <span className="ml-auto font-mono text-xs text-primary">{identity(current.preview)}</span>}
           </div>
+          {Panel && <TabsContent value="candidate" className="mt-0"><Panel onStart={startScene} /></TabsContent>}
           <TabsContent value="setup" className="mt-0">
             <WorkspacePicker current={current} catalog={catalog} onClose={() => setOpen(false)} />
           </TabsContent>
-          <TabsContent value="scenes" className="mt-0">
-            <ScenePicker fresh={current.environment === 'ENV-01'} active={visible ? active : null}
-              onStart={result => {
-                focusAfterStart.current = result.sessionId;
-                setActive(result);
-                setOpen(false);
-              }} />
+          <TabsContent value="workspace" className="mt-0">
+            <WorkspaceScenes active={visible && 'title' in visible ? visible.scene : undefined} onStart={startScene} />
+          </TabsContent>
+          <TabsContent value="ssh" className="mt-0">
+            <ScenePicker fresh={current.environment === 'ENV-01'} active={visible && 'host' in visible ? visible : null}
+              onStart={startScene} />
           </TabsContent>
         </Tabs>
       </DialogContent>

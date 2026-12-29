@@ -195,6 +195,7 @@
 | 错误码和诊断 | Rust `error.rs`、`logging.rs`、前端 `logger.ts`、`errorUtils.ts`、`connectionErrors.ts`、[connectionErrorService.ts](../../src/services/connectionErrorService.ts)、状态提示与排障文档 | 追踪错误分类到重试决策、用户提示与技术详情。翻译不改变分类，敏感数据不进入日志或错误详情 |
 | 依赖、原生库、FFI 与 sidecar | `package.json`、`Cargo.toml`、对应锁文件、`build.rs`、包装层、原生进程协议、各平台 Tauri 配置、[准备和打包脚本](../../scripts/)、CI、[第三方声明](../../THIRD_PARTY_NOTICES.md) | 区分 Windows 运行库和 sidecar、macOS 动态库、Linux 源码依赖和移动条件编译。检查架构、随包文件、运行时查找、退出与许可 |
 | 共用 UI 或服务接口 | [vite.config.ts](../../vite.config.ts) 的 Prototype 入口和别名、[src/prototype](../../src/prototype/)、`tauri.prototype.conf.json`、Rust `prototype` feature、[Prototype 说明](../prototype.md) | 核对连接器、SFTP、存储、Git、插件、通知和更新的替代路径。Prototype 保留独立数据与能力边界，不能因复用 UI 接通真实协议或外部服务 |
+| 产品演示中的工作区与设置 | [PROTO-04](./prototype.md#proto-04)、[会话启动](../../src/prototype/session-launch.ts)、[模拟终端](../../src/prototype/shell.ts)、[模拟更新](../../src/prototype/AboutSettings.tsx)、[场景](../../src/prototype/review/WorkspaceScenes.tsx) | 同查开发与分发别名。树和快速连接均须在替换本地面板前拦截暂不支持的协议。核对独立串口编辑、OSC 通知、背景选择和关于页，不得调用真实设备、文件或更新 |
 
 ## LINK-13
 

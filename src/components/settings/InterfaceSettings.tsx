@@ -8,8 +8,7 @@ import { logger } from "@/lib/logger";
 import { IS_MOBILE } from "@/lib/platform";
 import { DEFAULT_APP_COLOR_PALETTE, useSettingsStore, type AppBackgroundColor } from "@/store/settings";
 import { APP_LANGUAGE_OPTIONS, useI18n } from "@/i18n";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { pickBackgroundImage } from "@/services/backgroundImage";
 import { ImagePlus, X } from "lucide-react";
 import { APP_BACKGROUND_OPTIONS, getAppCustomColor } from "./constants";
 import { SettingsSection } from "./SettingsSection";
@@ -40,19 +39,8 @@ export function InterfaceSettings() {
 
   const handlePickBackgroundImage = async () => {
     try {
-      const selected = await openDialog({
-        title: t("选择背景图片"),
-        multiple: false,
-        filters: [
-          { name: t("图片"), extensions: ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"] },
-        ],
-      });
-      if (selected) {
-        const path = selected as string;
-        const assetUrl = convertFileSrc(path);
-        logger.info("FE/settings/interface", "选择背景图片", { path, assetUrl });
-        setSettings({ backgroundImage: assetUrl, backgroundImagePath: path, backgroundImageEnabled: true });
-      }
+      const selected = await pickBackgroundImage();
+      if (selected) setSettings({ ...selected, backgroundImageEnabled: true });
     } catch (e) {
       logger.error("FE/settings/interface", "Failed to select background image", { e });
     }

@@ -5,6 +5,9 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.prototype.tsbuildinfo",
     "paths": {
       "@/connectors/ConnectorFactory": ["./src/prototype/ConnectorFactory.ts"],
+      "@/lib/session-launch": ["./src/prototype/session-launch.ts"],
+      "@/components/settings/AboutSettings": ["./src/prototype/AboutSettings.tsx"],
+      "@/services/backgroundImage": ["./src/prototype/background.ts"],
       "@/services/appStorage": ["./src/prototype/storage.ts"],
       "@/services/tauri": ["./src/prototype/tauri.ts"],
       "@/services/gitService": ["./src/prototype/unavailable.ts"],

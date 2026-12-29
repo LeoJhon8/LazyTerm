@@ -14,7 +14,7 @@ import { AiSettings } from "./AiSettings";
 import { CredentialSettings } from "./CredentialSettings";
 import { ProxySettings } from "./ProxySettings";
 import { DataSettings } from "./DataSettings";
-import { AboutSettings } from "./AboutSettings";
+import { AboutSettings } from "@/components/settings/AboutSettings";
 import { ArrowLeft, Bot, ChevronRight, Network, Route, Palette, LayoutPanelLeft, KeyRound, Database, Info, Terminal } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useI18n, type TranslationKey } from "@/i18n";

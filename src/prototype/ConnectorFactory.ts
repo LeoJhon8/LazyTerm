@@ -2,6 +2,9 @@ import type { SessionCreationData } from '../connectors/ConnectorFactory';
 export type { SessionCreationData } from '../connectors/ConnectorFactory';
 import type { ITerminalConnector, ConnectionStateEvent, SessionConnector } from '@/types/terminal';
 import { HOME, filesFor, listDirectory, normalizePath } from './filesystem';
+import { createShell } from './shell';
+import { review, type ShellState } from './review/runtime';
+import type { SSHConfig } from '@/types/terminal';
 
 export class PrototypeTerminalConnector implements ITerminalConnector {
   readonly protocol: ITerminalConnector['protocol'];
@@ -16,14 +19,26 @@ export class PrototypeTerminalConnector implements ITerminalConnector {
   private history: string[] = [];
   private historyIndex = 0;
   private host: string;
+  private readonly login?: SSHConfig;
+  private readonly abort = new AbortController();
   private startup?: string;
+  private readonly shell: ReturnType<typeof createShell>;
 
-  constructor(data: SessionCreationData, previous?: SessionConnector) {
+  private task?: ShellState;
+  private readonly sessionId?: string;
+  constructor(data: SessionCreationData, previous?: SessionConnector, sessionId?: string) {
+    this.sessionId = sessionId;
     // A review interruption must not submit a draft as a terminal command.
     if (previous instanceof PrototypeTerminalConnector) this.input = previous.input;
     this.protocol = data.type as ITerminalConnector['protocol'];
     this.host = data.config?.sshConfig?.host || 'local.demo';
+    this.login = data.config?.sshConfig;
     this.startup = data.config?.sshConfig?.startupCommand ?? data.config?.startupCommand;
+    this.shell = createShell(this.protocol, text => this.print(text), () => this.prompt(), () => {
+      this.isConnected = false;
+      this.emit({ phase: 'disconnected', reason: '本地终端进程已退出',
+        disconnectCause: data.config?.interactiveStartup ? 'local-exited' : undefined });
+    });
   }
   private emit(event: ConnectionStateEvent) { this.handlers.forEach((handler) => handler(event)); }
   private print(data: string) {
@@ -38,6 +53,18 @@ export class PrototypeTerminalConnector implements ITerminalConnector {
     this.emit({ phase: 'authenticating', stage: 'authentication' });
     await new Promise((resolve) => setTimeout(resolve, 250));
     if (this.closed) return;
+    if (review.authorize && this.login) {
+      const result = await review.authorize(this.login, this.abort.signal);
+      if (this.closed) return;
+      if (result === 'cancel') {
+        this.emit({ phase: 'disconnected', disconnectCause: 'authentication-cancelled' });
+        return;
+      }
+      if (result) {
+        this.emit({ phase: 'failed', stage: result.stage, failure: result });
+        throw result;
+      }
+    }
     if (this.host === 'auth-failed.demo') {
       this.emit({ phase: 'failed', stage: 'authentication', failure: {
         code: 'AUTH_REJECTED', category: 'authentication', stage: 'authentication', retryable: false,
@@ -45,15 +72,31 @@ export class PrototypeTerminalConnector implements ITerminalConnector {
       } });
       throw new Error('Prototype scenario: authentication rejected');
     }
+    this.task = this.sessionId ? review.shell?.(this.sessionId) : undefined;
+    if (this.task) {
+      this.cwd = this.task.cwd;
+      this.history = this.task.history;
+      this.historyIndex = this.history.length;
+    }
     this.isConnected = true;
     this.emit({ phase: 'connected', stage: 'steady', health: 'healthy' });
     this.print('\r\n\x1b[36mLazyTerm Prototype — simulated terminal\x1b[0m\r\nType help for supported commands. No commands run on your computer.\r\n\r\n');
+    if (this.task) this.print('Background task since ' + new Date(this.task.started).toLocaleTimeString() + '\r\n');
     this.prompt();
     if (this.input) this.print(this.input);
     else if (this.startup) this.write(this.startup.replace(/\r?\n/g, '\r') + '\r');
   }
+  detach(cause: 'agent-detached' | 'agent-ended' | 'tmux-ended') {
+    this.closed = true;
+    this.abort.abort();
+    this.shell.cancel();
+    this.isConnected = false;
+    this.task = undefined;
+    this.emit({ phase: 'disconnected', disconnectCause: cause });
+  }
   interrupt(fromCommand = false) {
     if (!this.isConnected || this.closed) return false;
+    this.shell.cancel();
     if (!fromCommand) this.print('\r\n');
     this.print('Prototype: connection interrupted; automatic reconnect will follow.\r\n');
     this.isConnected = false;
@@ -65,6 +108,8 @@ export class PrototypeTerminalConnector implements ITerminalConnector {
   }
   close() {
     this.closed = true;
+    this.abort.abort();
+    this.shell.cancel();
     this.isConnected = false;
     this.emit({ phase: 'closing', stage: 'closing' });
     this.handlers.clear(); this.output = null; this.pending = '';
@@ -83,6 +128,15 @@ export class PrototypeTerminalConnector implements ITerminalConnector {
     const text = typeof data === 'string' ? data : new TextDecoder().decode(data);
     for (const char of text.replace(/\r\n/g, '\r')) {
       if (!this.isConnected) break;
+      if (this.task && char === '\x1d') { this.task.detach(false); return; }
+      if (this.shell.busy()) {
+        if (char === '\x03') {
+          this.shell.cancel();
+          this.print('^C\r\n');
+          this.prompt();
+        }
+        continue;
+      }
       if (this.escape) {
         this.escape += char;
         if (this.escape === '\x1b[') continue;
@@ -98,7 +152,7 @@ export class PrototypeTerminalConnector implements ITerminalConnector {
       if (char === '\r' || char === '\n') {
         this.print('\r\n'); const command = this.input.trim(); this.input = '';
         if (command) { this.history.push(command); this.historyIndex = this.history.length; this.execute(command); }
-        if (this.isConnected) this.prompt();
+        if (this.isConnected && !this.shell.busy()) this.prompt();
       } else if (char === '\x03') { this.input = ''; this.print('^C\r\n'); this.prompt(); }
       else if (char === '\x0c') { this.print('\x1b[2J\x1b[H'); this.prompt(); this.print(this.input); }
       else if (char === '\x7f' || char === '\b') {
@@ -107,6 +161,8 @@ export class PrototypeTerminalConnector implements ITerminalConnector {
     }
   }
   private execute(line: string) {
+    if (this.task && line === 'exit') { this.task.detach(true); return; }
+    if (this.shell.execute(line)) return;
     const [command, ...args] = line.split(/\s+/);
     const path = normalizePath(args.find((arg) => !arg.startsWith('-')) ?? '.', this.cwd);
     const files = filesFor(this.host);
@@ -119,7 +175,9 @@ export class PrototypeTerminalConnector implements ITerminalConnector {
         case 'cd': {
           const next = args.length ? path : HOME;
           if (files.get(next)?.content !== null) throw new Error(`Not a directory: ${next}`);
-          this.cwd = next; break;
+          this.cwd = next;
+          if (this.task) this.task.cwd = next;
+          break;
         }
         case 'cat': {
           const content = files.get(path)?.content;
@@ -149,5 +207,5 @@ export function createConnector(
   automaticReconnectFrom?: SessionConnector,
 ): SessionConnector {
   if (data.type !== 'ssh' && data.type !== 'local') throw new Error('Prototype supports SSH and simulated local terminals only.');
-  return new PrototypeTerminalConnector(data, automaticReconnectFrom);
+  return new PrototypeTerminalConnector(data, automaticReconnectFrom, _sessionId);
 }
