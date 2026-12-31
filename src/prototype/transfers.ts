@@ -1,11 +1,9 @@
 import { create } from 'zustand';
-import { Button } from '@/components/ui/button';
 import { useSftpPanelStore, type SftpPanelMode } from '@/store/sftp-panel';
 import { useSftpPrompts } from '@/store/sftp-transfer';
 import { useNotificationsStore } from '@/store/notifications';
 import { getCurrentLocale } from '@/i18n';
-import { filesFor, normalizePath, type PrototypeFile } from '../../filesystem';
-import { useLabel } from './controls';
+import { filesFor, normalizePath, type PrototypeFile } from './filesystem';
 
 interface Item {
   local: string;
@@ -28,10 +26,10 @@ interface Job {
 }
 const downloads = new Map<string, PrototypeFile>();
 const jobs = new Map<string, Job>();
-const useQueue = create(() => ({ rows: [] as Job[], revision: 0 }));
+export const useQueue = create(() => ({ rows: [] as Job[], revision: 0 }));
 export const useRevision = () => useQueue(s => s.revision);
-const active = (job: Job) => job.state === 'running' || job.state === 'waiting';
-const progress = (job: Job) => Math.floor(((job.done + job.skipped) * 100 + job.percent) / job.items.length);
+export const active = (job: Job) => job.state === 'running' || job.state === 'waiting';
+export const progress = (job: Job) => Math.floor(((job.done + job.skipped) * 100 + job.percent) / job.items.length);
 let serial = 0;
 
 function publish(changed = false) {
@@ -46,6 +44,8 @@ function finish(job: Job, state: 'complete' | 'cancelled' | 'failed') {
   if (!active(job)) return;
   window.clearTimeout(job.timer);
   job.state = state;
+  job.request = undefined;
+  job.conflict = undefined;
   useSftpPrompts.setState(s => ({ requests: s.requests.filter(r => r.transferId !== job.id) }));
   const zh = getCurrentLocale() === 'zh-CN';
   const title = { complete: zh ? '传输完成' : 'Completed', cancelled: zh ? '已取消' : 'Cancelled', failed: zh ? '传输失败' : 'Failed' };
@@ -77,11 +77,12 @@ function advance(job: Job) {
     const current = target.get(key);
     if (current && (current.content === null) !== (item.content === null)) return finish(job, 'failed');
     if (current && item.content !== null) {
-      job.request = crypto.randomUUID();
+      const requestId = crypto.randomUUID();
+      job.request = requestId;
       job.conflict = current;
       job.state = 'waiting';
       useSftpPrompts.setState(s => ({ requests: [...s.requests, {
-        transferId: job.id, requestId: job.request!, host: job.host, kind: job.mode,
+        transferId: job.id, requestId, host: job.host, kind: job.mode,
         localPath: item.local, remotePath: item.remote, localSymlink: false,
       }] }));
       job.timer = window.setTimeout(() => finish(job, 'cancelled'), 600000);
@@ -102,7 +103,7 @@ function commit(job: Job, item: Item) {
   advance(job);
 }
 
-export function resolve(id: string, request: string, overwrite: boolean) {
+export function resolveConflict(id: string, request: string, overwrite: boolean) {
   const job = jobs.get(id);
   if (!job || job.request !== request || job.state !== 'waiting') return;
   window.clearTimeout(job.timer);
@@ -111,12 +112,22 @@ export function resolve(id: string, request: string, overwrite: boolean) {
   if (overwrite) commit(job, item);
   else { job.skipped++; advance(job); }
 }
-export function cancel(id: string) {
+export function cancelTransfer(id: string) {
   const job = jobs.get(id);
   if (job) finish(job, 'cancelled');
 }
 
-function enqueue(host: string, mode: SftpPanelMode, path: string, selected: string[]) {
+export function dismiss(job: Job) {
+  if (active(job)) return;
+  jobs.delete(job.id);
+  publish();
+}
+
+export function fail(job: Job) {
+  finish(job, 'failed');
+}
+
+export function enqueue(host: string, mode: SftpPanelMode, path: string, selected: string[]) {
   const id = 'T' + ++serial;
   const items: Item[] = [];
   if (mode === 'upload') {
@@ -138,41 +149,5 @@ function enqueue(host: string, mode: SftpPanelMode, path: string, selected: stri
   const job: Job = { id, host, mode, items, done: 0, skipped: 0, percent: 0, state: 'running', notification };
   jobs.set(id, job);
   advance(job);
-}
-
-export function Transfers({ host, path, selected, unavailable }: {
-  host: string; path: string; selected: string[]; unavailable: boolean;
-}) {
-  const mode = useSftpPanelStore(s => s.mode);
-  const rows = useQueue(s => s.rows).filter(job => job.host === host);
-  const l = useLabel();
-  const labels = { running: l('传输中','Transferring'), waiting: l('等待选择','Waiting'), cancelled: l('已取消','Cancelled'),
-    failed: l('失败','Failed'), complete: l('完成','Complete') };
-  return <div className="space-y-2 p-2 text-xs">
-    <div className="flex flex-wrap items-center justify-between gap-1">
-      <span className="text-muted-foreground">{mode === 'upload' ? l('3 个内存样例','3 samples') : l('已选 ','Selected ') + selected.length}</span>
-      <Button size="sm" disabled={unavailable || (mode === 'download' && !selected.length)}
-        onClick={() => enqueue(host, mode, path, selected)}>{mode === 'upload' ? l('上传一组','Upload batch') : l('下载所选','Download')}</Button>
-    </div>
-    <div className="max-h-[26vh] space-y-2 overflow-y-auto">
-      {rows.map(job => {
-        const item = job.items[job.done + job.skipped];
-        return <div key={job.id} className="space-y-1 rounded-md border bg-background/50 p-2">
-          <div className="flex justify-between gap-1"><strong>{job.id} {job.mode === 'upload' ? '↑' : '↓'} {labels[job.state]}</strong>
-            <span>{job.done}/{job.items.length} · {l('跳过','Skipped')} {job.skipped}</span></div>
-          {item && <p className="truncate" title={item.remote}>{item.remote.split('/').pop()} · {job.percent}%</p>}
-          <div role="progressbar" aria-label={job.id} aria-valuenow={progress(job)} className="h-1 overflow-hidden rounded bg-muted">
-            <div className="h-full bg-primary" style={{ width: progress(job) + '%' }} />
-          </div>
-          <div className="flex flex-wrap items-center justify-end gap-1">
-            <span className="mr-auto">{progress(job)}%</span>
-            {active(job) ? <>
-              <Button size="sm" variant="ghost" onClick={() => finish(job, 'failed')}>{l('模拟失败','Simulate failure')}</Button>
-              <Button size="sm" variant="outline" onClick={() => cancel(job.id)}>{l('取消','Cancel')}</Button>
-            </> : <Button size="sm" variant="ghost" onClick={() => { jobs.delete(job.id); publish(); }}>{l('移除记录','Dismiss')}</Button>}
-          </div>
-        </div>;
-      })}
-    </div>
-  </div>;
+  return job;
 }

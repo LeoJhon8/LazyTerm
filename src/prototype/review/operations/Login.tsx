@@ -2,79 +2,23 @@ import { useState } from 'react';
 import { create } from 'zustand';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { toast } from '@/components/ui/toast';
-import { getCurrentLocale } from '@/i18n';
 import { launchWorkspaceWithSession } from '@/lib/session-launch';
 import { emitQuickConnect } from '@/lib/quick-connect-event';
-import { directJump } from '@/lib/ssh-proxy';
-import { getSshRouteKey } from '@/services/connection/sshLogin';
-import { classifyConnectionFailure, createConnectionFailure } from '@/services/connection/connectionErrors';
 import { saveProxyChoice, useAppProxyStore } from '@/store/app-proxy';
-import { useCredentialsStore } from '@/store/credentials';
 import { getFocusedSession } from '@/store/panes';
 import { useSettingsStore } from '@/store/settings';
 import { useTabsStore } from '@/store/tabs';
 import { focusSession } from '../scenes';
 import { useSettingsDialogStore } from '@/store/settings-dialog';
 import { useSshProfilesStore } from '@/store/ssh-profiles';
-import { requestSshPassword, type SshLoginChoice } from '@/store/ssh-password-prompt';
-import type { SSHConfig } from '@/types/terminal';
 import { Choice, type Start, useLabel } from './controls';
+import { useTrust, faults } from '../../ssh';
 
-const useTrust = create(() => ({ pin: '', remote: 'A', writeError: false, result: '' }));
 const useRoute = create(() => ({ id: '', fault: 'ok' }));
 const launched = new Map<string, string>();
-const faults = new Map<string, string>();
-
-function valid(choice: SshLoginChoice) {
-  const auth = 'credentialId' in choice ? useCredentialsStore.getState().getCredential(choice.credentialId) : choice;
-  if (!auth) return false;
-  if ('password' in auth && auth.password === 'demo') return true;
-  return 'privateKeyPassphrase' in auth && auth.privateKeyPassphrase === 'demo' &&
-    (auth.privateKeyPath === 'demo.key' || auth.privateKey?.trim() === 'DEMO-KEY');
-}
-
-export async function authorize(config: SSHConfig, signal: AbortSignal) {
-  const { host, proxyId } = config;
-  if (proxyId !== undefined) {
-    const { nodes, proxies } = useSshProfilesStore.getState();
-    const proxy = proxies.find(p => p.id === proxyId);
-    const route = getSshRouteKey(proxyId);
-    const failure = (key: string) => classifyConnectionFailure('ssh', 'SSH_PROXY_' + key);
-    if (!route || !proxy) return failure('INVALID');
-    const fault = host === 'intranet.demo' ? faults.get(proxyId) ?? 'ok' : 'ok';
-    if (proxy.kind === 'jump') {
-      const jump = directJump(nodes.find(n => n.id === proxy.profileId));
-      if (!jump || (jump.host === host && jump.port === config.port)) return failure('INVALID');
-      if (fault === 'TRUST') return failure('TRUST');
-      if (!jump.password && !jump.credentialId && jump.authType === 'password') {
-        const answer = await requestSshPassword(jump, signal, true);
-        if (!answer) return 'cancel' as const;
-        if (!valid(answer)) return failure('AUTH');
-      }
-    }
-    if (getSshRouteKey(proxyId) !== route) return failure('ROUTE_CHANGED');
-    if (fault !== 'ok') return failure(fault);
-  }
-  if (host !== 'login.demo') return;
-  const { pin, remote, writeError } = useTrust.getState();
-  if (pin && pin !== remote && (!useSettingsStore.getState().autoUpdateChangedSshHostKeys || writeError)) {
-    useTrust.setState({ result: 'reject' });
-    return createConnectionFailure('HOST_KEY_CHANGED', 'login.demo · ' + pin + ' → ' + remote, 'security');
-  }
-  if (pin === remote) useTrust.setState({ result: 'match' });
-  else if (writeError) {
-    useTrust.setState({ result: 'warning' });
-    toast.info(getCurrentLocale() === 'zh-CN' ? '首次密钥记录失败，允许本次登录。' : 'Failed to save first key. Login allowed.');
-  }
-  else useTrust.setState({ pin: remote, result: pin ? 'updated' : 'first' });
-  const answer = await requestSshPassword(config, signal);
-  if (!answer) return 'cancel' as const;
-  if (!valid(answer)) return createConnectionFailure('AUTH_REJECTED', 'Demo login rejected', 'authentication');
-}
 
 function open(start: Start, host: string, proxyId?: string) {
-  const key = proxyId ?? host;
+  const key = JSON.stringify([host, proxyId]);
   const tabs = useTabsStore.getState();
   const previous = tabs.sessions.find(s => s.id === launched.get(key) && s.host === host);
   if (previous && focusSession(previous.id)) {

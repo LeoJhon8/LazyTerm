@@ -1,0 +1,913 @@
+diff --git a/vite.config.ts b/vite.config.ts
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -35,6 +35,7 @@
+   resolve: {
+     alias: {
+       ...(mode === 'prototype' ? {
++        '@/lib/session-launch': path.resolve(__dirname, 'src/prototype/session-launch.ts'),
+         '@/components/settings/AboutSettings': path.resolve(__dirname, 'src/prototype/AboutSettings.tsx'),
+         '@/services/backgroundImage': path.resolve(__dirname, 'src/prototype/background.ts'),
+         '@/connectors/ConnectorFactory': path.resolve(__dirname, 'src/prototype/ConnectorFactory.ts'),
+diff --git a/tsconfig.prototype.json b/tsconfig.prototype.json
+--- a/tsconfig.prototype.json
++++ b/tsconfig.prototype.json
+@@ -5,6 +5,7 @@
+     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.prototype.tsbuildinfo",
+     "paths": {
+       "@/connectors/ConnectorFactory": ["./src/prototype/ConnectorFactory.ts"],
++      "@/lib/session-launch": ["./src/prototype/session-launch.ts"],
+       "@/components/settings/AboutSettings": ["./src/prototype/AboutSettings.tsx"],
+       "@/services/backgroundImage": ["./src/prototype/background.ts"],
+       "@/services/appStorage": ["./src/prototype/storage.ts"],
+diff --git a/src/prototype/ConnectorFactory.ts b/src/prototype/ConnectorFactory.ts
+--- a/src/prototype/ConnectorFactory.ts
++++ b/src/prototype/ConnectorFactory.ts
+@@ -1,8 +1,5 @@
+ import { notifyAiTerminalInput, publishAiTerminalOutput } from '@/services/aiTerminalBridge';
+-import { getCurrentLocale } from '@/i18n';
+-import { assistantOutput } from './assistant';
+-import { RdpDesktop, VncDesktop } from './remote/desktop';
+-import { SimulatedStream } from './remote/stream';
++import { adapters } from './review/candidate-runtime';
+ import type { SessionCreationData } from '../connectors/ConnectorFactory';
+ export type { SessionCreationData } from '../connectors/ConnectorFactory';
+ import type { ITerminalConnector, ConnectionStateEvent, SessionConnector, SSHConfig } from '@/types/terminal';
+@@ -136,14 +133,12 @@
+   write(data: string | Uint8Array, source?: 'ai') {
+     if (!this.isConnected || this.closed) return;
+     const text = typeof data === 'string' ? data : new TextDecoder().decode(data);
+-    if (source === 'ai') {
++    if (source !== 'ai' && adapters) notifyAiTerminalInput(this, data);
++    if (source === 'ai' && adapters) {
+       if (text === '\x03') return; // No running shell process to interrupt.
+-      const zh = getCurrentLocale() === 'zh-CN';
+-      if (this.input || this.shell.busy()) throw new Error(zh
+-        ? '请先完成当前命令或清空终端输入。' : 'Finish the current command or clear the input first.');
+-      const output = assistantOutput(text, this.host);
+-      if (!output || !this.sessionId) throw new Error(zh
+-        ? '示例助手不支持此操作。' : 'The sample assistant does not support this action.');
++      if (this.input || this.shell.busy()) throw new Error('Prototype: finish or clear the current input first.');
++      const output = adapters.assistantOutput(text, this.host);
++      if (!output || !this.sessionId) throw new Error('Prototype: unsupported assistant action.');
+       if (output.visible) {
+         this.print(output.visible);
+         this.prompt();
+@@ -151,7 +146,6 @@
+       publishAiTerminalOutput(this.sessionId, this, output.result);
+       return;
+     }
+-    notifyAiTerminalInput(this, data);
+     for (const char of text.replace(/\r\n/g, '\r')) {
+       if (!this.isConnected) break;
+       if (this.task && char === '\x1d') { this.task.detach(false); return; }
+@@ -232,24 +226,8 @@
+   sessionId: string,
+   automaticReconnectFrom?: SessionConnector,
+ ): SessionConnector {
+-  const { type, config } = data;
+-  switch (type) {
+-    case 'local':
+-    case 'ssh':
+-      return new PrototypeTerminalConnector(data, automaticReconnectFrom, sessionId);
+-    case 'rdp':
+-      if (config?.rdpConfig) return new RdpDesktop(config.rdpConfig.host);
+-      break;
+-    case 'vnc':
+-      if (config?.vncConfig) return new VncDesktop(config.vncConfig.host);
+-      break;
+-    case 'telnet':
+-      if (config?.telnetConfig) return new SimulatedStream(config.telnetConfig);
+-      break;
+-    case 'serial':
+-      if (config?.serialConfig) return new SimulatedStream(config.serialConfig);
+-      break;
+-  }
+-  throw new Error(getCurrentLocale() === 'zh-CN'
+-    ? '缺少模拟会话配置，请检查连接设置。' : 'Missing simulated session configuration. Check connection settings.');
++  const preview = adapters?.connector(data);
++  if (preview) return preview;
++  if (data.type !== 'ssh' && data.type !== 'local') throw new Error('Prototype supports SSH and simulated local terminals only.');
++  return new PrototypeTerminalConnector(data, automaticReconnectFrom, sessionId);
+ }
+diff --git a/src/prototype/environment.ts b/src/prototype/environment.ts
+--- a/src/prototype/environment.ts
++++ b/src/prototype/environment.ts
+@@ -2,8 +2,6 @@
+ import { useCredentialsStore } from '@/store/credentials';
+ import { useSshProfilesStore } from '@/store/ssh-profiles';
+ import type { Environment } from './review/workspace';
+-import { openOffice } from './review/remote/sessions';
+-import { loadAssistant, showAssistant } from './review/remote/assistant';
+ import { runScene } from './review/scenes';
+
+ export async function prepareEnvironment(environment: Exclude<Environment, 'ENV-01'>) {
+@@ -17,20 +15,16 @@
+   await vault.addCredential({ name: 'Demo · Password', type: 'password', username: 'demo', password: 'demo' });
+   await vault.addCredential({ name: 'Demo · SSH', type: 'ssh-key', username: 'demo',
+     privateKey: 'DEMO-KEY', privateKeyPassphrase: 'demo' });
+-  if (environment === 'ENV-04') return openOffice();
+-  if (environment !== 'ENV-03' && environment !== 'ENV-06') return;
+-  const operations = environment === 'ENV-03';
+-  if (!operations) await loadAssistant(true);
++  if (environment !== 'ENV-03') return;
+   launchWorkspaceTemplate('web.demo + database.demo', {
+     sessions: ['web.demo', 'database.demo'].map(host => ({
+       key: host, title: host, type: 'ssh', host, config: { host, port: 22,
+-        sshConfig: { host, port: 22, username: 'demo', authType: 'password', startupCommand: operations ? 'demo-logs' : undefined } },
++        sshConfig: { host, port: 22, username: 'demo', authType: 'password', startupCommand: 'demo-logs' } },
+     })),
+     focusedSessionKey: 'web.demo',
+     rootNode: { type: 'split', direction: 'horizontal', ratio: 0.5, children: [
+       { type: 'leaf', sessionKey: 'web.demo' }, { type: 'leaf', sessionKey: 'database.demo' },
+     ] },
+   });
+-  if (operations) runScene('SC-04', '', 'web.demo');
+-  else showAssistant();
++  runScene('SC-04', '', 'web.demo');
+ }
+diff --git a/src/prototype/tauri.ts b/src/prototype/tauri.ts
+--- a/src/prototype/tauri.ts
++++ b/src/prototype/tauri.ts
+@@ -1,4 +1,4 @@
+-import { ports } from './remote/stream';
++import { adapters } from './review/candidate-runtime';
+ import type { ShellInfo } from '@/types/shell';
+
+ export async function invokeTauri<T>(command: string, _args?: Record<string, unknown>, _options?: unknown): Promise<T> {
+@@ -16,7 +16,7 @@
+   if (command === 'get_available_shells') {
+     return [{ name: 'Prototype Shell', path: 'prototype', icon_type: 'terminal' }] as ShellInfo[] as T;
+   }
+-  if (command === 'list_serial_ports') return await ports() as T;
++  if (command === 'list_serial_ports') return (adapters ? await adapters.ports() : ['COM3', 'COM7']) as T;
+   if (command === 'set_android_ssh_session_count') return undefined as T;
+   throw new Error(`LazyTerm Prototype: ${command} is unavailable. No backend operation was performed.`);
+ }
+diff --git a/src/prototype/unavailable.ts b/src/prototype/unavailable.ts
+--- a/src/prototype/unavailable.ts
++++ b/src/prototype/unavailable.ts
+@@ -1,9 +1,9 @@
+-import { completion } from './assistant';
++import { adapters } from './review/candidate-runtime';
+ import { configFile, isRepository } from './repository';
+
+ function unavailable(): never { throw new Error('LazyTerm Prototype: this operation is unavailable; no external action was performed.'); }
+ export async function fetch(url: string, init?: RequestInit): Promise<Response> {
+-  if (init) return completion(url, init);
++  if (adapters && init) return adapters.completion(url, init);
+   return unavailable();
+ }
+ export async function readTextFile(path: unknown): Promise<string> { return configFile(path).local; }
+diff --git a/src/prototype/review/ReviewBar.tsx b/src/prototype/review/ReviewBar.tsx
+--- a/src/prototype/review/ReviewBar.tsx
++++ b/src/prototype/review/ReviewBar.tsx
+@@ -17,13 +17,22 @@
+ import { useReviewText } from './text';
+ import { useI18n } from '@/i18n';
+ import { APP_DISPLAY_NAME } from '@/lib/platform';
+-import { RemoteScenes, type RemoteScene } from './remote/RemoteScenes';
++import { adapters, type CandidateScene } from './candidate-runtime';
+ import { identity, environments, loadWorkspace, type Workspace, type Catalog } from './workspace';
+
+-type ReviewScene = WorkspaceScene | OperationScene | RemoteScene;
++type ReviewScene = WorkspaceScene | OperationScene | CandidateScene;
+
+-function environmentName({ preview, environment }: Workspace, lang: 0 | 1) {
+-  return environments(preview).find(item => item.id === environment)?.name[lang] ?? environment;
++function useEnvironmentLabel() {
++  const lang = useI18n().locale === 'zh-CN' ? 0 : 1;
++  const t = useReviewText();
++  return ({ preview, environment }: Workspace, detail = false) => {
++    const item = preview?.environments.find(({ id }) => id === environment);
++    if (item) return (detail ? item.detail : item.name)[lang];
++    if (environment === 'ENV-01' || environment === 'ENV-02' || environment === 'ENV-03') {
++      return detail ? t(environment === 'ENV-01' ? 'empty' : environment === 'ENV-03' ? 'operations' : 'daily') : t(environment);
++    }
++    return environment;
++  };
+ }
+
+ interface ReviewProps {
+@@ -40,9 +49,10 @@
+   const count = useTabsStore(state => state.sessions.length);
+   const transfer = useSftpPanelStore(state => state.transferActive);
+   const changed = current.environment !== next.environment || current.preview !== next.preview;
++  const describe = useEnvironmentLabel();
+   const available = environments(next.preview);
+-  const valid = available.some(item => item.id === next.environment);
+-  const label = (w: Workspace) => (w.preview ? identity(w.preview) : t('product')) + ' / ' + environmentName(w, lang);
++  const valid = available.includes(next.environment);
++  const label = (w: Workspace) => (w.preview ? identity(w.preview) : t('product')) + ' / ' + describe(w);
+
+   const apply = () => {
+     if (!changed || !valid || loading) return;
+@@ -75,7 +85,7 @@
+                 {current.preview === preview && <Check className="text-primary" aria-label={t('current')} />}
+               </span>
+               {preview && <span className="block text-xs text-primary">{preview.title[lang]}<br /><span className="font-mono">{identity(preview)}</span></span>}
+-              <span className="block text-xs font-normal leading-5 text-muted-foreground">{preview ? <>{preview.scenarios[lang]}<br />{preview.limits[lang]}</> : t('demoScope')}</span>
++              <span className="block text-xs font-normal leading-5 text-muted-foreground">{preview ? <>{preview.scenarios[lang]}<br />{preview.limits[lang]}</> : t('baseline')}</span>
+             </span>
+           </Button>;
+         })}
+@@ -93,16 +103,17 @@
+       <section className="space-y-2 p-4">
+         <h3 className="px-2 text-xs font-medium text-muted-foreground">{t('environment')}</h3>
+         {!valid && <p role="status" className="px-2 text-xs text-warning">{t('chooseEnvironment')}</p>}
+-        {available.map(({ id: environment, name, detail }) => (
++        {available.map(environment => (
+           <Button key={environment} variant="choice" aria-pressed={next.environment === environment}
+             disabled={loading} onClick={() => setNext({ ...next, environment })}
+-            className="flex h-auto w-full flex-col items-stretch gap-1 whitespace-normal px-3 py-2 text-left">
++            className={'flex h-auto w-full flex-col items-stretch gap-1 whitespace-normal text-left ' +
++              (next.preview ? 'px-3 py-2' : 'p-3')}>
+             <span className="flex items-center justify-between">
+               <span className="font-mono text-2xs text-muted-foreground">{environment}</span>
+               {current.environment === environment && <Check className="text-primary" aria-label={t('current')} />}
+             </span>
+-            {name[lang]}
+-            <span className="text-xs font-normal leading-5 text-muted-foreground">{detail[lang]}</span>
++            {describe({ ...next, environment })}
++            <span className="text-xs font-normal leading-5 text-muted-foreground">{describe({ ...next, environment }, true)}</span>
+           </Button>
+         ))}
+       </section>
+@@ -141,11 +152,12 @@
+     ? active : null;
+   const sceneLabel = !visible ? '' : visible.scene + ' · ' + ('title' in visible
+     ? visible.title[language] : t(visible.scene) + ' · ' + visible.host);
++  const describe = useEnvironmentLabel();
++  const Panel = adapters?.Panel;
+   const scenePage = visible && 'host' in visible ? 'ssh'
+-    : visible && 'remote' in visible ? 'remote'
++    : visible && 'candidate' in visible ? 'candidate'
+     : visible ? ('operations' in visible ? 'operations' : 'workspace')
+-    : current.environment === 'ENV-04' || current.environment === 'ENV-06' ? 'remote'
+-    : current.environment === 'ENV-03' ? 'operations' : 'workspace';
++    : Panel ? 'candidate' : current.environment === 'ENV-03' ? 'operations' : 'workspace';
+   const startScene = (result: ActiveScene | ReviewScene, next?: () => void) => {
+     afterClose.current = next;
+     focusAfterStart.current = next ? undefined : result.sessionId;
+@@ -166,9 +178,9 @@
+       <span className="h-4 w-px bg-border" />
+       <span className="shrink-0 font-medium text-primary">{t(current.preview ? 'preview' : 'product')}</span>
+       {current.preview && <span className="shrink-0 font-mono text-2xs">{identity(current.preview)}</span>}
+-      <span title={environmentName(current, language)} className="shrink-0 text-muted-foreground">
++      <span title={describe(current)} className="shrink-0 text-muted-foreground">
+         <span className="lg:hidden">{current.environment}</span>
+-        <span className="hidden lg:inline">{environmentName(current, language)}</span>
++        <span className="hidden lg:inline">{describe(current)}</span>
+       </span>
+       <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
+         {visible && <div role="status" className="flex min-w-0 items-center gap-1">
+@@ -222,24 +234,24 @@
+         </DialogHeader>
+         <Tabs value={page} onValueChange={setPage}>
+           <div className="flex flex-wrap items-center gap-2 border-b px-5 py-2">
+-            <TabsList className="h-auto max-w-full flex-wrap justify-start">
++            <TabsList className={Panel ? 'h-auto max-w-full flex-wrap justify-start' : undefined}>
++              {Panel && current.preview && <TabsTrigger value="candidate">{current.preview.group[language]}</TabsTrigger>}
+               <TabsTrigger value="setup">{t('setup')}</TabsTrigger>
+               <TabsTrigger value="workspace">{t('workspaceScenes')}</TabsTrigger>
+               <TabsTrigger value="ssh">{t('sshScenes')}</TabsTrigger>
+               <TabsTrigger value="operations">{t('operationsScenes')}</TabsTrigger>
+-              <TabsTrigger value="remote">{t('remoteScenes')}</TabsTrigger>
+             </TabsList>
+             {current.preview && <span className="ml-auto font-mono text-xs text-primary">{identity(current.preview)}</span>}
+           </div>
+-          <TabsContent value="remote" className="mt-0">
+-            <RemoteScenes environment={current.environment} active={visible && 'remote' in visible ? visible.scene : undefined} onStart={startScene} />
+-          </TabsContent>
++          {Panel && <TabsContent value="candidate" className="mt-0">
++            <Panel environment={current.environment} active={visible && 'candidate' in visible ? visible.scene : undefined} onStart={startScene} />
++          </TabsContent>}
+           <TabsContent value="operations" className="mt-0"><Operations onStart={startScene} /></TabsContent>
+           <TabsContent value="setup" className="mt-0">
+             <WorkspacePicker current={current} catalog={catalog} onClose={() => setOpen(false)} />
+           </TabsContent>
+           <TabsContent value="workspace" className="mt-0">
+-            <WorkspaceScenes active={visible && 'title' in visible && !('operations' in visible) && !('remote' in visible) ? visible.scene : undefined} onStart={startScene} />
++            <WorkspaceScenes active={visible && 'title' in visible && !('operations' in visible) && !('candidate' in visible) ? visible.scene : undefined} onStart={startScene} />
+           </TabsContent>
+           <TabsContent value="ssh" className="mt-0">
+             <ScenePicker fresh={current.environment === 'ENV-01'} active={visible && 'host' in visible ? visible : null}
+diff --git a/src/prototype/review/WorkspaceScenes.tsx b/src/prototype/review/WorkspaceScenes.tsx
+--- a/src/prototype/review/WorkspaceScenes.tsx
++++ b/src/prototype/review/WorkspaceScenes.tsx
+@@ -1,3 +1,4 @@
++import { adapters } from './candidate-runtime';
+ import { useState } from 'react';
+ import { ArrowRight, FolderTree, PanelsTopLeft, Plug, Settings2, Terminal } from 'lucide-react';
+ import { ALL_CONNECTION_TYPES } from '@/components/dialogs/connection-type-options';
+@@ -32,8 +33,8 @@
+     scene: 'SC-08', icon: Plug, title: ['六类连接表单', 'Connection forms'],
+     hint: ['新建保存到根目录，右键树节点编辑，双击启动。快速连接可指定类型，不新增节点。取消或清空必填项，核对校验和回填。',
+       'Create under the root, right-click to edit and double-click to start. Quick connect opens the selected type without saving. Cancel or clear required fields to check validation.'],
+-    exit: ['六类会话均在内存中运行。仅用示例数据，如 office.demo、demo 或 COM3。拒绝示例用 reject.demo，繁忙设备用 COM9。',
+-      'All six session types run in memory. Use office.demo, demo or COM3. Try reject.demo for rejection or COM9 for a busy port.'],
++    exit: ['仅用示例数据，如 web.demo、demo。仅本地和 SSH 可连接。RDP、VNC、Telnet、串口仅预览表单，设备为示例。',
++      'Use sample data only, e.g. web.demo and demo. Local and SSH can connect. RDP, VNC, Telnet and serial are forms only, with sample ports.'],
+   },
+   {
+     scene: 'SC-09', icon: Terminal, title: ['终端与命令', 'Shells & commands'],
+@@ -98,7 +99,7 @@
+       </div>
+       <h3 className="text-base font-semibold">{scene.title[lang]}</h3>
+       <p>{scene.hint[lang]}</p>
+-      <p className="text-muted-foreground">{scene.exit[lang]}</p>
++      <p className="text-muted-foreground">{scene.scene === 'SC-08' && adapters ? adapters.formsHint[lang] : scene.exit[lang]}</p>
+       {scene.scene === 'SC-06' && !hasTree && <p role="status">
+         {zh ? '请先在布局中启用会话模块。' : 'Enable Sessions in Layout first.'}
+       </p>}
+diff --git a/src/prototype/review/text.ts b/src/prototype/review/text.ts
+--- a/src/prototype/review/text.ts
++++ b/src/prototype/review/text.ts
+@@ -10,13 +10,18 @@
+   mode: ['展示模式', 'Mode'],
+   product: ['产品演示', 'Product demo'],
+   preview: ['需求预览', 'Requirement preview'],
+-  demoScope: ['体验六类模拟会话、运维、数据和 AI 助手。仅使用示例数据，请勿输入真实凭据。', 'Explore six session types, operations, data and AI. Use sample data only. Never enter real credentials.'],
++  baseline: ['体验工作区、模拟终端、运维与数据。请只用示例数据，勿输入真实凭据。', 'Explore workspaces, terminals, operations and data. Use samples only. Never enter real credentials.'],
+   noCandidates: ['当前版本没有待评审的需求，可继续体验产品演示。', 'No requirements are awaiting review in this version. Product demo is available.'],
+   catalogError: ['部分候选无法加载或修订冲突。请重新加载或继续产品演示。', 'Some previews are unavailable or have conflicting revisions. Reload or continue with Product demo.'],
+   environment: ['桌面环境', 'Desktop environment'],
+   chooseEnvironment: ['请选择此模式可用的桌面环境。', 'Choose an environment available in this mode.'],
+-  remoteScenes: ['远程与 AI', 'Remote & AI'],
++  'ENV-01': ['全新安装', 'Fresh install'],
++  'ENV-02': ['日常开发', 'Daily development'],
++  'ENV-03': ['运维工作台', 'Operations desk'],
++  operations: ['两台 SSH 分屏、日志、代理、凭据与 SFTP。', 'Two SSH panes, logs, proxies, credentials and SFTP.'],
+   operationsScenes: ['运维与数据', 'Operations & data'],
++  empty: ['欢迎页与空会话树。', 'Welcome screen and an empty session tree.'],
++  daily: ['三台模拟主机、代理和样例凭据，按需连接。', 'Three hosts, proxies and sample credentials. Connect on demand.'],
+   current: ['当前', 'Current'],
+   change: ['确认切换', 'Confirm switch'],
+   switching: ['正在切换…', 'Switching…'],
+diff --git a/src/prototype/review/candidates.ts b/src/prototype/review/candidates.ts
+--- a/src/prototype/review/candidates.ts
++++ b/src/prototype/review/candidates.ts
+@@ -1,3 +1,16 @@
+ import type { Candidate } from './workspace';
+
+-export const candidates: readonly Candidate[] = [];
++export const candidates: readonly Candidate[] = [{
++  id: 'REQ-0001', revision: 'r3 · B4 p1',
++  group: ['远程与 AI', 'Remote & AI'],
++  title: ['远程会话与 AI 助手', 'Remote sessions & AI assistant'],
++  scenarios: ['SC-16 – 19 · 图形桌面、Telnet、串口与助手。', 'SC-16 – 19 · Desktops, Telnet, serial and AI.'],
++  limits: ['只用示例数据。画面、设备与回复均为模拟。', 'Use sample data only. Desktops, devices and replies are simulated.'],
++  environments: [
++    { id: 'ENV-04', name: ['远程办公', 'Remote office'],
++      detail: ['RDP、VNC 和 SSH 标签，切换体验键鼠与断线恢复。', 'Switch between RDP, VNC and SSH. Try input and recovery.'] },
++    { id: 'ENV-06', name: ['AI 辅助开发', 'AI development'],
++      detail: ['双终端、示例模型和历史话题，体验插入与接管。', 'Two terminals, model presets and history. Try insertion and takeover.'] },
++  ],
++  activate: async environment => (await import('./b4')).activate(environment),
++}];
+diff --git a/src/prototype/review/workspace.ts b/src/prototype/review/workspace.ts
+--- a/src/prototype/review/workspace.ts
++++ b/src/prototype/review/workspace.ts
+@@ -1,26 +1,8 @@
+ import { seedDailyProfiles } from '../storage';
+
+-export type Environment = `ENV-${number}`;
+-type Localized = readonly [zh: string, en: string];
+-
+-interface Preset {
+-  id: Environment;
+-  name: Localized;
+-  detail: Localized;
+-}
+-
+-const defaults: Preset[] = [
+-  { id: 'ENV-01', name: ['全新安装', 'Fresh install'],
+-    detail: ['欢迎页与空会话树。', 'Welcome screen and an empty session tree.'] },
+-  { id: 'ENV-02', name: ['日常开发', 'Daily development'],
+-    detail: ['三台模拟主机、代理和样例凭据，按需连接。', 'Three hosts, proxies and sample credentials. Connect on demand.'] },
+-  { id: 'ENV-03', name: ['运维工作台', 'Operations desk'],
+-    detail: ['两台 SSH 分屏、日志、代理、凭据与 SFTP。', 'Two SSH panes, logs, proxies, credentials and SFTP.'] },
+-  { id: 'ENV-04', name: ['远程办公', 'Remote office'],
+-    detail: ['RDP、VNC 和 SSH 标签，切换体验键鼠与断线恢复。', 'Switch between RDP, VNC and SSH. Try input and recovery.'] },
+-  { id: 'ENV-06', name: ['AI 辅助开发', 'AI development'],
+-    detail: ['双终端、示例模型和历史话题，体验插入与接管。', 'Two terminals, model presets and history. Try insertion and takeover.'] },
+-];
++const defaults = ['ENV-01', 'ENV-02', 'ENV-03'] as const;
++export type Environment = typeof defaults[number] | `ENV-${number}`;
++export type Localized = readonly [zh: string, en: string];
+
+ export interface Candidate {
+   id: `REQ-${number}`;
+@@ -28,7 +10,8 @@
+   title: Localized;
+   scenarios: Localized;
+   limits: Localized;
+-  environments?: readonly Preset[];
++  group: Localized;
++  environments: { id: Environment; name: Localized; detail: Localized }[];
+   activate?: (environment: Environment) => Promise<void>;
+ }
+
+@@ -47,8 +30,8 @@
+   try {
+     const { candidates } = await import('./candidates');
+     const available = candidates.filter(item => /^REQ-\d{4}$/.test(item.id) && item.revision.trim() &&
+-      environments(item).every(env => /^ENV-\d{2}$/.test(env.id)) &&
+-      new Set(environments(item).map(env => env.id)).size === environments(item).length &&
++      item.environments.every(env => /^ENV-\d{2}$/.test(env.id)) &&
++      new Set(environments(item)).size === environments(item).length &&
+       candidates.filter(other => identity(other) === identity(item)).length === 1);
+     return { candidates: available, unavailable: available.length !== candidates.length };
+   } catch {
+@@ -58,8 +41,8 @@
+
+ export type Catalog = Awaited<ReturnType<typeof readCatalog>>;
+
+-export function environments(preview?: Candidate | null): readonly Preset[] {
+-  return preview?.environments ? [...preview.environments, ...defaults] : defaults;
++export function environments(preview?: Candidate | null): Environment[] {
++  return [...(preview?.environments.map(item => item.id) ?? []), ...defaults];
+ }
+
+ // Carry only a revision and environment across one deliberate reload.
+@@ -71,7 +54,7 @@
+   delete state.prototypePreset;
+   history.replaceState(state, '');
+   const preview = catalog.candidates.find(item => identity(item) === preset?.revision);
+-  if (!environments(preview).some(env => env.id === preset?.environment) || (preset.revision !== null && !preview)) return null;
++  if (!environments(preview).includes(preset?.environment) || (preset.revision !== null && !preview)) return null;
+   return { preview: preview ?? null, environment: preset.environment };
+ }
+
+diff --git a/src/prototype/review/remote/assistant.ts b/src/prototype/review/remote/assistant.ts
+deleted file mode 100644
+--- a/src/prototype/review/remote/assistant.ts
++++ /dev/null
+@@ -1,43 +0,0 @@
+-import { getCurrentLocale } from '@/i18n';
+-import { getSftpPanelSide } from '@/config/default-slot-config';
+-import { AI_MODULE_ID, createAiEntityId, useAiConfigStore, useAiConversationStore } from '@/store/ai';
+-import { useCredentialsStore } from '@/store/credentials';
+-import { useSettingsStore } from '@/store/settings';
+-import { useSftpPanelStore } from '@/store/sftp-panel';
+-import { useSlotConfigStore } from '@/store/slot-config';
+-import { endpoint, reply } from '../../assistant';
+-
+-let loading: Promise<void> | undefined;
+-export function loadAssistant(history: boolean) {
+-  loading ??= seedAssistant(history).finally(() => { loading = undefined; });
+-  return loading;
+-}
+-
+-async function seedAssistant(history: boolean) {
+-  const credentialId = await useCredentialsStore.getState().addCredential({
+-    name: 'Demo · AI', type: 'api-key', apiKey: 'prototype-only',
+-  });
+-  const config = useAiConfigStore.getState();
+-  for (const model of ['guide', 'quick', 'offline']) {
+-    config.saveConfiguration({ baseUrl: endpoint, name: 'Demo', model, credentialId });
+-  }
+-  if (!history) return;
+-  const topicId = createAiEntityId('topic');
+-  const chat = useAiConversationStore.getState();
+-  const now = Date.now();
+-  const zh = getCurrentLocale() === 'zh-CN';
+-  chat.addMessage({ topicId, id: createAiEntityId('message'), role: 'user', status: 'complete',
+-    content: zh ? '我在哪台主机上？如何核对用户和目录？' : 'Which host am I on? How can I check the user and directory?', createdAt: now - 4000 });
+-  chat.addMessage({ topicId, id: createAiEntityId('message'), role: 'assistant', status: 'complete',
+-    content: reply(false), createdAt: now - 1000 });
+-  chat.setCurrentTopicId(topicId);
+-}
+-
+-export function showAssistant() {
+-  const slots = useSlotConfigStore.getState();
+-  const side = slots.currentConfig.left.modules.includes(AI_MODULE_ID) ? 'left' : 'right';
+-  useSettingsStore.getState().setSettings({ viewMode: 'normal' });
+-  if (getSftpPanelSide(slots.currentConfig) === side) useSftpPanelStore.getState().setVisibility('inactive');
+-  if (!slots.currentConfig[side].modules.includes(AI_MODULE_ID)) slots.addModuleToSlot(side, AI_MODULE_ID);
+-  slots.setActiveAndExpand(side, AI_MODULE_ID);
+-}
+diff --git a/src/prototype/assistant.ts b/src/prototype/review/b4/assistant.ts
+similarity index 66%
+rename from src/prototype/assistant.ts
+rename to src/prototype/review/b4/assistant.ts
+--- a/src/prototype/assistant.ts
++++ b/src/prototype/review/b4/assistant.ts
+@@ -1,10 +1,16 @@
++import { getSftpPanelSide } from '@/config/default-slot-config';
+ import { getCurrentLocale } from '@/i18n';
++import { AI_MODULE_ID, createAiEntityId, useAiConfigStore, useAiConversationStore } from '@/store/ai';
++import { useCredentialsStore } from '@/store/credentials';
++import { useSettingsStore } from '@/store/settings';
++import { useSftpPanelStore } from '@/store/sftp-panel';
++import { useSlotConfigStore } from '@/store/slot-config';
+
+-export const endpoint = 'https://assistant.invalid/v1';
++const endpoint = 'https://assistant.invalid/v1';
+ const label = (zh: string, en: string) => getCurrentLocale() === 'zh-CN' ? zh : en;
+ const code = (body: string) => '\n\n~~~sh\n' + body + '\n~~~\n\n';
+
+-export function reply(short: boolean) {
++function reply(short: boolean) {
+   return short
+     ? label('**示例回复**　查看当前模拟主机名。', '**Sample reply** · Show the simulated host name.') + code('hostname')
+     : label('### 确认工作位置\n\n先看当前目录。', '### Check your workspace\n\nStart with the current directory.') +
+@@ -13,6 +19,40 @@
+       label('**示例回复**　插入多行内容前会显示目标和预览。最后一行留在输入区。', '**Sample reply** · Review the destination and text before inserting multiple lines. The last line remains at the prompt.');
+ }
+
++let loading: Promise<void> | undefined;
++export function loadAssistant(history: boolean) {
++  loading ??= seedAssistant(history).finally(() => { loading = undefined; });
++  return loading;
++}
++
++async function seedAssistant(history: boolean) {
++  const credentialId = await useCredentialsStore.getState().addCredential({
++    name: 'Demo · AI', type: 'api-key', apiKey: 'prototype-only',
++  });
++  const config = useAiConfigStore.getState();
++  for (const model of ['guide', 'quick', 'offline']) {
++    config.saveConfiguration({ baseUrl: endpoint, name: 'Demo', model, credentialId });
++  }
++  if (!history) return;
++  const topicId = createAiEntityId('topic');
++  const chat = useAiConversationStore.getState();
++  const now = Date.now();
++  chat.addMessage({ topicId, id: createAiEntityId('message'), role: 'user', status: 'complete',
++    content: label('我在哪台主机上？如何核对用户和目录？', 'Which host am I on? How can I check the user and directory?'), createdAt: now - 4000 });
++  chat.addMessage({ topicId, id: createAiEntityId('message'), role: 'assistant', status: 'complete',
++    content: reply(false), createdAt: now - 1000 });
++  chat.setCurrentTopicId(topicId);
++}
++
++export function showAssistant() {
++  const slots = useSlotConfigStore.getState();
++  const side = slots.currentConfig.left.modules.includes(AI_MODULE_ID) ? 'left' : 'right';
++  useSettingsStore.getState().setSettings({ viewMode: 'normal' });
++  if (getSftpPanelSide(slots.currentConfig) === side) useSftpPanelStore.getState().setVisibility('inactive');
++  if (!slots.currentConfig[side].modules.includes(AI_MODULE_ID)) slots.addModuleToSlot(side, AI_MODULE_ID);
++  slots.setActiveAndExpand(side, AI_MODULE_ID);
++}
++
+ function stream(text: string, signal: AbortSignal | null | undefined, interval: number) {
+   const encoder = new TextEncoder();
+   let timer: number;
+diff --git a/src/prototype/remote/connection.ts b/src/prototype/review/b4/connection.ts
+similarity index 79%
+rename from src/prototype/remote/connection.ts
+rename to src/prototype/review/b4/connection.ts
+--- a/src/prototype/remote/connection.ts
++++ b/src/prototype/review/b4/connection.ts
+@@ -2,11 +2,10 @@
+
+ type Listener = (event: ConnectionStateEvent) => void;
+
+-export abstract class SimulatedConnection implements ISessionConnector {
++export abstract class PreviewConnection implements ISessionConnector {
+   abstract readonly protocol: 'serial' | 'telnet' | 'rdp' | 'vnc';
+   isConnected = false;
+   private closed = false;
+-  private finishDelay?: () => void;
+   private listeners = new Set<Listener>();
+   private closeHandlers = new Set<() => void>();
+
+@@ -28,26 +27,13 @@
+     this.listeners.forEach(handler => handler(event));
+   }
+
+-  private delay(ms: number) {
+-    return new Promise<void>(resolve => {
+-      const finish = () => {
+-        clearTimeout(timer);
+-        this.finishDelay = undefined;
+-        resolve();
+-      };
+-      const timer = setTimeout(finish, ms);
+-      this.finishDelay = finish;
+-    });
+-  }
+-
+   async open() {
+-    if (this.closed) return;
+     this.emit({ phase: 'connecting', stage: 'transport' });
+-    await this.delay(320);
++    await new Promise(resolve => setTimeout(resolve, 320));
+     if (this.closed) return;
+     if (this.protocol === 'rdp' || this.protocol === 'vnc') {
+       this.emit({ phase: 'authenticating', stage: 'authentication' });
+-      await this.delay(280);
++      await new Promise(resolve => setTimeout(resolve, 280));
+       if (this.closed) return;
+     }
+
+@@ -63,7 +49,7 @@
+     }
+     this.isConnected = true;
+     this.emit({ phase: 'connected', stage: 'steady', health: 'healthy' });
+-    if (this.isConnected) this.ready();
++    this.ready();
+   }
+
+   protected abstract ready(): void;
+@@ -83,7 +69,6 @@
+   close() {
+     if (this.closed) return;
+     this.closed = true;
+-    this.finishDelay?.();
+     this.isConnected = false;
+     this.dispose();
+     this.emit({ phase: 'closing', stage: 'closing' });
+diff --git a/src/prototype/remote/desktop.ts b/src/prototype/review/b4/desktop.ts
+similarity index 98%
+rename from src/prototype/remote/desktop.ts
+rename to src/prototype/review/b4/desktop.ts
+--- a/src/prototype/remote/desktop.ts
++++ b/src/prototype/review/b4/desktop.ts
+@@ -4,7 +4,7 @@
+   IRdpConnector, IVncConnector, RdpAction, RdpFramePayload, RdpKeyboardPayload, RdpPointerPayload,
+   VncKeyboardPayload, VncKeySequencePayload, VncPointerPayload,
+ } from '@/types/terminal';
+-import { SimulatedConnection } from './connection';
++import { PreviewConnection } from './connection';
+ import { drawScreen, type ScreenState } from './screen';
+
+ function keyName(code: number, rdp: boolean) {
+@@ -17,7 +17,7 @@
+     .replace('Control', 'Ctrl').replace('Meta', 'Win') ?? '0x' + code.toString(16);
+ }
+
+-abstract class Desktop extends SimulatedConnection {
++abstract class Desktop extends PreviewConnection {
+   private canvas = document.createElement('canvas');
+   private receive?: (frame: RdpFramePayload) => void;
+   private timer?: number;
+diff --git a/src/prototype/remote/screen.ts b/src/prototype/review/b4/screen.ts
+similarity index 100%
+rename from src/prototype/remote/screen.ts
+rename to src/prototype/review/b4/screen.ts
+diff --git a/src/prototype/remote/stream.ts b/src/prototype/review/b4/stream.ts
+similarity index 97%
+rename from src/prototype/remote/stream.ts
+rename to src/prototype/review/b4/stream.ts
+--- a/src/prototype/remote/stream.ts
++++ b/src/prototype/review/b4/stream.ts
+@@ -1,6 +1,6 @@
+ import type { ITerminalConnector, SerialConfig, TelnetConfig } from '@/types/terminal';
+ import { getCurrentLocale } from '@/i18n';
+-import { SimulatedConnection } from './connection';
++import { PreviewConnection } from './connection';
+
+ export type Enumeration = 'ports' | 'empty' | 'error';
+ let nextList: Enumeration = 'ports';
+@@ -16,7 +16,7 @@
+   return value === 'empty' ? [] : ['COM3', 'COM7', 'COM9'];
+ }
+
+-export class SimulatedStream extends SimulatedConnection implements ITerminalConnector {
++export class Stream extends PreviewConnection implements ITerminalConnector {
+   readonly protocol: 'serial' | 'telnet';
+   private display?: (text: string) => void;
+   private pending = '';
+@@ -24,6 +24,7 @@
+   private phase: 'login' | 'password' | 'shell' = 'login';
+   private demoUser = false;
+   private escape = false;
++
+   private readonly config: SerialConfig | TelnetConfig;
+
+   constructor(config: SerialConfig | TelnetConfig) {
+diff --git a/src/prototype/review/remote/sessions.ts b/src/prototype/review/b4/sessions.ts
+similarity index 75%
+rename from src/prototype/review/remote/sessions.ts
+rename to src/prototype/review/b4/sessions.ts
+--- a/src/prototype/review/remote/sessions.ts
++++ b/src/prototype/review/b4/sessions.ts
+@@ -1,18 +1,19 @@
+ import { launchWorkspaceWithSession, type NewTerminalSession } from '@/lib/session-launch';
++import { launchWorkspaceTemplate } from '@/lib/workspace-template';
+ import { getFocusedSession } from '@/store/panes';
+ import { useSshProfilesStore } from '@/store/ssh-profiles';
+ import { useTabsStore } from '@/store/tabs';
+-import type { SerialConfig, SessionConnector } from '@/types/terminal';
++import type { SerialConfig } from '@/types/terminal';
+ import { PrototypeTerminalConnector } from '../../ConnectorFactory';
+ import { focusSession } from '../scenes';
+ import { openShell } from '../workspace-actions';
+-import { SimulatedConnection } from '../../remote/connection';
++import { PreviewConnection } from './connection';
+
+ const office = {
+   rdp: { host: 'office.demo', port: 3389, username: 'demo', backend: 'freerdp' as const },
+   vnc: { host: 'studio.demo', port: 5900 },
+   telnet: { host: 'router.demo', port: 23 },
+-  serial: { port: 'COM3', baudRate: 115200, dataBits: 8, stopBits: 1, parity: 'None', flowControl: 'None' } satisfies SerialConfig,
++  serial: { port: 'COM3', baudRate: 115200, dataBits: 8, stopBits: 1, parity: 'None', flowControl: 'None' } as SerialConfig,
+ };
+ export type Protocol = keyof typeof office;
+ const opened = new Map<string, string>();
+@@ -20,7 +21,7 @@
+ function sample(type: Protocol, failure: boolean): NewTerminalSession {
+   if (type === 'serial') {
+     const port = failure ? 'COM9' : office.serial.port;
+-    return { title: port, type, host: port, config: { serialConfig: { ...office.serial, port } } };
++    return { title: port, type, config: { serialConfig: { ...office.serial, port } } };
+   }
+   const host = failure ? 'reject.demo' : office[type].host;
+   const port = office[type].port;
+@@ -47,11 +48,11 @@
+   return session.id;
+ }
+
+-export function interrupt(id: string, selected: SessionConnector | undefined) {
++export function interrupt(id: string) {
+   const target = useTabsStore.getState().sessions.find(item => item.id === id);
+   const connector = target?.connector;
+   return target?.connectionStatus.phase === 'connected' &&
+-    connector === selected && (connector instanceof SimulatedConnection || connector instanceof PrototypeTerminalConnector) &&
++    (connector instanceof PreviewConnection || connector instanceof PrototypeTerminalConnector) &&
+     connector.isConnected && focusSession(id) && connector.interrupt();
+ }
+
+@@ -64,3 +65,16 @@
+   openSample('vnc');
+   openSample('rdp');
+ }
++
++export function openDevelopment() {
++  launchWorkspaceTemplate('web.demo + database.demo', {
++    sessions: ['web.demo', 'database.demo'].map(host => ({
++      key: host, title: host, type: 'ssh', host,
++      config: { host, port: 22, sshConfig: { host, port: 22, username: 'demo', authType: 'password' } },
++    })),
++    focusedSessionKey: 'web.demo',
++    rootNode: { type: 'split', direction: 'horizontal', ratio: .5, children: [
++      { type: 'leaf', sessionKey: 'web.demo' }, { type: 'leaf', sessionKey: 'database.demo' },
++    ] },
++  });
++}
+diff --git a/src/prototype/review/remote/RemoteScenes.tsx b/src/prototype/review/b4/Panel.tsx
+similarity index 88%
+rename from src/prototype/review/remote/RemoteScenes.tsx
+rename to src/prototype/review/b4/Panel.tsx
+--- a/src/prototype/review/remote/RemoteScenes.tsx
++++ b/src/prototype/review/b4/Panel.tsx
+@@ -7,12 +7,12 @@
+ import { useCredentialsStore } from '@/store/credentials';
+ import { useSettingsDialogStore } from '@/store/settings-dialog';
+ import { useTabsStore } from '@/store/tabs';
+-import type { Environment } from '../workspace';
++import type { CandidatePanelProps } from '../candidate-runtime';
+ import { Choice, useLabel, type Start } from '../operations/controls';
+ import { openShell } from '../workspace-actions';
+ import { loadAssistant, showAssistant } from './assistant';
+ import { interrupt, openSample, type Protocol } from './sessions';
+-import { choosePorts, type Enumeration } from '../../remote/stream';
++import { choosePorts, type Enumeration } from './stream';
+
+ const pages = [
+   { id: 'SC-16', icon: Monitor, title: ['图形桌面', 'Remote desktops'] },
+@@ -38,7 +38,7 @@
+         ? l('仅中断所选连接一次，重连沿用当前设置。', 'Interrupt once. Current retry settings apply.')
+         : l('请先连接模拟会话。', 'Connect a simulated session first.')}</span>
+       <Button size="sm" variant="outline" disabled={!target} onClick={() => {
+-        if (target && interrupt(target.id, target.connector)) start(undefined, target.id);
++        if (target && interrupt(target.id)) start(undefined, target.id);
+         else setFailed(true);
+       }}><Unplug />{l('模拟断线', 'Interrupt')}</Button>
+     </div>
+@@ -101,10 +101,7 @@
+   const [failed, setFailed] = useState(false);
+   const settings = useSettingsDialogStore.getState().openSettings;
+   const mounted = useRef(true);
+-  useEffect(() => {
+-    mounted.current = true;
+-    return () => { mounted.current = false; };
+-  }, []);
++  useEffect(() => () => { mounted.current = false; }, []);
+   const open = async () => {
+     setBusy(true);
+     try {
+@@ -142,23 +139,11 @@
+   </>;
+ }
+
+-export type RemoteScene = Pick<typeof pages[number], 'title'> & {
+-  remote: true;
+-  scene: typeof pages[number]['id'];
+-  sessionId?: string;
+-};
+-
+-interface RemoteProps {
+-  active?: RemoteScene['scene'];
+-  environment: Environment;
+-  onStart: (scene: RemoteScene, afterClose?: () => void) => void;
+-}
+-
+-export function RemoteScenes({ onStart, active, environment }: RemoteProps) {
++export function Panel({ onStart, active, environment }: CandidatePanelProps) {
+   const [page, setPage] = useState(pages.find(p => p.id === active) ?? pages[environment === 'ENV-06' ? 2 : 0]);
+   const lang = useI18n().locale === 'zh-CN' ? 0 : 1;
+   const l = useLabel();
+-  const start: Start = (afterClose, sessionId) => onStart({ remote: true, scene: page.id, title: page.title, sessionId }, afterClose);
++  const start: Start = (afterClose, sessionId) => onStart({ candidate: true, scene: page.id, title: page.title, sessionId }, afterClose);
+   return <div className="grid grid-cols-[12rem_minmax(0,1fr)] divide-x">
+     <nav className="space-y-1 p-3" aria-label={l('远程与 AI', 'Remote & AI')}>
+       {pages.map(item => <Button key={item.id} variant="choice" aria-pressed={page === item}
+diff --git a/src/prototype/session-launch.ts b/src/prototype/session-launch.ts
+new file mode 100644
+--- /dev/null
++++ b/src/prototype/session-launch.ts
+@@ -0,0 +1,19 @@
++import { adapters } from './review/candidate-runtime';
++import { getCurrentLocale } from '@/i18n';
++import { toast } from '@/components/ui/toast';
++import { launchWorkspaceWithSession as launch, type NewTerminalSession } from '../lib/session-launch';
++
++export type { NewTerminalSession };
++
++export function launchWorkspaceWithSession(session: NewTerminalSession, reuseLocal = true) {
++  // Check before the launcher can replace a local pane or create a tab.
++  if (session.type !== 'local' && session.type !== 'ssh' && !adapters?.protocols.includes(session.type)) {
++    const zh = getCurrentLocale() === 'zh-CN';
++    const name = session.type === 'serial' ? (zh ? '串口' : 'Serial') : session.type.toUpperCase();
++    toast.info(zh
++      ? name + ' · 仅支持表单预览，暂不提供模拟会话。'
++      : name + ' · Forms only. Simulated sessions are unavailable.');
++    return;
++  }
++  launch(session, reuseLocal);
++}
+diff --git a/src/prototype/review/candidate-runtime.ts b/src/prototype/review/candidate-runtime.ts
+new file mode 100644
+--- /dev/null
++++ b/src/prototype/review/candidate-runtime.ts
+@@ -0,0 +1,33 @@
++import type { ComponentType } from 'react';
++import type { SessionCreationData } from '../../connectors/ConnectorFactory';
++import type { SessionConnector, SessionProtocol } from '@/types/terminal';
++import type { Environment, Localized } from './workspace';
++
++export type CandidateScene = {
++  candidate: true;
++  scene: string;
++  title: Localized;
++  sessionId?: string;
++};
++
++export interface CandidatePanelProps {
++  active?: string;
++  environment: Environment;
++  onStart: (scene: CandidateScene, afterClose?: () => void) => void;
++}
++
++// Installed by the selected local preview only. Reloading discards all adapters.
++interface PreviewAdapters {
++  Panel: ComponentType<CandidatePanelProps>;
++  protocols: readonly SessionProtocol[];
++  formsHint: Localized;
++  connector: (data: SessionCreationData) => SessionConnector | undefined;
++  ports: () => Promise<string[]>;
++  completion: (url: string, init: RequestInit) => Promise<Response>;
++  assistantOutput: (input: string, host: string) => { visible: string; result: string } | undefined;
++}
++
++export let adapters: PreviewAdapters | undefined;
++export function installAdapters(value: PreviewAdapters) {
++  adapters = value;
++}
+diff --git a/src/prototype/review/b4/index.ts b/src/prototype/review/b4/index.ts
+new file mode 100644
+--- /dev/null
++++ b/src/prototype/review/b4/index.ts
+@@ -0,0 +1,30 @@
++import { installAdapters } from '../candidate-runtime';
++import type { Environment } from '../workspace';
++import { assistantOutput, completion, loadAssistant, showAssistant } from './assistant';
++import { RdpDesktop, VncDesktop } from './desktop';
++import { Panel } from './Panel';
++import { openDevelopment, openOffice } from './sessions';
++import { ports, Stream } from './stream';
++
++export async function activate(environment: Environment) {
++  installAdapters({
++    Panel, protocols: ['rdp', 'vnc', 'telnet', 'serial'],
++    formsHint: [
++      '六类会话均在内存中运行。仅用示例数据，如 office.demo、demo 或 COM3。拒绝示例用 reject.demo，繁忙设备用 COM9。',
++      'All six session types run in memory. Use office.demo, demo or COM3. Try reject.demo for rejection or COM9 for a busy port.',
++    ],
++    ports, completion, assistantOutput,
++    connector: ({ type, config }) => {
++      if (type === 'rdp' && config?.rdpConfig) return new RdpDesktop(config.rdpConfig.host);
++      if (type === 'vnc' && config?.vncConfig) return new VncDesktop(config.vncConfig.host);
++      if (type === 'telnet' && config?.telnetConfig) return new Stream(config.telnetConfig);
++      if (type === 'serial' && config?.serialConfig) return new Stream(config.serialConfig);
++    },
++  });
++  if (environment === 'ENV-04') openOffice();
++  if (environment === 'ENV-06') {
++    await loadAssistant(true);
++    openDevelopment();
++    showAssistant();
++  }
++}

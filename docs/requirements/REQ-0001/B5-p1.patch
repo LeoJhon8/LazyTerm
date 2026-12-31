@@ -1,0 +1,865 @@
+diff --git a/vite.config.ts b/vite.config.ts
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -34,9 +34,11 @@
+   ],
+   resolve: {
+     alias: {
+-      ...(mode === 'prototype' ? {
++      ...(mode === 'prototype' && command === 'serve' && !isPreview ? {
+         '@/lib/platform': path.resolve(__dirname, 'src/prototype/review/device-platform.ts'),
+         '@tauri-apps/api/window': path.resolve(__dirname, 'src/prototype/review/device-window.ts'),
++      } : {}),
++      ...(mode === 'prototype' ? {
+         '@/components/settings/AboutSettings': path.resolve(__dirname, 'src/prototype/AboutSettings.tsx'),
+         '@/services/backgroundImage': path.resolve(__dirname, 'src/prototype/background.ts'),
+         '@/connectors/ConnectorFactory': path.resolve(__dirname, 'src/prototype/ConnectorFactory.ts'),
+diff --git a/src/prototype/ConnectorFactory.ts b/src/prototype/ConnectorFactory.ts
+--- a/src/prototype/ConnectorFactory.ts
++++ b/src/prototype/ConnectorFactory.ts
+@@ -12,6 +12,13 @@
+ import { getBackgroundTask, type Task } from './background-sessions';
+ import { authorize } from './ssh';
+
++// A page owns exactly one environment. Only a selected candidate can opt
++// its simulated SSH connectors into transport and output controls.
++let terminalPreview = false;
++export function enableTerminalPreview() {
++  terminalPreview = true;
++}
++
+ export class PrototypeTerminalConnector implements ITerminalConnector {
+   readonly protocol: ITerminalConnector['protocol'];
+   isConnected = false;
+@@ -33,15 +40,22 @@
+
+   private task?: Task;
+   private readonly sessionId?: string;
+-  // Only the automatic replacements of this exact connection inherit its fault.
+-  transportFailure?: ConnectionFailure;
++  // The local review controls address a specific connector, never a host
++  // name. Only automatic retries inherit a simulated transport failure.
++  readonly preview?: { failure?: ConnectionFailure; log: (line: string) => void };
+   constructor(data: SessionCreationData, previous?: SessionConnector, sessionId?: string) {
+     this.sessionId = sessionId;
++    if (import.meta.env.PROTOTYPE_REVIEW && terminalPreview && data.type === 'ssh') this.preview = {
++      failure: previous instanceof PrototypeTerminalConnector ? previous.preview?.failure : undefined,
++      log: line => {
++        if (this.closed || !this.isConnected || this.shell.busy()) return;
++        this.print('\r\x1b[2K' + line + '\r\n');
++        this.prompt();
++        this.print(this.input);
++      },
++    };
+     // A simulated interruption must not submit a draft as a terminal command.
+-    if (previous instanceof PrototypeTerminalConnector) {
+-      this.input = previous.input;
+-      this.transportFailure = previous.transportFailure;
+-    }
++    if (previous instanceof PrototypeTerminalConnector) this.input = previous.input;
+     this.protocol = data.type as ITerminalConnector['protocol'];
+     this.host = data.config?.sshConfig?.host || 'local.demo';
+     this.login = data.config?.sshConfig;
+@@ -60,20 +74,13 @@
+     if (this.output) this.output(data); else this.pending = (this.pending + data).slice(-65536);
+   }
+   private prompt() { this.print(`\x1b[32mdemo@${this.host}\x1b[0m:\x1b[34m${this.cwd.replace(HOME, '~')}\x1b[0m$ `); }
+-  // A log line is output, never shell input. Redraw the unfinished prompt.
+-  appendLog(line: string) {
+-    if (this.closed || !this.isConnected || this.shell.busy()) return;
+-    this.print('\r\x1b[2K' + line + '\r\n');
+-    this.prompt();
+-    this.print(this.input);
+-  }
+   getSshRouteKey() { return this.route; }
+   async open() {
+     this.emit({ phase: 'connecting', stage: 'transport' });
+     await new Promise((resolve) => setTimeout(resolve, 250));
+     if (this.closed) return;
+-    if (this.transportFailure) {
+-      const failure = this.transportFailure;
++    if (this.preview?.failure) {
++      const failure = this.preview.failure;
+       this.emit({ phase: 'failed', stage: failure.stage, failure });
+       throw failure;
+     }
+diff --git a/src/prototype/environment.ts b/src/prototype/environment.ts
+--- a/src/prototype/environment.ts
++++ b/src/prototype/environment.ts
+@@ -17,12 +17,7 @@
+   await vault.addCredential({ name: 'Demo · Password', type: 'password', username: 'demo', password: 'demo' });
+   await vault.addCredential({ name: 'Demo · SSH', type: 'ssh-key', username: 'demo',
+     privateKey: 'DEMO-KEY', privateKeyPassphrase: 'demo' });
+-  if (environment === 'ENV-04') {
+-    openOffice();
+-    return;
+-  }
+-  if (environment === 'ENV-05') return (await import('./review/edge/dense')).prepareDense();
+-  if (environment === 'ENV-07') return (await import('./review/edge/failures')).prepareFailures();
++  if (environment === 'ENV-04') return openOffice();
+   if (environment !== 'ENV-03' && environment !== 'ENV-06') return;
+   const operations = environment === 'ENV-03';
+   if (!operations) await loadAssistant(true);
+diff --git a/src/prototype/main.tsx b/src/prototype/main.tsx
+--- a/src/prototype/main.tsx
++++ b/src/prototype/main.tsx
+@@ -5,30 +5,33 @@
+
+ async function startPrototype() {
+   document.title = APP_DISPLAY_NAME;
+-  const frame = window.frameElement?.hasAttribute('data-lazy-device')
++  const frame = import.meta.env.PROTOTYPE_REVIEW && window.frameElement?.hasAttribute('data-lazy-device')
+     ? window.frameElement as HTMLIFrameElement : null;
+-  if (frame) {
+-    try {
+-      await mountDevice(frame);
+-    } catch {
+-      frame.dataset.state = 'failed';
+-    }
+-    return;
+-  }
+   const host = document.createElement('div');
+   document.body.appendChild(host);
+   const controls = createRoot(host);
+   let current: Workspace | null = null;
+   try {
+     const catalog = await readCatalog();
++    if (import.meta.env.PROTOTYPE_REVIEW && frame) {
++      await mountDevice(catalog, frame);
++      return;
++    }
+     current = consumePreset(catalog);
+     if (!current) throw new Error('Unavailable preset');
+-    const initialSessionId = await prepareWorkspace(current);
++    const view = await prepareWorkspace(current);
+     const { ReviewBar } = await import('./review/ReviewBar');
+     if (current.platform === 'desktop') await import('../main');
+-    else await import('../index.css');
+-    controls.render(<ReviewBar current={current} catalog={catalog} initialSessionId={initialSessionId} />);
++    else {
++      if (!view?.Stage) throw new Error('Unavailable device');
++      await import('../index.css');
++    }
++    controls.render(<ReviewBar current={current} catalog={catalog} view={view} />);
+   } catch {
++    if (frame) {
++      frame.dataset.state = 'failed';
++      return;
++    }
+     const retryTarget = current;
+     const zh = navigator.language.startsWith('zh');
+     controls.render(
+diff --git a/src/prototype/review/ReviewBar.tsx b/src/prototype/review/ReviewBar.tsx
+--- a/src/prototype/review/ReviewBar.tsx
++++ b/src/prototype/review/ReviewBar.tsx
+@@ -18,15 +18,9 @@
+ import { useI18n } from '@/i18n';
+ import { APP_DISPLAY_NAME } from '@/lib/platform';
+ import { RemoteScenes, type RemoteScene } from './remote/RemoteScenes';
+-import { DeviceStage } from './edge/DeviceStage';
+-import { EdgeScenes, VaultHint } from './edge/Scenarios';
+-import { initialEdgeScene, leaveEdgeScene, type EdgeScene } from './edge';
+-import {
+-  identity, environments, loadWorkspace, supportsDevices,
+-  type Workspace, type Catalog, type SetupSelection, type DeviceSize,
+-} from './workspace';
++import { identity, environments, loadWorkspace, type Workspace, type Catalog, type PreviewScene, type PreviewView, type DeviceSize } from './workspace';
+
+-type ReviewScene = EdgeScene | WorkspaceScene | OperationScene | RemoteScene;
++type ReviewScene = PreviewScene | WorkspaceScene | OperationScene | RemoteScene;
+
+ function environmentName({ preview, environment }: Workspace, lang: 0 | 1) {
+   return environments(preview).find(item => item.id === environment)?.name[lang] ?? environment;
+@@ -54,7 +48,7 @@
+   const valid = available.some(item => item.id === next.environment);
+   const label = (w: Workspace) => [
+     w.preview ? identity(w.preview) : t('product'),
+-    t(w.platform),
++    ...(w.preview?.mountDevice ? [t(w.platform)] : []),
+     environmentName(w, lang),
+   ].join(' / ');
+
+@@ -85,7 +79,7 @@
+         {[null, ...catalog.candidates].map(preview => {
+           const Icon = preview ? FlaskConical : Monitor;
+           return <Button key={preview ? identity(preview) : 'product'} variant="choice" aria-pressed={next.preview === preview}
+-            disabled={loading} onClick={() => { setError(false); setNext({ ...next, preview, platform: supportsDevices(preview) ? next.platform : 'desktop' }); }}
++            disabled={loading} onClick={() => { setError(false); setNext({ ...next, preview, platform: preview?.mountDevice ? next.platform : 'desktop' }); }}
+             className="flex h-auto w-full items-start justify-start gap-3 whitespace-normal p-3 text-left">
+             <Icon className="mt-0.5" aria-hidden />
+             <span className="flex-1 space-y-1">
+@@ -94,13 +88,11 @@
+                 {current.preview === preview && <Check className="text-primary" aria-label={t('current')} />}
+               </span>
+               {preview && <span className="block text-xs text-primary">{preview.title[lang]}<br /><span className="font-mono">{identity(preview)}</span></span>}
+-              <span className="block text-xs font-normal leading-5 text-muted-foreground">{preview
+-                ? <>{preview.scenarios[lang]}<br />{preview.limits[lang]}</>
+-                : t(mobile ? 'mobileDemoScope' : 'demoScope')}</span>
++              <span className="block text-xs font-normal leading-5 text-muted-foreground">{preview ? <>{preview.scenarios[lang]}<br />{preview.limits[lang]}</> : t('demoScope')}</span>
+             </span>
+           </Button>;
+         })}
+-        {supportsDevices(next.preview) && <div className="space-y-2 border-t px-2 pt-3">
++        {import.meta.env.PROTOTYPE_REVIEW && next.preview?.mountDevice && <div className="space-y-2 border-t px-2 pt-3">
+           <h3 className="text-xs font-medium text-muted-foreground">{t('platform')}</h3>
+           <div className="flex flex-wrap gap-1" role="group" aria-label={t('platform')}>
+             {(['desktop', 'android', 'ios'] as const).map(platform => <Button key={platform} variant="choice" size="sm"
+@@ -146,7 +138,9 @@
+         ))}
+       </section>
+     </div>
+-    <footer className="sticky bottom-0 z-10 border-t bg-background px-5 py-4">
++    <footer className={current.preview || next.preview
++      ? 'sticky bottom-0 z-10 border-t bg-background px-5 py-4'
++      : 'border-t bg-muted/25 px-5 py-4'}>
+       {reloading && valid && <div role="status" className="mb-3 flex items-start gap-2 text-ui">
+         <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden />
+         <div className="space-y-1">
+@@ -165,11 +159,12 @@
+   </>;
+ }
+
+-export function ReviewBar({ current: initial, catalog, initialSessionId }: ReviewProps & { initialSessionId?: string }) {
++export function ReviewBar({ current: initial, catalog, view }: ReviewProps & { view?: PreviewView }) {
+   const [current, setCurrent] = useState(initial);
+   const [deviceCount, setDeviceCount] = useState(0);
+   const resize = (size: DeviceSize) => setCurrent(previous => ({ ...previous, size }));
+   const mobile = current.platform !== 'desktop';
++  const Stage = view?.Stage;
+   const [selection, setSelection] = useState<Workspace>();
+   const t = useReviewText();
+   const [open, setOpen] = useState(false);
+@@ -177,12 +172,12 @@
+   const sceneButton = useRef<HTMLButtonElement>(null);
+   const focusAfterStart = useRef<string | undefined>(undefined);
+   const [page, setPage] = useState('setup');
+-  const setup = (choice?: SetupSelection) => {
++  const setup = (choice?: Partial<Pick<Workspace, 'platform' | 'environment'>>) => {
+     setSelection(choice ? { ...current, ...choice } : undefined);
+     setPage('setup');
+     setOpen(true);
+   };
+-  const [active, setActive] = useState<ActiveScene | ReviewScene | null>(() => initialEdgeScene(initial, initialSessionId));
++  const [active, setActive] = useState<ActiveScene | ReviewScene | null>(view?.initial ?? null);
+   const afterClose = useRef<(() => void) | undefined>(undefined);
+   const language = useI18n().locale === 'zh-CN' ? 0 : 1;
+   const session = useTabsStore(state => state.sessions.find(s => s.id === active?.sessionId));
+@@ -191,11 +186,10 @@
+     ? active : null;
+   const sceneLabel = !visible ? '' : visible.scene + ' · ' + ('title' in visible
+     ? visible.title[language] : t(visible.scene) + ' · ' + visible.host);
+-  const scenePage = mobile || (visible && 'edge' in visible) ? 'edge'
++  const scenePage = view && (!visible || 'candidate' in visible) ? 'candidate'
+     : visible && 'host' in visible ? 'ssh'
+     : visible && 'remote' in visible ? 'remote'
+     : visible ? ('operations' in visible ? 'operations' : 'workspace')
+-    : current.environment === 'ENV-05' || current.environment === 'ENV-07' ? 'edge'
+     : current.environment === 'ENV-04' || current.environment === 'ENV-06' ? 'remote'
+     : current.environment === 'ENV-03' ? 'operations' : 'workspace';
+   const startScene = (result: ActiveScene | ReviewScene, next?: () => void) => {
+@@ -206,8 +200,8 @@
+   };
+
+   return <>
+-    {current.environment === 'ENV-07' && <VaultHint />}
+-    {mobile && <DeviceStage current={current} resize={resize} onCount={setDeviceCount} setup={setup} />}
++    {view?.Notice && <view.Notice />}
++    {mobile && Stage && <Stage current={current} resize={resize} onCount={setDeviceCount} setup={setup} />}
+     <aside aria-label={t('control')} className="prototype-bar flex items-center gap-2 px-3 text-xs text-foreground">
+     <Dialog open={open} onOpenChange={setOpen}>
+       <DialogTrigger asChild>
+@@ -230,7 +224,7 @@
+           <span className="truncate" title={sceneLabel}>{sceneLabel}</span>
+           {session && <ConnectionPhase phase={session.connectionStatus.phase} />}
+           <Button variant="ghost" size="icon-xs" aria-label={t('end')} title={t('end')} onClick={() => {
+-            if ('edge' in visible) leaveEdgeScene(visible);
++            if ('candidate' in visible) view?.leave?.(visible);
+             setActive(null);
+           }}><X /></Button>
+         </div>}
+@@ -282,7 +276,7 @@
+           <div className="flex flex-wrap items-center gap-2 border-b px-5 py-2">
+             <TabsList className="h-auto max-w-full flex-wrap justify-start">
+               <TabsTrigger value="setup">{t('setup')}</TabsTrigger>
+-              <TabsTrigger value="edge">{t('edgeScenes')}</TabsTrigger>
++              {view && <TabsTrigger value="candidate">{view.tab[language]}</TabsTrigger>}
+               {!mobile && <>
+                 <TabsTrigger value="workspace">{t('workspaceScenes')}</TabsTrigger>
+                 <TabsTrigger value="ssh">{t('sshScenes')}</TabsTrigger>
+@@ -292,10 +286,10 @@
+             </TabsList>
+             {current.preview && <span className="ml-auto font-mono text-xs text-primary">{identity(current.preview)}</span>}
+           </div>
+-          <TabsContent value="edge" className="mt-0">
+-            <EdgeScenes current={current} active={visible && 'edge' in visible ? visible.scene : undefined}
++          {view && <TabsContent value="candidate" className="mt-0">
++            <view.Panel current={current} active={visible && 'candidate' in visible ? visible.scene : undefined}
+               setup={setup} onStart={startScene} />
+-          </TabsContent>
++          </TabsContent>}
+           <TabsContent value="remote" className="mt-0">
+             <RemoteScenes environment={current.environment} active={visible && 'remote' in visible ? visible.scene : undefined} onStart={startScene} />
+           </TabsContent>
+@@ -304,7 +298,7 @@
+             <WorkspacePicker current={current} catalog={catalog} resize={resize} deviceCount={deviceCount} selection={selection} onClose={() => setOpen(false)} />
+           </TabsContent>
+           <TabsContent value="workspace" className="mt-0">
+-            <WorkspaceScenes active={visible && 'title' in visible && !('operations' in visible) && !('remote' in visible) && !('edge' in visible) ? visible.scene : undefined} onStart={startScene} />
++            <WorkspaceScenes active={visible && 'title' in visible && !('operations' in visible) && !('remote' in visible) && !('candidate' in visible) ? visible.scene : undefined} onStart={startScene} />
+           </TabsContent>
+           <TabsContent value="ssh" className="mt-0">
+             <ScenePicker fresh={current.environment === 'ENV-01'} active={visible && 'host' in visible ? visible : null}
+diff --git a/src/prototype/review/workspace.ts b/src/prototype/review/workspace.ts
+--- a/src/prototype/review/workspace.ts
++++ b/src/prototype/review/workspace.ts
+@@ -1,3 +1,4 @@
++import type { ComponentType } from 'react';
+ import { seedDailyProfiles } from '../storage';
+
+ export type Environment = `ENV-${number}`;
+@@ -18,19 +19,39 @@
+     detail: ['两台 SSH 分屏、日志、代理、凭据与 SFTP。', 'Two SSH panes, logs, proxies, credentials and SFTP.'] },
+   { id: 'ENV-04', name: ['远程办公', 'Remote office'],
+     detail: ['RDP、VNC 和 SSH 标签，切换体验键鼠与断线恢复。', 'Switch between RDP, VNC and SSH. Try input and recovery.'] },
+-  { id: 'ENV-05', name: ['大规模管理', 'Large fleet'],
+-    detail: ['多级目录、长标签、分屏日志与通知积压。', 'Nested folders, long tabs, live logs and queued notifications.'] },
+   { id: 'ENV-06', name: ['AI 辅助开发', 'AI development'],
+     detail: ['双终端、示例模型和历史话题，体验插入与接管。', 'Two terminals, model presets and history. Try insertion and takeover.'] },
+-  { id: 'ENV-07', name: ['异常环境', 'Failure cases'],
+-    detail: ['连接超时、传输中断、保险库锁定。示例主密码 demo。', 'Timeout, interrupted transfer and locked vault. Sample password is demo.'] },
+ ];
+
+ export type Platform = 'desktop' | 'android' | 'ios';
+ export type DeviceSize = 'portrait' | 'landscape' | 'tablet';
+
+-export type SetupSelection = Partial<Pick<Workspace, 'platform' | 'environment'>>;
++export interface PreviewScene {
++  candidate: true;
++  scene: string;
++  title: Localized;
++  sessionId?: string;
++}
+
++export interface PreviewView {
++  tab: Localized;
++  initial?: PreviewScene;
++  leave?: (scene: PreviewScene) => void;
++  Notice?: ComponentType;
++  Panel: ComponentType<{
++    current: Workspace;
++    active?: string;
++    setup: (selection?: Partial<Pick<Workspace, 'platform' | 'environment'>>) => void;
++    onStart: (scene: PreviewScene, afterClose?: () => void) => void;
++  }>;
++  Stage?: ComponentType<{
++    current: Workspace;
++    resize: (size: DeviceSize) => void;
++    onCount: (count: number) => void;
++    setup: () => void;
++  }>;
++}
++
+ export interface Candidate {
+   id: `REQ-${number}`;
+   revision: string;
+@@ -39,7 +60,7 @@
+   limits: Localized;
+   environments?: readonly Preset[];
+   mountDevice?: (frame: HTMLIFrameElement, environment: Environment) => Promise<void>;
+-  activate?: (workspace: Workspace) => Promise<void>;
++  activate?: (workspace: Workspace) => Promise<PreviewView>;
+ }
+
+ export interface Workspace {
+@@ -70,31 +91,20 @@
+
+ export type Catalog = Awaited<ReturnType<typeof readCatalog>>;
+
+-export function supportsDevices(preview?: Candidate | null) {
+-  return !preview || !!preview.mountDevice;
+-}
+-
+ export function environments(preview?: Candidate | null, platform: Platform = 'desktop'): readonly Preset[] {
+   if (platform !== 'desktop') {
+-    return supportsDevices(preview) ? defaults.filter(item => item.id === 'ENV-01' || item.id === 'ENV-02') : [];
++    return preview?.mountDevice ? defaults.filter(item => item.id === 'ENV-01' || item.id === 'ENV-02') : [];
+   }
+   return preview?.environments ? [...preview.environments, ...defaults].sort((a, b) => a.id.localeCompare(b.id)) : defaults;
+ }
+
+-export async function mountDevice(frame: HTMLIFrameElement) {
+-  const { revision, lazyDevice: platform, environment } = frame.dataset;
+-  if (platform !== 'android' && platform !== 'ios') throw new Error('Unavailable device');
+-  const preset = environments(null, platform).find(item => item.id === environment);
++export async function mountDevice(catalog: Catalog, frame: HTMLIFrameElement) {
++  const candidate = catalog.candidates.find(item => identity(item) === frame.dataset.revision);
++  const platform = frame.dataset.lazyDevice;
++  if (!candidate?.mountDevice || (platform !== 'android' && platform !== 'ios')) throw new Error('Unavailable device');
++  const preset = environments(candidate, platform).find(item => item.id === frame.dataset.environment);
+   if (!preset) throw new Error('Unsupported mobile environment');
+-
+-  if (revision !== undefined) {
+-    const { candidates } = await readCatalog();
+-    const candidate = candidates.find(item => identity(item) === revision);
+-    if (!candidate?.mountDevice) throw new Error('Unavailable review device');
+-    return candidate.mountDevice(frame, preset.id);
+-  }
+-  const { startDevice } = await import('./edge/frame');
+-  return startDevice(frame, preset.id);
++  await candidate.mountDevice(frame, preset.id);
+ }
+
+ // Carry only the selected preset across one deliberate reload.
+@@ -124,9 +134,8 @@
+
+ export async function prepareWorkspace(current: Workspace) {
+   // A mobile device owns its stores in its own viewport. Do not hydrate twice.
+-  const sessionId = current.platform === 'desktop' ? await prepareStores(current.environment) : undefined;
+-  await current.preview?.activate?.(current);
+-  return sessionId;
++  if (current.platform === 'desktop') await prepareStores(current.environment);
++  return current.preview?.activate?.(current);
+ }
+
+ export async function prepareStores(environment: Environment) {
+@@ -135,6 +144,6 @@
+     seedDailyProfiles();
+     // Import stores only after the profile storage is ready for hydration.
+     const { prepareEnvironment } = await import('../environment');
+-    return prepareEnvironment(environment);
++    await prepareEnvironment(environment);
+   }
+ }
+diff --git a/src/prototype/review/text.ts b/src/prototype/review/text.ts
+--- a/src/prototype/review/text.ts
++++ b/src/prototype/review/text.ts
+@@ -11,7 +11,6 @@
+   product: ['产品演示', 'Product demo'],
+   preview: ['需求预览', 'Requirement preview'],
+   demoScope: ['体验六类模拟会话、运维、数据和 AI 助手。仅使用示例数据，请勿输入真实凭据。', 'Explore six session types, operations, data and AI. Use sample data only. Never enter real credentials.'],
+-  mobileDemoScope: ['体验移动端 SSH、虚拟按键、历史、快捷命令和设置。仅使用示例数据，请勿输入真实凭据。', 'Explore mobile SSH, virtual keys, history, quick commands and settings. Use sample data only. Never enter real credentials.'],
+   noCandidates: ['当前版本没有待评审的需求，可继续体验产品演示。', 'No requirements are awaiting review in this version. Product demo is available.'],
+   catalogError: ['部分候选无法加载或修订冲突。请重新加载或继续产品演示。', 'Some previews are unavailable or have conflicting revisions. Reload or continue with Product demo.'],
+   environment: ['桌面环境', 'Desktop environment'],
+@@ -27,7 +26,6 @@
+   keepInput: ['调整尺寸会保留会话与输入。', 'Resizing keeps sessions and drafts.'],
+   resize: ['应用尺寸', 'Apply size'],
+   chooseEnvironment: ['请为所选模式和平台重新选择环境。', 'Choose an environment for this mode and platform.'],
+-  edgeScenes: ['移动与边界', 'Mobile & edge cases'],
+   remoteScenes: ['远程与 AI', 'Remote & AI'],
+   operationsScenes: ['运维与数据', 'Operations & data'],
+   current: ['当前', 'Current'],
+diff --git a/src/prototype/review/candidates.ts b/src/prototype/review/candidates.ts
+--- a/src/prototype/review/candidates.ts
++++ b/src/prototype/review/candidates.ts
+@@ -1,3 +1,16 @@
+ import type { Candidate } from './workspace';
+
+-export const candidates: readonly Candidate[] = [];
++export const candidates: readonly Candidate[] = [{
++  id: 'REQ-0001', revision: 'r3 · B5 p1',
++  title: ['移动与边界', 'Mobile & edge cases'],
++  scenarios: ['SC-20 移动预览 · SC-21 组合异常 · SC-22 密集工作区', 'SC-20 Mobile · SC-21 Failures · SC-22 Dense workspace'],
++  limits: ['移动端仅模拟 SSH。请勿输入真实凭据。', 'Mobile simulates SSH only. Never enter real credentials.'],
++  mountDevice: async (frame, environment) => (await import('./b5/frame')).startDevice(frame, environment),
++  environments: [
++    { id: 'ENV-05', name: ['大规模管理', 'Large fleet'],
++      detail: ['多级目录、长标签、分屏日志与通知积压。', 'Nested folders, long tabs, live logs and queued notifications.'] },
++    { id: 'ENV-07', name: ['异常环境', 'Failure cases'],
++      detail: ['连接超时、传输中断、保险库锁定。示例主密码 demo。', 'Timeout, interrupted transfer and locked vault. Sample password is demo.'] },
++  ],
++  activate: async current => (await import('./b5')).activate(current),
++}];
+diff --git a/src/prototype/review/device-platform.ts b/src/prototype/review/device-platform.ts
+--- a/src/prototype/review/device-platform.ts
++++ b/src/prototype/review/device-platform.ts
+@@ -2,7 +2,7 @@
+
+ export { APP_DISPLAY_NAME, isMobileConnectionType } from '../../lib/platform';
+
+-// Only the desktop prototype aliases this module. Resizing the desktop
++// Only the local review server aliases this module. Resizing the desktop
+ // never selects a device. Each embedded app resolves its own constants once.
+ const frame = window.frameElement;
+ export const device = frame?.tagName === 'IFRAME' && window.parent === window.top
+diff --git a/src/prototype/review/edge/DeviceStage.tsx b/src/prototype/review/b5/DeviceStage.tsx
+rename from src/prototype/review/edge/DeviceStage.tsx
+rename to src/prototype/review/b5/DeviceStage.tsx
+--- a/src/prototype/review/edge/DeviceStage.tsx
++++ b/src/prototype/review/b5/DeviceStage.tsx
+@@ -1,11 +1,11 @@
+-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
++import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type MouseEvent } from 'react';
+ import { ArrowLeft, Keyboard, Minus, Settings2, Smartphone, Square, Tablet, X } from 'lucide-react';
+ import { getCurrentWindow } from '@tauri-apps/api/window';
+ import { Button } from '@/components/ui/button';
+ import { useSettingsStore } from '@/store/settings';
+ import { useLabel } from '../operations/controls';
+ import { useReviewText } from '../text';
+-import { identity, type DeviceSize, type Workspace } from '../workspace';
++import { identity, type PreviewView } from '../workspace';
+
+ const sizes = {
+   portrait: [390, 844, 274],
+@@ -13,12 +13,7 @@
+   tablet: [820, 1024, 320],
+ } as const;
+
+-interface Props {
+-  current: Workspace;
+-  resize: (size: DeviceSize) => void;
+-  onCount: (count: number) => void;
+-  setup: () => void;
+-}
++type Props = ComponentProps<NonNullable<PreviewView['Stage']>>;
+
+ export function DeviceStage({ current, resize, onCount, setup }: Props) {
+   const t = useReviewText();
+@@ -55,9 +50,10 @@
+           (data.language === 'system' || data.language === 'zh-CN' || data.language === 'en-US')) {
+         useSettingsStore.setState({ language: data.language });
+       }
++      document.documentElement.classList.toggle('dark', data.dark === 'true');
+     };
+     const observer = new MutationObserver(sync);
+-    observer.observe(frame, { attributes: true, attributeFilter: ['data-state', 'data-sessions', 'data-language'] });
++    observer.observe(frame, { attributes: true, attributeFilter: ['data-state', 'data-sessions', 'data-language', 'data-dark'] });
+     sync();
+     const timeout = window.setTimeout(() => {
+       if (!frame.dataset.state) setStatus('failed');
+@@ -65,32 +61,7 @@
+     return () => { observer.disconnect(); window.clearTimeout(timeout); };
+   }, [onCount]);
+
+-  // The shell owns appearance settings. Mirror its color tokens on the
+-  // desktop controls without importing mobile layout or viewport offsets.
+   useEffect(() => {
+-    if (!ready) return;
+-    const source = screen.current?.contentDocument?.documentElement;
+-    if (!source) return;
+-    const host = document.documentElement;
+-    const colors = ['background', 'foreground', 'card', 'card-foreground', 'popover', 'popover-foreground',
+-      'primary', 'primary-foreground', 'secondary', 'secondary-foreground', 'muted', 'muted-foreground',
+-      'accent', 'accent-foreground', 'border', 'input', 'ring', 'titlebar-surface'];
+-    const apply = () => {
+-      host.classList.toggle('dark', source.classList.contains('dark'));
+-      for (const key of colors) {
+-        const name = '--' + key;
+-        const value = source.style.getPropertyValue(name);
+-        if (value) host.style.setProperty(name, value);
+-        else host.style.removeProperty(name);
+-      }
+-    };
+-    const observer = new MutationObserver(apply);
+-    observer.observe(source, { attributes: true, attributeFilter: ['class', 'style'] });
+-    apply();
+-    return () => observer.disconnect();
+-  }, [ready]);
+-
+-  useEffect(() => {
+     if (!ready || !android) return;
+     const frame = screen.current!;
+     const toggle = () => setKeyboard(value => !value);
+@@ -145,8 +116,8 @@
+     <div ref={area} className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+       <div className="flex shrink-0 flex-col overflow-hidden rounded-2xl bg-background shadow-xl ring-[7px] ring-foreground/80"
+         style={{ width, height, transform: 'scale(' + scale + ')' }}>
+-        <iframe ref={screen} src="./index.html" title={t(current.platform) + ' · ' + l('移动界面', 'Mobile UI')}
+-          data-lazy-device={current.platform} data-revision={current.preview ? identity(current.preview) : undefined} data-environment={current.environment}
++        <iframe ref={screen} src="/" title={t(current.platform) + ' · ' + l('移动界面', 'Mobile UI')}
++          data-lazy-device={current.platform} data-revision={identity(current.preview!)} data-environment={current.environment}
+           className="block min-h-0 w-full flex-1 border-0" onFocus={() => setAtRoot(false)} />
+         {keyboard && <div className="flex shrink-0 flex-col items-center justify-center gap-3 border-t bg-muted text-sm text-muted-foreground"
+           style={{ height: inset }}>
+diff --git a/src/prototype/review/edge/Scenarios.tsx b/src/prototype/review/b5/Scenarios.tsx
+rename from src/prototype/review/edge/Scenarios.tsx
+rename to src/prototype/review/b5/Scenarios.tsx
+--- a/src/prototype/review/edge/Scenarios.tsx
++++ b/src/prototype/review/b5/Scenarios.tsx
+@@ -1,5 +1,5 @@
+-import { useState } from 'react';
+-import { ArrowRight, Bell, Columns3, FolderTree, Pause, Play } from 'lucide-react';
++import { useState, type ComponentProps } from 'react';
++import { ArrowRight, Bell, Columns3, FolderTree, Pause, Play, Smartphone, Unplug } from 'lucide-react';
+ import { Button } from '@/components/ui/button';
+ import { toast } from '@/components/ui/toast';
+ import { ConnectionPhase } from '@/components/terminal/ConnectionPhase';
+@@ -12,16 +12,19 @@
+ import { useQueue } from '../../transfers';
+ import { useLabel, type Start } from '../operations/controls';
+ import { showTree } from '../workspace-actions';
+-import type { SetupSelection, Workspace } from '../workspace';
+-import { pages, scene, initialEdgeScene, type EdgeScene } from './index';
++import type { PreviewScene, PreviewView } from '../workspace';
+ import { openLogPanes, pauseLogs, resumeLogs, useFeed, fillNotifications } from './dense';
+ import { sample, applyFault, queueWaits, pendingBatch, type Fault } from './failures';
+
+-interface Props {
+-  current: Workspace;
+-  active?: EdgeScene['scene'];
+-  setup: (selection?: SetupSelection) => void;
+-  onStart: (scene: EdgeScene, afterClose?: () => void) => void;
++const pages = [
++  { id: 'SC-20', icon: Smartphone, title: ['移动预览', 'Mobile preview'] },
++  { id: 'SC-21', icon: Unplug, title: ['组合异常', 'Failure cases'] },
++  { id: 'SC-22', icon: Columns3, title: ['密集工作区', 'Dense workspace'] },
++] as const;
++
++type Props = ComponentProps<PreviewView['Panel']>;
++function scene(page: typeof pages[number], sessionId?: string): PreviewScene {
++  return { candidate: true, scene: page.id, title: page.title, sessionId };
+ }
+
+ export function VaultHint() {
+@@ -150,12 +153,12 @@
+   </>;
+ }
+
+-export function EdgeScenes({ current, setup, active, onStart }: Props) {
++export function Scenarios({ current, setup, active, onStart }: Props) {
+   const l = useLabel();
+   const lang = useI18n().locale === 'zh-CN' ? 0 : 1;
+   const mobile = current.platform !== 'desktop';
+-  const selected = active ?? initialEdgeScene(current)?.scene;
+-  const [page, select] = useState(pages.find(item => item.id === selected) ?? pages[0]);
++  const initial = mobile ? 0 : current.environment === 'ENV-05' ? 2 : current.environment === 'ENV-07' ? 1 : 0;
++  const [page, select] = useState(pages.find(item => item.id === active) ?? pages[initial]);
+   const start: Start = (next, id) => onStart(scene(page, id), next);
+   const environment = page.id === 'SC-21' ? 'ENV-07' : 'ENV-05';
+   return <div className="grid grid-cols-[11rem_minmax(0,1fr)] divide-x">
+@@ -179,3 +182,7 @@
+     </section>
+   </div>;
+ }
++
++export function initialScene(index: 0 | 1 | 2, sessionId?: string) {
++  return scene(pages[index], sessionId);
++}
+diff --git a/src/prototype/review/edge/dense.ts b/src/prototype/review/b5/dense.ts
+rename from src/prototype/review/edge/dense.ts
+rename to src/prototype/review/b5/dense.ts
+--- a/src/prototype/review/edge/dense.ts
++++ b/src/prototype/review/b5/dense.ts
+@@ -53,7 +53,7 @@
+ export function resumeLogs() {
+   const id = useFeed.getState().id;
+   const connector = useTabsStore.getState().sessions.find(item => item.id === id)?.connector;
+-  if (!(connector instanceof PrototypeTerminalConnector) || !focusSession(id)) return false;
++  if (!(connector instanceof PrototypeTerminalConnector) || !connector.preview || !focusSession(id)) return false;
+   if (stop) return true;
+   // Keep the writer bound to this exact connector. A replacement or a
+   // closed pane must never receive a line from a previous stream.
+@@ -63,7 +63,7 @@
+     if (!connector.isConnected) return;
+     const n = ++sequence;
+     const warn = n % 9 === 0;
+-    connector.appendLog(new Date().toISOString().slice(11, 19) + (warn ? ' \x1b[33mWARN' : ' \x1b[36mINFO') +
++    connector.preview?.log(new Date().toISOString().slice(11, 19) + (warn ? ' \x1b[33mWARN' : ' \x1b[36mINFO') +
+       '\x1b[0m #' + n + '  /api/health  ' + (warn ? '503' : '200') + '  ' + (n * 17 % 100 + 4) + ' ms');
+   }, 480);
+   const unsubscribe = connector.onConnectionState(event => {
+@@ -103,11 +103,10 @@
+
+ export function fillNotifications() {
+   const zh = getCurrentLocale() === 'zh-CN';
++  const store = useNotificationsStore.getState();
+   const sessions = useTabsStore.getState().sessions.filter(s => targets.includes(s.id) || s.id === useFeed.getState().id);
+   if (!sessions.length) return false;
+   for (let i = 0; i < 32; i++) {
+-    // Adding a notice at the limit can evict the next item in this batch.
+-    const store = useNotificationsStore.getState();
+     const session = sessions[i % sessions.length];
+     const id = 'fleet-notice-' + i;
+     const slow = i % 5 === 0;
+@@ -132,8 +131,8 @@
+     if (id) targets.push(id);
+   }
+   const id = openLogPanes();
+-  if (!showTree() || !fillNotifications() || !resumeLogs()) {
+-    throw new Error('Unable to prepare the large fleet workspace');
+-  }
++  showTree();
++  fillNotifications();
++  resumeLogs();
+   return id;
+ }
+diff --git a/src/prototype/review/edge/failures.ts b/src/prototype/review/b5/failures.ts
+rename from src/prototype/review/edge/failures.ts
+rename to src/prototype/review/b5/failures.ts
+--- a/src/prototype/review/edge/failures.ts
++++ b/src/prototype/review/b5/failures.ts
+@@ -41,7 +41,7 @@
+     else return;
+   }
+   const target = sample();
+-  if (!target || !(target.connector instanceof PrototypeTerminalConnector)) return;
++  if (!target || !(target.connector instanceof PrototypeTerminalConnector) || !target.connector.preview) return;
+   const connector = target.connector;
+   if (action === 'restore') {
+     if (!target.connectionStatus.terminal) return;
+@@ -51,7 +51,7 @@
+     showAssistant();
+   } else {
+     if (action !== 'timeout' && !connector.isConnected) return;
+-    connector.transportFailure = action === 'drop' ? undefined
++    target.connector.preview.failure = action === 'drop' ? undefined
+       : createConnectionFailure('CONNECT_TIMEOUT', 'Simulated timeout · ' + host, 'transport');
+     if (action !== 'timeout' && !connector.interrupt()) return;
+   }
+@@ -65,10 +65,9 @@
+   await vault.initialize();
+   if (useCredentialsStore.getState().status !== 'locked') throw new Error('Sample vault failed to lock');
+   filesFor('web.demo').set(uploads + '/sample-upload.txt', { content: 'ENV-07 · existing file\n' });
+-  if (!runScene('SC-04', '', 'web.demo')) throw new Error('Unavailable transfer panel');
++  runScene('SC-04', '', 'web.demo');
+   const interrupted = enqueue('web.demo', 'upload', uploads, []);
+-  if (!interrupted) throw new Error('Unavailable transfer sample');
+-  fail(interrupted);
++  if (interrupted) fail(interrupted);
+   const id = applyFault('timeout');
+   if (!id) throw new Error('Unavailable timeout sample');
+   return id;
+@@ -96,7 +95,7 @@
+   if (!login) loginId = open('login.demo');
+   else {
+     if (!focusSession(login.id)) return false;
+-    if (['failed', 'disconnected', 'connected'].includes(login.connectionStatus.phase)) tabs.reconnectSession(login.id);
++    if (login.connectionStatus.terminal || login.connector?.isConnected) tabs.reconnectSession(login.id);
+   }
+   const files = filesFor('web.demo');
+   const path = uploads + '/sample-upload.txt';
+@@ -108,7 +107,7 @@
+ export function releaseFaults() {
+   generation++;
+   const connector = sample()?.connector;
+-  if (connector instanceof PrototypeTerminalConnector) connector.transportFailure = undefined;
++  if (connector instanceof PrototypeTerminalConnector && connector.preview) connector.preview.failure = undefined;
+   const job = pendingBatch();
+   if (job) cancelTransfer(job.id);
+ }
+diff --git a/src/prototype/review/edge/frame.ts b/src/prototype/review/b5/frame.ts
+rename from src/prototype/review/edge/frame.ts
+rename to src/prototype/review/b5/frame.ts
+--- a/src/prototype/review/edge/frame.ts
++++ b/src/prototype/review/b5/frame.ts
+@@ -2,26 +2,28 @@
+ import { device, IS_IOS } from '../device-platform';
+
+ export async function startDevice(frame: HTMLIFrameElement, environment: Environment) {
+-  if (device !== 'ios' && device !== 'android') throw new Error('Unavailable mobile viewport');
++  if (device !== 'ios' && device !== 'android') throw new Error('Unavailable review device');
+   if (IS_IOS) {
+     document.documentElement.classList.add('ios');
+     const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+     if (viewport) viewport.content += ', viewport-fit=cover';
+   }
+   await prepareStores(environment);
+-  const toggleKeyboard = (event: MouseEvent) => {
++  if (device === 'android') document.addEventListener('click', event => {
+     if (event.target instanceof Element && event.target.closest('.mobile-tabbar [data-keyboard-visible]')) {
+       frame.dispatchEvent(new Event('device-keyboard'));
+     }
+-  };
++  });
+   await import('../../../main');
+   const { useTabsStore } = await import('@/store/tabs');
+   const { useSettingsStore } = await import('@/store/settings');
+-  if (device === 'android') document.addEventListener('click', toggleKeyboard);
+   const sync = () => {
+     frame.dataset.sessions = String(useTabsStore.getState().sessions.length);
+     frame.dataset.language = useSettingsStore.getState().language;
++    frame.dataset.dark = String(document.documentElement.classList.contains('dark'));
+   };
++  const observeTheme = new MutationObserver(sync);
++  observeTheme.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+   const unsubscribeTabs = useTabsStore.subscribe((next, previous) => {
+     if (next.sessions.length !== previous.sessions.length) sync();
+   });
+@@ -29,21 +31,10 @@
+     if (next.language !== previous.language) sync();
+   });
+   sync();
+-  // Importing the React entry schedules a render. Wait for the actual
+-  // mobile shell before enabling the outer keyboard and Back controls.
+-  const root = document.getElementById('root')!;
+-  const ready = () => {
+-    if (!root.querySelector('.mobile-app-shell')) return;
+-    mounted.disconnect();
+-    frame.dataset.state = 'ready';
+-  };
+-  const mounted = new MutationObserver(ready);
+-  mounted.observe(root, { childList: true, subtree: true });
+-  ready();
++  frame.dataset.state = 'ready';
+   window.addEventListener('pagehide', () => {
+-    document.removeEventListener('click', toggleKeyboard);
+     unsubscribeTabs();
+     unsubscribeSettings();
+-    mounted.disconnect();
++    observeTheme.disconnect();
+   }, { once: true });
+ }
+diff --git a/src/prototype/review/edge/index.ts b/src/prototype/review/b5/index.ts
+rename from src/prototype/review/edge/index.ts
+rename to src/prototype/review/b5/index.ts
+--- a/src/prototype/review/edge/index.ts
++++ b/src/prototype/review/b5/index.ts
+@@ -1,34 +1,26 @@
+-import { Columns3, Smartphone, Unplug } from 'lucide-react';
+-import type { Workspace } from '../workspace';
+-import { pauseLogs } from './dense';
+-import { releaseFaults } from './failures';
+-
+-export const pages = [
+-  { id: 'SC-20', icon: Smartphone, title: ['移动预览', 'Mobile preview'] },
+-  { id: 'SC-21', icon: Unplug, title: ['组合异常', 'Failure cases'] },
+-  { id: 'SC-22', icon: Columns3, title: ['密集工作区', 'Dense workspace'] },
+-] as const;
+-
+-type Page = typeof pages[number];
+-export interface EdgeScene {
+-  edge: true;
+-  scene: Page['id'];
+-  title: Page['title'];
+-  sessionId?: string;
+-}
+-
+-export function scene(page: Page, sessionId?: string): EdgeScene {
+-  return { edge: true, scene: page.id, title: page.title, sessionId };
+-}
+-
+-export function initialEdgeScene(current: Workspace, sessionId?: string) {
+-  if (current.platform !== 'desktop') return scene(pages[0]);
+-  if (current.environment === 'ENV-07') return scene(pages[1], sessionId);
+-  if (current.environment === 'ENV-05') return scene(pages[2], sessionId);
+-  return null;
+-}
++import { enableTerminalPreview } from '../../ConnectorFactory';
++import type { PreviewView, Workspace } from '../workspace';
++import { DeviceStage } from './DeviceStage';
++import { Scenarios, VaultHint, initialScene } from './Scenarios';
++import { pauseLogs, prepareDense } from './dense';
++import { prepareFailures, releaseFaults } from './failures';
+
+-export function leaveEdgeScene(active: EdgeScene) {
+-  if (active.scene === 'SC-22') pauseLogs();
+-  if (active.scene === 'SC-21') releaseFaults();
++export async function activate(current: Workspace): Promise<PreviewView> {
++  const view: PreviewView = {
++    tab: ['移动与边界', 'Mobile & edge cases'],
++    Panel: Scenarios,
++    leave: active => {
++      if (active.scene === 'SC-22') pauseLogs();
++      if (active.scene === 'SC-21') releaseFaults();
++    },
++  };
++  if (current.platform !== 'desktop') {
++    return { ...view, Stage: DeviceStage, initial: initialScene(0) };
++  }
++  if (current.environment === 'ENV-05' || current.environment === 'ENV-07') enableTerminalPreview();
++  if (current.environment === 'ENV-07') {
++    return { ...view, Notice: VaultHint, initial: initialScene(1, await prepareFailures()) };
++  }
++  if (current.environment === 'ENV-05') return { ...view, initial: initialScene(2, prepareDense()) };
++  return view;
+ }

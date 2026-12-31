@@ -4,8 +4,9 @@
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.prototype.tsbuildinfo",
     "paths": {
+      "@/lib/platform": ["./src/prototype/review/device-platform.ts"],
+      "@tauri-apps/api/window": ["./src/prototype/review/device-window.ts"],
       "@/connectors/ConnectorFactory": ["./src/prototype/ConnectorFactory.ts"],
-      "@/lib/session-launch": ["./src/prototype/session-launch.ts"],
       "@/components/settings/AboutSettings": ["./src/prototype/AboutSettings.tsx"],
       "@/services/backgroundImage": ["./src/prototype/background.ts"],
       "@/services/appStorage": ["./src/prototype/storage.ts"],

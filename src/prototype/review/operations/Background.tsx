@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { create } from 'zustand';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { launchWorkspaceWithSession } from '@/lib/session-launch';
@@ -8,23 +7,11 @@ import { useTabsStore } from '@/store/tabs';
 import { PrototypeTerminalConnector } from '../../ConnectorFactory';
 import { HOME } from '../../filesystem';
 import { focusSession } from '../scenes';
-import type { ShellState } from '../runtime';
+import { providers, useTasks, type Task } from '../../background-sessions';
 import { Choice, Confirm, type Start, useLabel } from './controls';
 
-interface Task extends ShellState {
-  id: number;
-  kind: string;
-  name: string;
-  sessionId?: string;
-}
 const host = 'web.demo';
 let serial = 0;
-const useTasks = create(() => ({
-  kind: 'Agent', tasks: [] as Task[], version: '', failed: '', tmux: true,
-}));
-export function shell(sessionId: string) {
-  return useTasks.getState().tasks.find(task => task.sessionId === sessionId);
-}
 
 function detach(id: number, end: boolean) {
   const { tasks } = useTasks.getState();
@@ -64,13 +51,13 @@ export function Background({ start }: {start: Start}) {
     if (!operation) return;
     const timer = window.setTimeout(() => {
       if (operation === 'install') useTasks.setState({ version: '0.1.0' });
-      else if (failed === kind) useTasks.setState({ failed: '' });
+      else if (failed[kind]) useTasks.setState({ failed: { ...failed, [kind]: false } });
       setOperation(undefined);
     }, operation === 'install' ? 1700 : 700);
     return () => window.clearTimeout(timer);
   }, [operation, failed, kind]);
   const agent = kind === 'Agent';
-  const available = (k: string) => k !== failed && (k === 'Agent' ? !!version : tmux);
+  const available = (k: Task['kind']) => !failed[k] && (k === 'Agent' ? !!version : tmux);
   const name = draft.trim();
   const valid = /^[a-zA-Z0-9_-]{1,128}$/.test(name);
   const duplicate = tasks.some(t => t.kind === kind && t.name === name);
@@ -101,16 +88,18 @@ export function Background({ start }: {start: Start}) {
   return <>
     <p className="text-muted-foreground">{l('模拟 demo@web.demo。树中新建留在后台，标签新建会打开终端。试试 cd logs，分离后恢复并执行 pwd。', 'Simulated demo@web.demo. Tree creation stays detached. Tab creation opens a terminal. Run cd logs, detach, resume and run pwd.')}</p>
     <Choice label={l('实现','Provider')} value={kind} options={[[ 'Agent','Agent' ],['tmux','tmux']]}
-      change={kind => useTasks.setState({ kind })} />
-    <Choice label={l('检测场景', 'Detection')} value={failed === kind ? 'error' : agent ? version || 'missing' : tmux ? 'ready' : 'missing'}
+      change={kind => useTasks.setState({ kind: kind === 'Agent' ? 'Agent' : 'tmux' })} />
+    <Choice label={l('检测场景', 'Detection')} value={failed[kind] ? 'error' : agent ? version || 'missing' : tmux ? 'ready' : 'missing'}
       options={[[ 'missing',l('未安装','Not installed') ],['error',l('检测失败','Detection failed')],
         ...agent ? [['0.0.9','Agent 0.0.9'],['0.1.0','Agent 0.1.0']] as [string,string][] : [['ready','tmux 3.4']] as [string,string][]]}
-      change={value => useTasks.setState(value === 'error' ? { failed: kind } :
-        { failed: failed === kind ? '' : failed, ...agent ? { version: value === 'missing' ? '' : value } : { tmux: value === 'ready' } })} />
+      change={value => useTasks.setState({
+        failed: { ...failed, [kind]: value === 'error' },
+        ...(value === 'error' ? {} : agent ? { version: value === 'missing' ? '' : value } : { tmux: value === 'ready' }),
+      })} />
     <div className="flex flex-wrap gap-2">
       <Button size="sm" variant="outline" onClick={() => setOperation('detect')}>
-        {failed === kind ? l('重新检测','Retry detection') : l('检测','Detect')} {kind}</Button>
-      {agent && failed !== 'Agent' && <Button size="sm" variant="outline" onClick={() => ask('install')}>
+        {failed[kind] ? l('重新检测','Retry detection') : l('检测','Detect')} {kind}</Button>
+      {agent && !failed.Agent && <Button size="sm" variant="outline" onClick={() => ask('install')}>
         {version ? l('替换为','Replace with') : l('安装','Install')} Agent 0.1.0…</Button>}
     </div>
     <div className="flex flex-wrap items-center gap-2">
@@ -121,16 +110,16 @@ export function Background({ start }: {start: Start}) {
     {(!valid || duplicate) && <p role="alert" className="text-xs text-error-foreground">{duplicate
       ? l('同一实现已有此名称，可直接恢复。','Name in use by this provider. Resume it below.')
       : l('请输入 1–128 位字母、数字、连字符或下划线。','Use 1–128 letters, digits, hyphens or underscores.')}</p>}
-    {['Agent','tmux'].map(k => {
+    {providers.map(k => {
       const rows = tasks.filter(t => t.kind === k);
       return <section className="space-y-2 border-t pt-2" key={k}>
         <div className="flex items-center gap-2 text-xs">
           <strong>{k}</strong>
-          <span role="status" className={failed === k ? 'text-error-foreground' : 'text-muted-foreground'}>
-            {failed === k ? l('检测失败，列表不可用','Detection failed, list unavailable') : !available(k) ? l('未安装','Not installed')
+          <span role="status" className={failed[k] ? 'text-error-foreground' : 'text-muted-foreground'}>
+            {failed[k] ? l('检测失败，列表不可用','Detection failed, list unavailable') : !available(k) ? l('未安装','Not installed')
               : (k === 'Agent' ? version : '3.4') + ' · ' + (rows.length || l('暂无会话','No sessions'))}
           </span>
-          {failed === k && kind !== k && <Button variant="outline" size="sm" onClick={() => {
+          {failed[k] && kind !== k && <Button variant="outline" size="sm" onClick={() => {
             useTasks.setState({ kind: k });
             setOperation('detect');
           }}>{l('重试','Retry')}</Button>}

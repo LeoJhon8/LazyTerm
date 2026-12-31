@@ -1,10 +1,20 @@
 import { APP_DISPLAY_NAME } from '@/lib/platform';
 import { createRoot } from 'react-dom/client';
-import { consumePreset, loadWorkspace, prepareWorkspace, readCatalog, type Workspace } from './review/workspace';
+import { consumePreset, loadWorkspace, mountDevice, prepareWorkspace, readCatalog, type Workspace } from './review/workspace';
 import './review/review.css';
 
 async function startPrototype() {
   document.title = APP_DISPLAY_NAME;
+  const frame = window.frameElement?.hasAttribute('data-lazy-device')
+    ? window.frameElement as HTMLIFrameElement : null;
+  if (frame) {
+    try {
+      await mountDevice(frame);
+    } catch {
+      frame.dataset.state = 'failed';
+    }
+    return;
+  }
   const host = document.createElement('div');
   document.body.appendChild(host);
   const controls = createRoot(host);
@@ -13,10 +23,11 @@ async function startPrototype() {
     const catalog = await readCatalog();
     current = consumePreset(catalog);
     if (!current) throw new Error('Unavailable preset');
-    await prepareWorkspace(current);
+    const initialSessionId = await prepareWorkspace(current);
     const { ReviewBar } = await import('./review/ReviewBar');
-    await import('../main');
-    controls.render(<ReviewBar current={current} catalog={catalog} />);
+    if (current.platform === 'desktop') await import('../main');
+    else await import('../index.css');
+    controls.render(<ReviewBar current={current} catalog={catalog} initialSessionId={initialSessionId} />);
   } catch {
     const retryTarget = current;
     const zh = navigator.language.startsWith('zh');

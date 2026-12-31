@@ -40,7 +40,7 @@
 
 </details>
 
-> 以上录屏使用英文界面。运行 `npm run tauri:dev:prototype` 可在 [LazyTerm Prototype](./docs/prototype.md) 体验模拟连接、重连和虚拟文件传输。会话和文件仅保存在内存中。
+> 以上录屏使用英文界面。运行 `npm run tauri:dev:prototype` 可在 [LazyTerm Prototype](./docs/prototype.md) 体验模拟连接、虚拟传输、移动端 SSH 界面、组合异常和密集工作区。会话和文件仅保存在内存中。
 
 ## 当前构建平台
 

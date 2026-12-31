@@ -8,10 +8,10 @@ export default defineConfig(({ mode, command, isPreview }) => ({
   define: mode === 'prototype' ? {
     'import.meta.env.PROTOTYPE_REVIEW': command === 'serve' && !isPreview,
   } : {},
-  // The prototype replaces the HTML entry. Ignore generated HTML in other
-  // output directories (including rustdoc) when discovering dependencies.
+  // Scan the local manifest too so a first visit to a lazy preview doesn't
+  // trigger a dependency reload after its one-shot preset has been consumed.
   optimizeDeps: mode === 'prototype' && command === 'serve' && !isPreview
-    ? { entries: ['src/prototype/main.tsx'] }
+    ? { entries: ['src/prototype/main.tsx', 'src/prototype/review/candidates.ts'] }
     : undefined,
   base: './',
   server: process.env.TAURI_ENV_PLATFORM === 'ios' && process.env.TAURI_DEV_HOST
@@ -35,7 +35,8 @@ export default defineConfig(({ mode, command, isPreview }) => ({
   resolve: {
     alias: {
       ...(mode === 'prototype' ? {
-        '@/lib/session-launch': path.resolve(__dirname, 'src/prototype/session-launch.ts'),
+        '@/lib/platform': path.resolve(__dirname, 'src/prototype/review/device-platform.ts'),
+        '@tauri-apps/api/window': path.resolve(__dirname, 'src/prototype/review/device-window.ts'),
         '@/components/settings/AboutSettings': path.resolve(__dirname, 'src/prototype/AboutSettings.tsx'),
         '@/services/backgroundImage': path.resolve(__dirname, 'src/prototype/background.ts'),
         '@/connectors/ConnectorFactory': path.resolve(__dirname, 'src/prototype/ConnectorFactory.ts'),

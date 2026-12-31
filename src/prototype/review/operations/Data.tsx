@@ -15,13 +15,14 @@ import { useTabsStore } from '@/store/tabs';
 import { parseBackup, restoreBackup, type Backup } from '@/services/configImport';
 import { syncFromGitDir, syncToGitDir } from '@/services/gitConfig';
 import { Choice, Confirm, type Start, useLabel } from './controls';
+import { pull, push, repository } from '../../repository';
 
-export const repository = { path: 'memory://ops', local: '' };
 const useData = create(() => ({
-  backup: '', selected: false, remote: '', busy: false, page: 'vault',
+  backup: '', busy: false, page: 'vault',
   repoResult: '', appResult: '', feedback: undefined as Feedback | undefined,
 }));
-type Action = 'vault' | 'all' | 'pull' | 'invalid' | 'select' | 'lock' | 'push' | 'export' | 'sync' | Backup;
+type Decision = 'vault' | 'all' | 'pull' | 'invalid' | 'select';
+type Action = Decision | 'lock' | 'push' | 'export' | 'sync' | Backup;
 
 async function refresh() {
   await Promise.all([useSshProfilesStore.persist.rehydrate(), useQuickCommandsStore.persist.rehydrate(),
@@ -32,15 +33,17 @@ async function refresh() {
     usePanesStore.getState().cleanupWorkspace(tab.id);
     tabs.removeTab(tab.id);
   }
-  useSftpPanelStore.getState().setVisibility('inactive');
+  const panel = useSftpPanelStore.getState();
+  if (!panel.transferActive) panel.setVisibility('inactive');
 }
 
 export function Data({ start }: {start: Start}) {
   const l = useLabel();
   const vault = useCredentialsStore();
   const count = useSshProfilesStore(s => s.nodes.filter(n => !n.isRoot).length);
-  const { page, busy, selected, remote, feedback, backup, repoResult, appResult } = useData();
-  const [pending, ask] = useState<Action>();
+  const { selected, remote } = repository;
+  const { page, busy, feedback, backup, repoResult, appResult } = useData();
+  const [pending, ask] = useState<Decision | Backup>();
   const [password, setPassword] = useState('');
   const set = useData.setState;
   const report = (text: string, type: Feedback['type'] = 'success') => set({ feedback: { type, text } });
@@ -81,17 +84,19 @@ export function Data({ start }: {start: Start}) {
           break;
         }
         case 'select':
-          set({ selected: true, repoResult: l('已选库，未写文件','Selected, no files written') });
+          repository.selected = true;
+          set({ repoResult: l('已选库，未写文件','Selected, no files written') });
           break;
         case 'sync':
           await sync();
           break;
         case 'push':
-          set({ remote: repository.local, repoResult: l('已推送现有文件','Existing file pushed') });
+          push();
+          set({ repoResult: l('已推送现有文件','Existing file pushed') });
           break;
         case 'pull':
         case 'invalid':
-          repository.local = action === 'invalid' ? '{"terminal-sessions-v10":{"state":{"nodes":false}}}' : remote;
+          pull(action === 'invalid');
           set({ repoResult: l('已拉取，仓库已更新','Pulled, repository updated'), appResult: l('校验中','Validating') });
           try {
             await syncFromGitDir(repository.path);
@@ -106,7 +111,7 @@ export function Data({ start }: {start: Start}) {
           break;
         default:
           await restoreBackup(action, password);
-          if (selected) {
+          if (repository.selected) {
             try { await sync(); }
             catch { return report(l('已恢复，但本地同步失败。','Restored, but local sync failed.'), 'warning'); }
           }
@@ -123,7 +128,7 @@ export function Data({ start }: {start: Start}) {
     try { ask(parseBackup(json)); }
     catch { report(l('备份格式无效，未写入。','Invalid backup. No data written.'), 'error'); }
   };
-  const messages: Partial<Record<string, string>> = {
+  const messages: Record<Decision, string> = {
     vault: l('清空凭据和主密码？保留会话，原引用可能失效。','Clear credentials and master password? Sessions stay, references may break.'),
     all: l('清空会话树、代理列表、快捷命令和保险库？保留设置与虚拟备份。','Clear sessions, proxies, commands and vault? Settings and virtual backups stay.'),
     select: l('选择虚拟仓库 memory://ops？只保存路径。','Select memory://ops? Saves only the path.'),
@@ -134,7 +139,7 @@ export function Data({ start }: {start: Start}) {
     {typeof pending === 'object' && pending.vault?.mode === 'master' &&
       <Input type="password" autoComplete="off" value={password} onChange={e => setPassword(e.target.value)}
         aria-label={l('备份主密码','Backup password')} placeholder={l('备份主密码','Backup password')} />}
-    <Confirm message={typeof pending === 'string' ? messages[pending]! :
+    <Confirm message={typeof pending === 'string' ? messages[pending] :
       l('用 backup.json 覆盖会话、代理、快捷命令和保险库？','Replace sessions, proxies, commands and vault with backup.json?')}
       danger={pending !== 'select'} confirm={() => void run(pending)} cancel={() => { ask(undefined); setPassword(''); }} />
   </>;

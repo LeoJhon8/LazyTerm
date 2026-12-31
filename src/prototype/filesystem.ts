@@ -22,6 +22,13 @@ export function filesFor(host: string): Map<string, PrototypeFile> {
       [`${HOME}/logs/app.log`, { content: '2026-01-01T09:00:00Z INFO service ready\n2026-01-01T09:00:01Z INFO GET /health 200\n' }],
       [`${HOME}/config.json`, { content: JSON.stringify({ host, environment: 'prototype', port: 8080 }, null, 2) + '\n' }],
     ]);
+    if (host === 'web.demo') {
+      files.set(HOME + '/empty', { content: null });
+      for (let i = 1; i <= 80; i++) {
+        const name = 'service-' + String(i).padStart(2, '0') + '.log';
+        files.set(HOME + '/logs/' + name, { content: 'Simulated service ' + i + ' ready\n' });
+      }
+    }
     hosts.set(host, files);
   }
   return files;

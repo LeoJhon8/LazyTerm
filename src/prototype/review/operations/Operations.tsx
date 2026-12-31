@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Files, KeyRound, Network, PanelsTopLeft, Vault } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSftpPanelStore } from '@/store/sftp-panel';
+import { useSettingsStore } from '@/store/settings';
 import { useI18n } from '@/i18n';
-import type { ReviewPanelProps } from '../runtime';
 import { runScene } from '../scenes';
 import { Login, Routes } from './Login';
 import { Background } from './Background';
@@ -18,8 +18,10 @@ function FileGuide({ start }: { start: Start }) {
     <code className="rounded-md bg-muted p-3 text-xs">ls ~/uploads<br />cat ~/uploads/sample-upload.txt</code>
     <p className="text-muted-foreground">{l('在同主机终端核对完成项。切换下载，多选 logs 内的文件。empty 是空目录。所有文件仅在内存中。', 'Verify completed files in the matching terminal. Switch to downloads and select files in logs. Try the empty directory. All files stay in memory.')}</p>
     <Button size="sm" className="self-start" onClick={() => {
-      if (active) useSftpPanelStore.getState().setVisibility('expanded');
-      else runScene('SC-04', '', 'web.demo');
+      if (active) {
+        useSettingsStore.getState().setSettings({ viewMode: 'normal' });
+        useSftpPanelStore.getState().setVisibility('expanded');
+      } else runScene('SC-04', '', 'web.demo');
       start();
     }}>{active ? l('查看当前任务', 'View active transfers') : l('打开 web.demo 侧栏', 'Open web.demo sidebar')}</Button>
   </>;
@@ -32,9 +34,13 @@ const pages = [
   { scene: 'SC-14', icon: Files, title: ['并行传输', 'Transfers'], Body: FileGuide },
   { scene: 'SC-15', icon: Vault, title: ['凭据与数据', 'Vault & data'], Body: Data },
 ] as const;
+export type OperationScene = Pick<typeof pages[number], 'scene' | 'title'> & { operations: true; sessionId?: string };
+interface OperationsProps {
+  onStart: (scene: OperationScene, afterClose?: () => void) => void;
+}
 let last: typeof pages[number] = pages[0];
 
-export function Operations({ onStart }: ReviewPanelProps) {
+export function Operations({ onStart }: OperationsProps) {
   const [page, setPage] = useState(last);
   const lang = useI18n().locale === 'zh-CN' ? 0 : 1;
   const l = useLabel();
@@ -50,7 +56,7 @@ export function Operations({ onStart }: ReviewPanelProps) {
     <section className="prototype-detail flex min-w-0 flex-col gap-3 p-5 text-ui">
       <div className="flex items-center gap-2 font-mono text-xs text-primary"><page.icon size={16} />{page.scene}</div>
       <h3 className="text-base font-semibold">{page.title[lang]}</h3>
-      <page.Body start={(afterClose, sessionId) => onStart({ scene: page.scene, title: page.title, sessionId }, afterClose)} />
+      <page.Body start={(afterClose, sessionId) => onStart({ operations: true, scene: page.scene, title: page.title, sessionId }, afterClose)} />
     </section>
   </div>;
 }

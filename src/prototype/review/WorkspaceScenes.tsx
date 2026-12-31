@@ -32,8 +32,8 @@ const scenes = [
     scene: 'SC-08', icon: Plug, title: ['六类连接表单', 'Connection forms'],
     hint: ['新建保存到根目录，右键树节点编辑，双击启动。快速连接可指定类型，不新增节点。取消或清空必填项，核对校验和回填。',
       'Create under the root, right-click to edit and double-click to start. Quick connect opens the selected type without saving. Cancel or clear required fields to check validation.'],
-    exit: ['仅用示例数据，如 web.demo、demo。仅本地和 SSH 可连接。RDP、VNC、Telnet、串口仅预览表单，设备为示例。',
-      'Use sample data only, e.g. web.demo and demo. Local and SSH can connect. RDP, VNC, Telnet and serial are forms only, with sample ports.'],
+    exit: ['六类会话均在内存中运行。仅用示例数据，如 office.demo、demo 或 COM3。拒绝示例用 reject.demo，繁忙设备用 COM9。',
+      'All six session types run in memory. Use office.demo, demo or COM3. Try reject.demo for rejection or COM9 for a busy port.'],
   },
   {
     scene: 'SC-09', icon: Terminal, title: ['终端与命令', 'Shells & commands'],
@@ -54,7 +54,7 @@ const scenes = [
 export type WorkspaceScene = Pick<typeof scenes[number], 'scene' | 'title'> & { sessionId?: string };
 
 interface Props {
-  active?: string;
+  active?: WorkspaceScene['scene'];
   onStart: (scene: WorkspaceScene, afterClose?: () => void) => void;
 }
 

@@ -40,7 +40,7 @@
 
 </details>
 
-> These recordings use the English UI. Run `npm run tauri:dev:prototype` to explore simulated connections, recovery and virtual file transfers in [LazyTerm Prototype](./docs/en/prototype.md). Sessions and files stay in memory.
+> These recordings use the English UI. Run `npm run tauri:dev:prototype` to explore simulated sessions, virtual transfers, mobile SSH layouts, concurrent failures and dense workspaces in [LazyTerm Prototype](./docs/en/prototype.md). Sessions and files stay in memory.
 
 ## Current Build Targets
 

@@ -184,7 +184,7 @@
 
 ## LINK-12
 
-按 [CORE-07](../../SPEC.md#core-07)、[原型管理](../process/prototype.md)和 [PROTO-01 至 04](./prototype.md) 核对同一 Prototype 中的产品演示与候选交互。记录可演示范围、隔离方式、正式版保持不变的入口和须真实环境验收的差异。交付时复核共享界面和独立实现。
+按 [CORE-07](../../SPEC.md#core-07)、[原型管理](../process/prototype.md)和 [PROTO-01 至 07](./prototype.md) 核对同一 Prototype 中的产品演示与候选交互。记录可演示范围、隔离方式、正式版保持不变的入口和须真实环境验收的差异。交付时复核共享界面和独立实现。
 
 **IPC、原生依赖与 Prototype**　[CORE-02、CORE-03](../../SPEC.md#全局约束) · [PLAT-01](./platform.md#plat-01) · [开发工作流](../developer/development-workflow.md)
 
@@ -195,7 +195,10 @@
 | 错误码和诊断 | Rust `error.rs`、`logging.rs`、前端 `logger.ts`、`errorUtils.ts`、`connectionErrors.ts`、[connectionErrorService.ts](../../src/services/connectionErrorService.ts)、状态提示与排障文档 | 追踪错误分类到重试决策、用户提示与技术详情。翻译不改变分类，敏感数据不进入日志或错误详情 |
 | 依赖、原生库、FFI 与 sidecar | `package.json`、`Cargo.toml`、对应锁文件、`build.rs`、包装层、原生进程协议、各平台 Tauri 配置、[准备和打包脚本](../../scripts/)、CI、[第三方声明](../../THIRD_PARTY_NOTICES.md) | 区分 Windows 运行库和 sidecar、macOS 动态库、Linux 源码依赖和移动条件编译。检查架构、随包文件、运行时查找、退出与许可 |
 | 共用 UI 或服务接口 | [vite.config.ts](../../vite.config.ts) 的 Prototype 入口和别名、[src/prototype](../../src/prototype/)、`tauri.prototype.conf.json`、Rust `prototype` feature、[Prototype 说明](../prototype.md) | 核对连接器、SFTP、存储、Git、插件、通知和更新的替代路径。Prototype 保留独立数据与能力边界，不能因复用 UI 接通真实协议或外部服务 |
-| 产品演示中的工作区与设置 | [PROTO-04](./prototype.md#proto-04)、[会话启动](../../src/prototype/session-launch.ts)、[模拟终端](../../src/prototype/shell.ts)、[模拟更新](../../src/prototype/AboutSettings.tsx)、[场景](../../src/prototype/review/WorkspaceScenes.tsx) | 同查开发与分发别名。树和快速连接均须在替换本地面板前拦截暂不支持的协议。核对独立串口编辑、OSC 通知、背景选择和关于页，不得调用真实设备、文件或更新 |
+| 产品演示中的工作区与设置 | [PROTO-04](./prototype.md#proto-04)、[会话启动](../../src/lib/session-launch.ts)、[模拟终端](../../src/prototype/shell.ts)、[模拟更新](../../src/prototype/AboutSettings.tsx)、[场景](../../src/prototype/review/WorkspaceScenes.tsx) | 同查开发与分发别名。新建、快连、编辑与树启动保持各自结果，六类会话都通过原型连接器。核对独立串口编辑、OSC 通知、背景选择和关于页，不得调用真实设备、文件或更新 |
+| 产品演示中的运维与数据 | [PROTO-03/05](./prototype.md#proto-05)、[环境](../../src/prototype/environment.ts)、[场景](../../src/prototype/review/operations/Operations.tsx)、[传输](../../src/prototype/transfers.ts) | 联查 LINK-03/04/07/09/10。核对登录取消、路径失效、分离与结束、并发冲突、清空和恢复。开发及分发均只用内存，重置丢弃旧任务，不能将虚拟 Git 或文件服务接到普通应用 |
+| 产品演示中的远程与 AI | [PROTO-03/06](./prototype.md#proto-06)、[连接器](../../src/prototype/ConnectorFactory.ts)、[画布与设备](../../src/prototype/remote/)、[助手](../../src/prototype/assistant.ts)、[场景](../../src/prototype/review/remote/RemoteScenes.tsx) | 联查 LINK-01 至 03、05/06、08 至 10。核对首帧与重连、串口刷新与回填、群发目标、话题中止、插入确认和授权绑定。模拟入口不得调用原生协议、设备、外部模型或系统命令 |
+| 移动与边界 | [PROTO-03/07](./prototype.md#proto-07)、[平台与环境](../../src/prototype/review/workspace.ts)、[移动视口与场景](../../src/prototype/review/edge/)、[平台适配](../../src/prototype/review/device-platform.ts) | 联查 LINK-01 至 05、07 至 11。核对本地与分发的七个桌面环境、移动平台筛选、尺寸切换保留草稿、确认清理、并发弹窗、重连与授权隔离、密集输出终止。普通应用不加载适配层，真机行为另验 |
 
 ## LINK-13
 

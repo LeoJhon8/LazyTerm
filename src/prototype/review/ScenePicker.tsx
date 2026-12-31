@@ -31,7 +31,7 @@ export function ScenePicker({ fresh, active, onStart }: ScenePickerProps) {
   const targets = sessions.filter(s => s.type === 'ssh' && s.connectionStatus.phase === 'connected');
   const selected = targets.find(s => s.id === targetId);
   const { hint, action, icon: Icon } = actions[scene];
-  const reason = fresh && scene !== 'SC-03' ? t('requiresDaily')
+  const reason = fresh && scene !== 'SC-03' ? t('requiresSampleHosts')
     : scene === 'SC-03' && !targets.length ? t('noTarget')
     : scene === 'SC-04' && transfer ? t('busy') : null;
 
