@@ -1,3 +1,4 @@
+import type { ComponentType } from 'react';
 import { seedDailyProfiles } from '../storage';
 
 export type Environment = `ENV-${number}`;
@@ -40,6 +41,7 @@ export interface Candidate {
   environments?: readonly Preset[];
   mountDevice?: (frame: HTMLIFrameElement, environment: Environment) => Promise<void>;
   activate?: (workspace: Workspace) => Promise<void>;
+  Control?: ComponentType;
 }
 
 export interface Workspace {

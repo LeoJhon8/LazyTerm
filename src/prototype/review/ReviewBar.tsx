@@ -209,6 +209,7 @@ export function ReviewBar({ current: initial, catalog, initialSessionId }: Revie
     {current.environment === 'ENV-07' && <VaultHint />}
     {mobile && <DeviceStage current={current} resize={resize} onCount={setDeviceCount} setup={setup} />}
     <aside aria-label={t('control')} className="prototype-bar flex items-center gap-2 px-3 text-xs text-foreground">
+    {!mobile && current.preview?.Control && <current.preview.Control />}
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button variant="ghost" size="sm" title={t('setup')} onClick={() => { setSelection(undefined); setPage('setup'); }} className="gap-2 px-2">
